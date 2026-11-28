@@ -24,6 +24,8 @@ export enum PERMISSION {
   MEDIA_UPLOAD = 'media.upload',
   STATISTICS_VIEW = 'statistics.view',
   PAYMENT_RECONCILE = 'payment.reconcile',
+  /** Trang Cài đặt: thông tin cửa hàng, phí giao hàng, thời gian giữ đơn, giờ nhận lịch tư vấn. */
+  SETTINGS_MANAGE = 'settings.manage',
   ORDER_GET_ALL = 'order.get_all',
   ORDER_CONFIRM = 'order.confirm',
   ORDER_REJECT = 'order.reject',
@@ -73,6 +75,7 @@ export const ROLE_PERMISSIONS: Record<ROLE, PERMISSION[]> = {
     PERMISSION.MEDIA_UPLOAD,
     PERMISSION.STATISTICS_VIEW,
     PERMISSION.PAYMENT_RECONCILE,
+    PERMISSION.SETTINGS_MANAGE,
     ...STAFF_PERMISSIONS,
   ],
   [ROLE.STAFF]: STAFF_PERMISSIONS,

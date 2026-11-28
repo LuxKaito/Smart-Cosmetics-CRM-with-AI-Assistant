@@ -9,6 +9,11 @@ export enum KAFKA_TOPIC {
   ORDER_CONFIRMED = 'order-confirmed',
   ORDER_STATUS_CHANGED = 'order-status-changed',
   /**
+   * Thư lịch hẹn tư vấn (đặt / đổi / huỷ): chatbot ghi `notification_outbox` cùng transaction với lịch hẹn, ai-bridge đọc
+   * outbox và phát sự kiện này, dịch vụ `mail` gửi thư. Một sự kiện = một thư.
+   */
+  APPOINTMENT_NOTIFICATION = 'appointment-notification',
+  /**
    * Nội bộ của ai-bridge: sự kiện ghi sang chatbot lỗi tạm thời, chờ ghi lại theo khoảng tăng dần.
    * Nội dung là phong bì (sự kiện gốc + số lần thử + lỗi cuối); chỉ ai-bridge đọc.
    */

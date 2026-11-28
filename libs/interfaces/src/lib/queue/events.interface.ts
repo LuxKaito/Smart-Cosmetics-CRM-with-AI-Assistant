@@ -91,3 +91,29 @@ export interface OrderEvent {
   /** Thông tin chuyển khoản, có ở order-created khi paymentMethod = SEPAY. */
   payment?: { qrUrl: string; transferContent: string; amount: number; dueAt: string } | null;
 }
+
+/**
+ * appointment-notification: một thư lịch hẹn tư vấn (đặt / đổi / huỷ). Chatbot ghi `notification_outbox` cùng
+ * transaction với lịch hẹn; ai-bridge đọc outbox rồi phát sự kiện này; dịch vụ `mail` gửi thư.
+ */
+export interface AppointmentNotificationEvent {
+  /** Khoá của dòng outbox: dùng chống gửi trùng (`appointment-notification:<outboxId>`). */
+  outboxId: number;
+  kind: 'confirmed' | 'rescheduled' | 'cancelled';
+  /** Mã lịch hẹn, dạng LH-YYYYMMDD-NNN. */
+  appointmentId: string;
+  customerCode: string;
+  customerName: string;
+  /** Email tài khoản cửa hàng của khách. */
+  email: string;
+  serviceName: string;
+  /** ISO 8601 có múi giờ. */
+  startsAt: string;
+  endsAt: string;
+  /** Chỉ có khi kind = rescheduled. */
+  previousStartsAt: string | null;
+  previousEndsAt: string | null;
+  note: string | null;
+  /** Chỉ có khi kind = cancelled. */
+  cancelReason: string | null;
+}

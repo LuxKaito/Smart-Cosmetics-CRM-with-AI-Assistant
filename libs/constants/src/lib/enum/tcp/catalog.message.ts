@@ -69,3 +69,9 @@ export enum CONTENT {
   ADMIN_BANNER_UPDATE = 'catalog.content.admin_banner.update',
   ADMIN_BANNER_DELETE = 'catalog.content.admin_banner.delete',
 }
+
+/** Cài đặt cửa hàng (một dòng trong catalog_db): BFF, order, mail đọc; admin sửa qua BFF. */
+export enum SETTINGS {
+  GET = 'catalog.settings.get',
+  UPDATE = 'catalog.settings.update',
+}
