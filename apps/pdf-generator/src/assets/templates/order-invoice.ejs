@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<title>Hoá đơn <%= orderCode %></title>
+<style>
+  /* Không tải phông từ mạng: dùng phông có sẵn trên máy. Trong container cần cài phông có dấu tiếng Việt (Noto Sans hoặc DejaVu). */
+  @page { size: A4; margin: 16mm 14mm 18mm 14mm; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    font-family: "Be Vietnam Pro", "Noto Sans", "Segoe UI", Roboto, "Helvetica Neue", Arial, "DejaVu Sans", "Liberation Sans", sans-serif;
+    font-size: 10.5pt; line-height: 1.45; color: #2b2330;
+    -webkit-print-color-adjust: exact; print-color-adjust: exact;
+  }
+  .header { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #c2386a; padding-bottom: 12px; }
+  .shop-name { font-size: 18pt; font-weight: 700; color: #c2386a; letter-spacing: 0.3px; }
+  .shop-line { color: #6b5d66; font-size: 9.5pt; }
+  .title { text-align: right; }
+  .title h1 { margin: 0; font-size: 16pt; letter-spacing: 1px; }
+  .title .code { font-size: 12pt; font-weight: 700; color: #c2386a; margin-top: 2px; }
+  .title .date { color: #6b5d66; font-size: 9.5pt; }
+  .parties { display: flex; gap: 16px; margin: 16px 0 14px; }
+  .box { flex: 1; border: 1px solid #ead9e0; border-radius: 6px; padding: 10px 12px; break-inside: avoid; }
+  .box h2 { margin: 0 0 6px; font-size: 9pt; text-transform: uppercase; letter-spacing: 0.6px; color: #9c8793; }
+  .box p { margin: 2px 0; overflow-wrap: anywhere; }
+  .box .strong { font-weight: 700; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 10px; font-size: 9pt; font-weight: 700; background: #f1e8ec; color: #7a6370; }
+  .pill.paid { background: #e3f4e8; color: #1f7a3d; }
+  table.items { width: 100%; border-collapse: collapse; margin-top: 4px; }
+  table.items thead { display: table-header-group; }
+  table.items th { background: #fde6ee; color: #7a2247; font-size: 9pt; text-transform: uppercase; letter-spacing: 0.4px; padding: 7px 8px; text-align: left; }
+  table.items td { padding: 6px 8px; border-bottom: 1px solid #f0e4e9; vertical-align: top; }
+  table.items tr { break-inside: avoid; }
+  .num { text-align: right; white-space: nowrap; }
+  .center { text-align: center; }
+  .name { overflow-wrap: anywhere; }
+  .totals { display: flex; justify-content: flex-end; margin-top: 12px; break-inside: avoid; }
+  .totals table { border-collapse: collapse; min-width: 260px; }
+  .totals td { padding: 4px 8px; }
+  .totals tr.grand td { border-top: 2px solid #c2386a; font-size: 12.5pt; font-weight: 700; color: #c2386a; padding-top: 8px; }
+  .footer { margin-top: 22px; padding-top: 10px; border-top: 1px dashed #d9c7cf; color: #6b5d66; font-size: 9pt; text-align: center; break-inside: avoid; }
+</style>
+</head>
+<body>
+  <div class="header">
+    <div>
+      <div class="shop-name"><%= shop.name %></div>
+      <% if (shop.address) { %><div class="shop-line"><%= shop.address %></div><% } %>
+      <% if (shop.phone || shop.email) { %>
+      <div class="shop-line"><% if (shop.phone) { %>Điện thoại: <%= shop.phone %><% } %><% if (shop.phone && shop.email) { %> · <% } %><% if (shop.email) { %>Email: <%= shop.email %><% } %></div>
+      <% } %>
+      <% if (shop.website) { %><div class="shop-line"><%= shop.website %></div><% } %>
+    </div>
+    <div class="title">
+      <h1>HOÁ ĐƠN BÁN HÀNG</h1>
+      <div class="code">Mã đơn: <%= orderCode %></div>
+      <div class="date">Ngày đặt: <%= createdAt %></div>
+    </div>
+  </div>
+
+  <div class="parties">
+    <div class="box">
+      <h2>Khách hàng</h2>
+      <p class="strong"><%= customerName %></p>
+      <% if (customerEmail) { %><p>Email: <%= customerEmail %></p><% } %>
+    </div>
+    <div class="box">
+      <h2>Giao hàng tới</h2>
+      <p class="strong"><%= shipping.fullName %></p>
+      <% if (shipping.phone) { %><p>Điện thoại: <%= shipping.phone %></p><% } %>
+      <p>Địa chỉ: <%= shipping.address %></p>
+    </div>
+    <div class="box">
+      <h2>Thanh toán</h2>
+      <p>Phương thức: <span class="strong"><%= paymentMethod %></span></p>
+      <p>Trạng thái: <span class="pill<%= isPaid ? ' paid' : '' %>"><%= paymentStatus %></span></p>
+    </div>
+  </div>
+
+  <table class="items">
+    <thead>
+      <tr>
+        <th class="center" style="width: 6%">STT</th>
+        <th>Sản phẩm</th>
+        <th class="center" style="width: 8%">SL</th>
+        <th class="num" style="width: 16%">Đơn giá</th>
+        <th class="num" style="width: 18%">Thành tiền</th>
+      </tr>
+    </thead>
+    <tbody>
+      <% items.forEach(function (item) { %>
+      <tr class="item">
+        <td class="center"><%= item.index %></td>
+        <td class="name"><%= item.name %></td>
+        <td class="center"><%= item.quantity %></td>
+        <td class="num"><%= item.unitPrice %></td>
+        <td class="num"><%= item.lineTotal %></td>
+      </tr>
+      <% }); %>
+    </tbody>
+  </table>
+
+  <div class="totals">
+    <table>
+      <tr><td>Tổng số lượng</td><td class="num"><%= totalQuantity %></td></tr>
+      <% summary.forEach(function (row) { %>
+      <tr><td><%= row.label %></td><td class="num"><%= row.value %></td></tr>
+      <% }); %>
+      <tr class="grand"><td>Tổng thanh toán</td><td class="num"><%= totalAmount %></td></tr>
+    </table>
+  </div>
+
+  <div class="footer">
+    Cảm ơn quý khách đã mua hàng tại <%= shop.name %>.<br />
+    Chứng từ này xác nhận đơn hàng và không thay thế hoá đơn giá trị gia tăng.
+  </div>
+</body>
+</html>
