@@ -1,0 +1,4064 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="utf-8" />
+    <title>Smart Cosmetics CRM with AI Assistant – Tài liệu thiết kế hệ thống Microservices</title>
+    <style>
+      @page {
+        size: A4;
+        margin: 16mm 15mm 16mm 15mm;
+      }
+      @page wide {
+        size: A4 landscape;
+        margin: 11mm 12mm;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        font-family: 'Segoe UI', Arial, sans-serif;
+        font-size: 10pt;
+        line-height: 1.4;
+        color: #1c2430;
+        margin: 0;
+      }
+      h1 {
+        font-size: 19pt;
+        margin: 0 0 4pt;
+        color: #12324f;
+        break-before: page;
+        border-bottom: 2px solid #12324f;
+        padding-bottom: 4pt;
+      }
+      h2 {
+        font-size: 13pt;
+        margin: 10pt 0 4pt;
+        color: #17456d;
+        break-after: avoid;
+      }
+      h3 {
+        font-size: 10.5pt;
+        margin: 9pt 0 4pt;
+        color: #1c2430;
+        break-after: avoid;
+      }
+      p {
+        margin: 4pt 0 6pt;
+      }
+      ul,
+      ol {
+        margin: 3pt 0 6pt;
+        padding-left: 17pt;
+      }
+      li {
+        margin: 1.5pt 0;
+      }
+      table {
+        border-collapse: collapse;
+        width: 100%;
+        margin: 4pt 0 7pt;
+        font-size: 8.8pt;
+      }
+      th,
+      td {
+        border: 1px solid #b9c4d0;
+        padding: 3pt 5pt;
+        vertical-align: top;
+        text-align: left;
+      }
+      th {
+        background: #e8eef5;
+        color: #12324f;
+      }
+      tr {
+        break-inside: avoid;
+      }
+      code {
+        font-family: Consolas, 'Courier New', monospace;
+        font-size: 8.6pt;
+        background: #f1f4f8;
+        padding: 0 2pt;
+        border-radius: 2pt;
+      }
+      pre.tree {
+        font-family: Consolas, 'Courier New', monospace;
+        font-size: 7.8pt;
+        line-height: 1.16;
+        background: #f6f8fb;
+        border: 1px solid #d5dde6;
+        padding: 6pt 8pt;
+        margin: 4pt 0 8pt;
+        white-space: pre;
+        break-inside: avoid;
+      }
+      .cover {
+        height: 250mm;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+      }
+      .cover .t {
+        font-size: 27pt;
+        font-weight: 700;
+        color: #12324f;
+        line-height: 1.2;
+      }
+      .cover .s {
+        font-size: 14pt;
+        color: #17456d;
+        margin-top: 10pt;
+      }
+      .cover .m {
+        margin-top: 28pt;
+        font-size: 10.5pt;
+        color: #3d4a5a;
+      }
+      .note {
+        border-left: 4px solid #c98a00;
+        background: #fff8e6;
+        padding: 5pt 8pt;
+        margin: 6pt 0 9pt;
+        break-inside: avoid;
+      }
+      .warn {
+        border-left: 4px solid #b3261e;
+        background: #fdecea;
+        padding: 5pt 8pt;
+        margin: 6pt 0 9pt;
+        break-inside: avoid;
+      }
+      .ok {
+        border-left: 4px solid #2e7d32;
+        background: #edf7ee;
+        padding: 5pt 8pt;
+        margin: 6pt 0 9pt;
+        break-inside: avoid;
+      }
+      .fig {
+        margin: 6pt 0 10pt;
+        text-align: center;
+        break-inside: avoid;
+      }
+      .fig .cap {
+        font-size: 8.6pt;
+        color: #4b5868;
+        margin-top: 3pt;
+        font-style: italic;
+      }
+      .fig svg {
+        max-width: 100%;
+        height: auto;
+      }
+      pre.mermaid {
+        margin: 0;
+        background: none;
+        text-align: center;
+      }
+      .wide {
+        page: wide;
+        break-before: page;
+      }
+      .tall {
+        break-before: page;
+        break-after: page;
+      }
+      .wide h2,
+      .tall h2 {
+        margin-top: 0;
+      }
+      .toc td {
+        border: none;
+        padding: 0.5pt 4pt;
+      }
+      .small {
+        font-size: 8.6pt;
+        color: #4b5868;
+      }
+      .tag {
+        display: inline-block;
+        font-size: 7.8pt;
+        padding: 0 4pt;
+        border-radius: 6pt;
+        border: 1px solid #8fa3b8;
+        color: #17456d;
+        white-space: nowrap;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="cover">
+      <div class="t">Smart Cosmetics CRM with AI Assistant</div>
+      <div class="s">Tài liệu thiết kế hệ thống Microservices (NestJS + Nx)</div>
+      <div class="m">
+        Nội dung: nguyên tắc kiến trúc, công nghệ, kiến trúc dịch vụ, tổ chức repository và thư mục, quy trình nghiệp
+        vụ, thiết kế cơ sở dữ liệu (ERD), tích hợp Chatbot và Phân tích da, thanh toán SePay, kế hoạch triển khai theo
+        từng bài của khóa học.<br /><br />
+        Phiên bản 2.1 · Ngày 28/11/2026 · Nhánh mã nguồn <code>develop/v2</code><br />
+        Thương hiệu cửa hàng trong dữ liệu mẫu: LuxBerry Beauty
+      </div>
+    </div>
+
+    <h1>Mục lục</h1>
+    <table class="toc">
+      <tr>
+        <td>1.</td>
+        <td>Tổng quan và phạm vi</td>
+      </tr>
+      <tr>
+        <td>2.</td>
+        <td>Nguyên tắc kiến trúc áp dụng</td>
+      </tr>
+      <tr>
+        <td>3.</td>
+        <td>Công nghệ sử dụng</td>
+      </tr>
+      <tr>
+        <td>4.</td>
+        <td>Kiến trúc microservices</td>
+      </tr>
+      <tr>
+        <td>5.</td>
+        <td>Tổ chức repository và cấu trúc thư mục</td>
+      </tr>
+      <tr>
+        <td>6.</td>
+        <td>Quy trình nghiệp vụ của từng chức năng</td>
+      </tr>
+      <tr>
+        <td>7.</td>
+        <td>Thiết kế cơ sở dữ liệu và sơ đồ ERD</td>
+      </tr>
+      <tr>
+        <td>8.</td>
+        <td>Tích hợp Chatbot và Phân tích da (Chatbot_V4)</td>
+      </tr>
+      <tr>
+        <td>9.</td>
+        <td>Thanh toán SePay</td>
+      </tr>
+      <tr>
+        <td>10.</td>
+        <td>Kế hoạch triển khai theo bài học của khóa</td>
+      </tr>
+      <tr>
+        <td>11.</td>
+        <td>Việc cần sửa ngay ở mã nguồn hiện tại</td>
+      </tr>
+      <tr>
+        <td>12.</td>
+        <td>Thay đổi cần làm ở frontend</td>
+      </tr>
+      <tr>
+        <td>13.</td>
+        <td>Rủi ro và điểm còn mở</td>
+      </tr>
+      <tr>
+        <td>14.</td>
+        <td>Nguồn tham khảo</td>
+      </tr>
+    </table>
+
+    <h2>Thay đổi so với bản 2.0</h2>
+    <div class="note">
+      <b>Chatbot thôi là sản phẩm thử nghiệm đứng riêng</b>: Chatbot_V4 trở thành một dịch vụ AI nằm sau BFF, không có
+      giao diện và tài khoản riêng. Khách chat bằng chính tài khoản cửa hàng; giao diện chat nằm trong frontend_v2.
+    </div>
+    <ul>
+      <li>
+        Mã thanh toán (nội dung chuyển khoản, mã QR) là <code>LB</code> + 6 chữ số của mã đơn: đơn
+        <code>DH001432</code> có mã thanh toán <code>LB001432</code>. Mã đơn giữ <code>DH</code> vì đã đồng bộ với dữ
+        liệu chatbot (mục 4.6, 9).
+      </li>
+      <li>
+        Chatbot chạy <code>APP_ENV=production</code>: đóng <code>/auth/dev-login</code>,
+        <code>/auth/demo-customers</code>; giao diện thử nghiệm cũ (có bộ chọn khách) nằm trong profile
+        <code>standalone</code>, mặc định không chạy. bff và ai-bridge nối với chatbot qua mạng riêng
+        <code>cosmetics-chatbot-link</code> (mục 8.1).
+      </li>
+      <li>
+        Giao diện trợ lý trong frontend: nút nổi → khung nhỏ → toàn màn hình, hiện tài khoản đang chat, trí nhớ, tìm sản
+        phẩm bằng ảnh, trang lịch hẹn của khách (mục 6.11).
+      </li>
+      <li>
+        Đồng bộ sang chatbot không mất sự kiện (topic thử lại và topic lỗi), đồ thị Neo4j cập nhật theo từng sản phẩm
+        thay cho dựng lại toàn bộ, link sản phẩm bên chatbot là trang của cửa hàng, chạy bù khách hằng đêm, email nhận
+        lịch hẹn lấy từ email khách đã xác minh (mục 6.13).
+      </li>
+      <li>Mỗi container có giới hạn RAM theo số đo thật (mục 5.6).</li>
+      <li>
+        Lịch hẹn phía cửa hàng: trang nhân viên <code>/staff/appointments</code> xem lịch theo ngày và chốt "Đã đến" /
+        "Không đến"; khách thấy cả lịch sử ở trang Lịch hẹn. Mã lịch hẹn mới là <code>LH-YYYYMMDD-NNN</code> để không
+        nhầm với mã thanh toán <code>LB</code> (mục 6.8, 6.11).
+      </li>
+    </ul>
+
+    <h2>Thay đổi so với bản 1.0</h2>
+    <div class="note">
+      <b>Lựa chọn chính của bản này: không dùng MongoDB.</b> Mọi dịch vụ nghiệp vụ dùng PostgreSQL, mỗi dịch vụ một
+      database riêng; Redis cho dữ liệu tạm. Lý do nằm ở mục 2 và mục 7.1. Cái giá: các bài 54–60 và 70–72 của khóa
+      (dùng Mongoose) được làm theo cách TypeORM của bài 62–64, và phần cấu hình MongoDB đã viết ở bài 54–56 được gỡ bỏ.
+      Nếu vẫn muốn thực hành Mongoose, đổi riêng dịch vụ user-access sang MongoDB là thay đổi nhỏ và không ảnh hưởng các
+      dịch vụ khác.
+    </div>
+    <ul>
+      <li>Dịch vụ order và user-access chuyển từ MongoDB sang PostgreSQL; ERD viết lại theo mô hình quan hệ.</li>
+      <li>
+        Saga chỉ còn dùng cho các bước đi qua nhiều dịch vụ; việc nằm trọn trong một dịch vụ gói trong một transaction.
+      </li>
+      <li>Lớp lưu trữ (entity) nằm trong từng dịch vụ, không đặt ở thư viện dùng chung.</li>
+      <li>
+        Thêm mục nguyên tắc kiến trúc (mục 2), mục tổ chức repository và thư mục (mục 5), mục nguồn tham khảo (mục 14).
+      </li>
+      <li>Sửa thông tin về repo khóa học: repo gốc có nhánh theo từng bài và có mã Saga, Docker.</li>
+    </ul>
+
+    <h2>Tư liệu đầu vào</h2>
+    <table>
+      <tr>
+        <th style="width: 30%">Nguồn</th>
+        <th>Dùng để</th>
+      </tr>
+      <tr>
+        <td>Sơ đồ use case (file draw.io)</td>
+        <td>Tác nhân và chức năng ở mục 1 và mục 6.</td>
+      </tr>
+      <tr>
+        <td>Repo khóa học <code>thanhmati/einvoice-backend</code>, nhánh <code>main</code> và <code>tutorial</code></td>
+        <td>Cấu trúc thư mục, quy ước, cách cấu hình các transport và provider, thứ tự commit theo bài.</td>
+      </tr>
+      <tr>
+        <td><code>Smart-Cosmetics-Backend</code>, nhánh <code>develop/v2</code></td>
+        <td>Hiện trạng mã nguồn ở mục 11.</td>
+      </tr>
+      <tr>
+        <td>Backend Express cũ và <code>frontend_v2</code> (commit <code>8e6e5a2</code>)</td>
+        <td>Hợp đồng API frontend đang gọi, quy tắc nghiệp vụ đang chạy.</td>
+      </tr>
+      <tr>
+        <td><code>Chatbot_V4</code> (mã nguồn, <code>docs/api.md</code>, migration 0001–0011)</td>
+        <td>API chatbot, phân tích da, quy tắc token, bảng dữ liệu.</td>
+      </tr>
+      <tr>
+        <td>Hướng dẫn SePay của dự án CN1N</td>
+        <td>Luồng thanh toán ở mục 9.</td>
+      </tr>
+    </table>
+
+    <!-- ============================================================ -->
+    <h1>1. Tổng quan và phạm vi</h1>
+    <p>
+      Hệ thống là một cửa hàng mỹ phẩm trực tuyến có khách hàng, nhân viên bán hàng và quản trị viên, kèm trợ lý AI tư
+      vấn sản phẩm và phân tích da. Backend được xây theo kiến trúc microservices bằng NestJS trong một Nx monorepo,
+      theo cấu trúc và quy ước của khóa học "NestJS Microservices thực chiến". Chatbot và phân tích da
+      (<code>Chatbot_V4</code>, viết bằng Python) được giữ nguyên là một dịch vụ riêng và ghép vào qua cổng BFF.
+    </p>
+
+    <h2>1.1 Tác nhân và chức năng</h2>
+    <table>
+      <tr>
+        <th style="width: 17%">Tác nhân</th>
+        <th style="width: 30%">Chức năng (theo sơ đồ use case)</th>
+        <th>Ghi chú thiết kế</th>
+      </tr>
+      <tr>
+        <td rowspan="12">Khách hàng</td>
+        <td>Đăng ký, Đăng nhập, Đăng xuất, Đổi mật khẩu</td>
+        <td>Tài khoản lưu ở Keycloak; hồ sơ lưu ở dịch vụ user-access. Đăng ký phải xác thực email.</td>
+      </tr>
+      <tr>
+        <td>Xem danh mục sản phẩm</td>
+        <td>Không cần đăng nhập.</td>
+      </tr>
+      <tr>
+        <td>Tìm kiếm sản phẩm</td>
+        <td>Tìm không dấu, lọc theo danh mục, thương hiệu, loại da, khoảng giá, còn hàng.</td>
+      </tr>
+      <tr>
+        <td>Xem chi tiết sản phẩm</td>
+        <td>Kèm đánh giá và nút thêm giỏ.</td>
+      </tr>
+      <tr>
+        <td>Thêm sản phẩm vào giỏ hàng</td>
+        <td>Khách chưa đăng nhập vẫn có giỏ tạm; giỏ được gộp khi đăng nhập.</td>
+      </tr>
+      <tr>
+        <td>Đặt hàng, Nhập mã giảm giá</td>
+        <td>Bắt buộc đăng nhập. Giá, phí giao hàng, giảm giá do máy chủ tính lại.</td>
+      </tr>
+      <tr>
+        <td>Thanh toán (qua Ngân hàng)</td>
+        <td>COD hoặc chuyển khoản quét mã QR qua SePay.</td>
+      </tr>
+      <tr>
+        <td>Xem lịch sử đơn hàng, Hủy đơn hàng</td>
+        <td>Chỉ hủy được khi đơn chưa thanh toán và chưa giao.</td>
+      </tr>
+      <tr>
+        <td>Đánh giá sản phẩm</td>
+        <td>Bắt buộc đăng nhập và đã nhận hàng sản phẩm đó.</td>
+      </tr>
+      <tr>
+        <td>Xem tin tức</td>
+        <td>Bài viết do quản trị viên đăng.</td>
+      </tr>
+      <tr>
+        <td>Chatbot</td>
+        <td>Tư vấn sản phẩm, tra đơn, đặt lịch tư vấn; khách vãng lai dùng được phần tư vấn.</td>
+      </tr>
+      <tr>
+        <td>Phân tích da <span class="tag">bổ sung</span></td>
+        <td>
+          Không có trong sơ đồ use case nhưng được yêu cầu tích hợp. Chụp hoặc tải ảnh, nhận loại da, vấn đề da và
+          routine gợi ý.
+        </td>
+      </tr>
+      <tr>
+        <td rowspan="2">Nhân viên bán hàng</td>
+        <td>Quản lý khách hàng</td>
+        <td>Xem danh sách, chi tiết, lịch sử đơn của khách.</td>
+      </tr>
+      <tr>
+        <td>Quản lý đơn hàng: Duyệt đơn (Xác nhận / Từ chối), cập nhật giao hàng</td>
+        <td>"Từ chối" được ghi là hủy đơn bởi nhân viên, kèm lý do.</td>
+      </tr>
+      <tr>
+        <td rowspan="5">Quản trị viên</td>
+        <td>Quản lý tài khoản, Phân quyền</td>
+        <td>Tạo tài khoản quản trị hoặc nhân viên, khóa tài khoản, gán vai trò.</td>
+      </tr>
+      <tr>
+        <td>Quản lý sản phẩm (Thêm, Sửa, Xóa)</td>
+        <td>Xóa là ẩn sản phẩm (xóa mềm).</td>
+      </tr>
+      <tr>
+        <td>Quản lý Voucher (Thêm, Sửa, Xóa)</td>
+        <td>Xóa là ngừng kích hoạt.</td>
+      </tr>
+      <tr>
+        <td>Quản lý nội dung: bài viết, hình ảnh</td>
+        <td>Frontend hiện chưa có trang quản trị cho phần này (mục 12).</td>
+      </tr>
+      <tr>
+        <td>Thống kê</td>
+        <td>Doanh thu, đơn hàng, sản phẩm bán chạy, tồn kho thấp, khách hàng.</td>
+      </tr>
+      <tr>
+        <td>Ngân hàng (hệ thống ngoài)</td>
+        <td>Thanh toán</td>
+        <td>SePay theo dõi tài khoản ngân hàng của cửa hàng và báo cho hệ thống khi có tiền vào.</td>
+      </tr>
+    </table>
+
+    <h2>1.2 Ngoài phạm vi của phiên bản này</h2>
+    <ul>
+      <li>Quên mật khẩu qua email, OTP, xác thực hai lớp. Backend cũ và frontend hiện tại đều chưa có.</li>
+      <li>
+        Hoàn tiền tự động. Khoản chuyển thừa hoặc chuyển sau khi đơn đã hủy được đưa vào danh sách đối soát để xử lý
+        tay.
+      </li>
+      <li>Tích hợp đơn vị vận chuyển. Phí giao hàng tính theo quy tắc cố định (mục 6.5).</li>
+    </ul>
+
+    <!-- ============================================================ -->
+    <h1>2. Nguyên tắc kiến trúc áp dụng</h1>
+    <p>
+      Bảng dưới nêu từng nguyên tắc, cách thiết kế này áp dụng, và chỗ khác với repo khóa học. Liên kết nguồn ở mục 14.
+    </p>
+    <table>
+      <tr>
+        <th style="width: 22%">Nguyên tắc</th>
+        <th style="width: 43%">Áp dụng trong thiết kế</th>
+        <th>So với repo khóa học</th>
+      </tr>
+      <tr>
+        <td>
+          <b>Mỗi dịch vụ sở hữu dữ liệu của mình</b> (database per service). Dịch vụ khác chỉ lấy dữ liệu qua API hoặc
+          sự kiện.
+        </td>
+        <td>
+          Bốn database tách biệt <code>catalog_db</code>, <code>order_db</code>, <code>user_access_db</code>,
+          <code>keycloak_db</code>, mỗi cái một tài khoản chỉ có quyền trên database đó. Không có khóa ngoại xuyên
+          database; tham chiếu bằng mã (<code>SP…, KH…, DH…</code>).
+        </td>
+        <td>
+          Khóa học cho <code>invoice</code> và <code>user-access</code> dùng chung một database MongoDB, và chỉ có một
+          bộ biến <code>TYPEORM_*</code>. Thiết kế này tách cấu hình theo từng dịch vụ.
+        </td>
+      </tr>
+      <tr>
+        <td><b>"Database riêng" là riêng về quyền sở hữu, không bắt buộc riêng máy chủ.</b></td>
+        <td>
+          Khi phát triển, bốn database chạy trên một container PostgreSQL. Đây là cách sắp xếp cho môi trường phát
+          triển; khi triển khai thật có thể tách máy chủ mà không sửa mã.
+        </td>
+        <td>Giống cách ứng dụng mẫu eShop của Microsoft làm khi phát triển.</td>
+      </tr>
+      <tr>
+        <td>
+          <b>Chọn loại database theo bản chất dữ liệu.</b> Dùng nhiều loại là được phép, không phải bắt buộc; mỗi loại
+          thêm vào là thêm thứ phải vận hành.
+        </td>
+        <td>
+          Đơn hàng, thanh toán, tồn kho, phân quyền đều là dữ liệu quan hệ cần transaction: PostgreSQL. Dữ liệu tạm có
+          hạn sống: Redis. Không có nhóm dữ liệu nào cần MongoDB.
+        </td>
+        <td>
+          Khóa học dùng MongoDB cho invoice để dạy Mongoose. Bài lý thuyết của chính khóa học (bài 52) xếp Order và
+          Payment vào PostgreSQL.
+        </td>
+      </tr>
+      <tr>
+        <td><b>Việc trong một dịch vụ dùng transaction; việc qua nhiều dịch vụ dùng Saga.</b></td>
+        <td>
+          Mục 7.7 liệt kê các transaction cục bộ. Ba saga: đặt hàng, xác nhận đơn, hủy đơn (mục 6.5 và 6.6). Mọi lời gọi
+          hoàn tác đều lặp lại được mà không gây sai.
+        </td>
+        <td>Khóa học có một saga gửi hóa đơn với 4 bước; saga xác nhận đơn ở đây giữ đúng dạng đó.</td>
+      </tr>
+      <tr>
+        <td><b>Dịch vụ chỉ chia sẻ hợp đồng</b> (DTO, interface, proto), không chia sẻ lớp lưu trữ.</td>
+        <td>
+          Entity nằm trong thư mục của dịch vụ chủ. Kiểu trả về qua TCP là DTO trong <code>libs/interfaces</code>;
+          mapper trong dịch vụ chuyển entity sang DTO.
+        </td>
+        <td>
+          Khóa học đặt entity và schema ở thư viện chung và dùng luôn làm kiểu trả về TCP (<code
+            >InvoiceTcpResponse = Invoice</code
+          >).
+        </td>
+      </tr>
+      <tr>
+        <td><b>Truy vấn cần dữ liệu nhiều dịch vụ thì gộp ở tầng API.</b></td>
+        <td>
+          BFF gọi song song các dịch vụ rồi ghép kết quả (thống kê, tổng quan nhân viên). Không dịch vụ nào đọc database
+          của dịch vụ khác.
+        </td>
+        <td>Giống.</td>
+      </tr>
+      <tr>
+        <td><b>Sự kiện phải khớp với dữ liệu.</b></td>
+        <td>
+          Mặc định: phát sự kiện Kafka ngay sau khi transaction ghi dữ liệu thành công. Mọi bên nhận xử lý lặp lại được.
+          Nâng cao (ngoài khóa học): bảng outbox trong cùng transaction (mục 4.6).
+        </td>
+        <td>Khóa học phát sự kiện trực tiếp, không có outbox.</td>
+      </tr>
+      <tr>
+        <td><b>Một điểm vào cho bên ngoài.</b></td>
+        <td>
+          Chỉ BFF mở cổng ra ngoài. Các dịch vụ còn lại chỉ nghe TCP, gRPC, Kafka trong mạng nội bộ và tin lời gọi từ
+          BFF.
+        </td>
+        <td>Giống.</td>
+      </tr>
+    </table>
+    <div class="note">
+      <b>Một ngoại lệ có chủ đích:</b> ai-bridge ghi vào PostgreSQL của chatbot. Nó được xếp vào dịch vụ AI, đóng vai
+      lớp chuyển đổi dữ liệu đầu vào của dịch vụ đó (nhận sự kiện của cửa hàng, đổi sang dạng bảng của chatbot), nên
+      database của chatbot vẫn chỉ có một chủ. Nó được viết bằng NestJS và đặt trong monorepo backend chỉ để dùng lại
+      thư viện Kafka.
+    </div>
+
+    <!-- ============================================================ -->
+    <h1>3. Công nghệ sử dụng</h1>
+    <p>
+      Giữ nguyên phiên bản đang cài trong project (Nx 23, NestJS 11, TypeScript 6, npm). Khóa học dùng Nx 21 và pnpm;
+      khác biệt này không ảnh hưởng tới cấu trúc.
+    </p>
+    <table>
+      <tr>
+        <th style="width: 21%">Nhóm</th>
+        <th style="width: 33%">Công nghệ</th>
+        <th>Vai trò trong hệ thống</th>
+      </tr>
+      <tr>
+        <td>Nền tảng backend</td>
+        <td>NestJS 11, TypeScript 6, Node.js 22</td>
+        <td>
+          Viết 9 ứng dụng backend. Mỗi dịch vụ là ứng dụng "hybrid" của NestJS: một cổng HTTP nội bộ cộng một hoặc nhiều
+          transport.
+        </td>
+      </tr>
+      <tr>
+        <td>Monorepo</td>
+        <td>Nx 23</td>
+        <td>Một repo chứa <code>apps/*</code> và <code>libs/*</code>; kiểm soát phụ thuộc bằng tag.</td>
+      </tr>
+      <tr>
+        <td>Giao tiếp đồng bộ</td>
+        <td>HTTP/REST, TCP, gRPC</td>
+        <td>REST cho frontend; TCP giữa BFF và các dịch vụ; gRPC cho luồng xác thực token.</td>
+      </tr>
+      <tr>
+        <td>Giao tiếp bất đồng bộ</td>
+        <td>Apache Kafka (kafkajs)</td>
+        <td>Sự kiện đơn hàng, email, đồng bộ dữ liệu sang chatbot.</td>
+      </tr>
+      <tr>
+        <td>Cơ sở dữ liệu</td>
+        <td>PostgreSQL + TypeORM, Redis</td>
+        <td>PostgreSQL cho mọi dữ liệu nghiệp vụ; Redis cho cache và giới hạn tần suất.</td>
+      </tr>
+      <tr>
+        <td>Xác thực, phân quyền</td>
+        <td>Keycloak 25, JWT RS256, JWKS, NestJS Guard</td>
+        <td>Quản lý danh tính, đăng nhập Google qua Keycloak. Keycloak lưu dữ liệu ở <code>keycloak_db</code>.</td>
+      </tr>
+      <tr>
+        <td>Thanh toán</td>
+        <td>SePay Webhooks, VietQR</td>
+        <td>Chuyển khoản quét mã QR, tự xác nhận khi tiền về.</td>
+      </tr>
+      <tr>
+        <td>Tệp và hình ảnh</td>
+        <td>Cloudinary</td>
+        <td>Ảnh sản phẩm, ảnh bài viết, banner, file hóa đơn PDF.</td>
+      </tr>
+      <tr>
+        <td>Email</td>
+        <td>Nodemailer (SMTP), EJS</td>
+        <td>Thư xác thực tài khoản, xác nhận đơn, cập nhật trạng thái đơn.</td>
+      </tr>
+      <tr>
+        <td>PDF</td>
+        <td>Puppeteer, EJS</td>
+        <td>Hóa đơn bán hàng của đơn.</td>
+      </tr>
+      <tr>
+        <td>Bảo vệ API</td>
+        <td><code>@nestjs/throttler</code> + Redis, class-validator</td>
+        <td>Giới hạn tần suất gọi, kiểm tra dữ liệu vào.</td>
+      </tr>
+      <tr>
+        <td>Tài liệu API</td>
+        <td>Swagger</td>
+        <td>Tại <code>/api/v1/docs</code> của BFF; cũng là nguồn sinh kiểu dữ liệu cho frontend.</td>
+      </tr>
+      <tr>
+        <td>Quan sát hệ thống</td>
+        <td>Pino, Loki, Promtail, Grafana, Prometheus, Tempo, OpenTelemetry</td>
+        <td>Log tập trung, số đo, truy vết xuyên dịch vụ.</td>
+      </tr>
+      <tr>
+        <td>Kiểm thử</td>
+        <td>Jest, Testcontainers</td>
+        <td>Unit, integration, end-to-end.</td>
+      </tr>
+      <tr>
+        <td>Chuẩn hóa mã</td>
+        <td>Husky, lint-staged, commitlint, Prettier, ESLint</td>
+        <td>Đã cài sẵn trong project.</td>
+      </tr>
+      <tr>
+        <td>Triển khai</td>
+        <td>Docker, Docker Compose, GitHub Actions</td>
+        <td>Đóng gói từng dịch vụ.</td>
+      </tr>
+      <tr>
+        <td>Dịch vụ AI (giữ nguyên)</td>
+        <td>Python 3.13, FastAPI, LangChain/LangGraph, Gemini, Neo4j, PostgreSQL, Redis, ONNX Runtime</td>
+        <td>Chatbot tư vấn theo đồ thị tri thức, phân tích da, tìm sản phẩm bằng ảnh.</td>
+      </tr>
+      <tr>
+        <td>Frontend (giữ nguyên)</td>
+        <td>Next.js, React, TanStack Query, Tailwind CSS, Axios</td>
+        <td>Giao diện khách hàng, nhân viên, quản trị.</td>
+      </tr>
+    </table>
+    <h3>Ghi chú theo tài liệu của từng công nghệ</h3>
+    <ul>
+      <li>
+        <b>TypeORM trong NestJS:</b> tài liệu NestJS cảnh báo không dùng <code>synchronize: true</code> ở môi trường
+        thật vì có thể mất dữ liệu. Thiết kế này chỉ bật khi phát triển; các môi trường khác dùng migration. Transaction
+        nhiều bảng dùng <code>QueryRunner</code>, là cách tài liệu NestJS khuyến nghị.
+      </li>
+      <li>
+        <b>Keycloak:</b> chế độ <code>start-dev</code> dùng database tệp nội bộ chỉ dành cho phát triển. Thiết kế này
+        trỏ Keycloak vào PostgreSQL bằng <code>KC_DB=postgres</code> và <code>KC_DB_URL</code>.
+      </li>
+      <li>
+        <b>PostgreSQL sequence:</b> số đã lấy không được trả lại khi transaction bị hủy, nên mã đơn và mã khách hàng có
+        thể nhảy số. Mã chỉ cần duy nhất và tăng dần, không cần liền nhau.
+      </li>
+    </ul>
+
+    <!-- ============================================================ -->
+    <div class="wide">
+      <h1 style="break-before: auto">4. Kiến trúc microservices</h1>
+      <h2>4.1 Sơ đồ tổng thể</h2>
+      <div class="fig" data-maxh="140">
+        <pre class="mermaid">
+flowchart LR
+  FE["Frontend (Next.js)"]
+  SEPAY["SePay (ngân hàng)"]
+  subgraph GATE["Cổng vào"]
+    BFF["bff · HTTP 3300<br/>REST, Guard, Swagger, Webhook, proxy SSE"]
+  end
+  subgraph CORE["Dịch vụ nghiệp vụ (NestJS)"]
+    AUTH["authorizer<br/>TCP 4404 · gRPC 5100"]
+    UA["user-access<br/>TCP 4403 · gRPC 5101"]
+    CAT["catalog<br/>TCP 4402"]
+    ORD["order<br/>TCP 4401"]
+    MED["media<br/>TCP 4406"]
+    PDF["pdf-generator<br/>TCP 4405"]
+    MAIL["mail"]
+  end
+  KAFKA(["Apache Kafka"])
+  subgraph PGS["PostgreSQL (một máy chủ khi phát triển)"]
+    DBU[("user_access_db")]
+    DBC[("catalog_db")]
+    DBO[("order_db")]
+    DBK[("keycloak_db")]
+  end
+  subgraph AI["Dịch vụ AI"]
+    BRIDGE["ai-bridge"]
+    CHAT["Chatbot_V4 · HTTP 8000"]
+    AIPG[("PostgreSQL chatbot")]
+    NEO[("Neo4j")]
+  end
+  KC["Keycloak"]
+  RDS[("Redis")]
+  CLD["Cloudinary"]
+
+  FE -->|"REST + cookie"| BFF
+  SEPAY -->|"webhook HMAC"| BFF
+  BFF -->|"gRPC: xác thực token"| AUTH
+  BFF -->|TCP| AUTH
+  BFF -->|TCP| UA
+  BFF -->|TCP| CAT
+  BFF -->|TCP| ORD
+  BFF -->|TCP| MED
+  BFF -->|"HTTP + SSE"| CHAT
+  BFF --- RDS
+  AUTH -->|REST| KC
+  AUTH -->|gRPC| UA
+  KC --- DBK
+  UA --- DBU
+  UA -->|TCP| AUTH
+  CAT --- DBC
+  ORD --- DBO
+  ORD -->|"TCP: giá, giữ và trả tồn kho"| CAT
+  ORD -->|TCP| PDF
+  ORD -->|TCP| MED
+  MED --> CLD
+  ORD -->|"phát sự kiện"| KAFKA
+  UA -->|"phát sự kiện"| KAFKA
+  CAT -->|"phát sự kiện"| KAFKA
+  KAFKA --> MAIL
+  KAFKA --> CAT
+  KAFKA --> BRIDGE
+  BRIDGE --> AIPG
+  CHAT --- AIPG
+  CHAT --- NEO
+</pre>
+        <div class="cap">
+          Hình 4.1 – Các dịch vụ và đường giao tiếp. Mũi tên chỉ chiều gọi. Mỗi database chỉ nối với đúng một dịch vụ.
+        </div>
+      </div>
+    </div>
+
+    <h2>4.2 Danh sách dịch vụ và ánh xạ từ khóa học</h2>
+    <table>
+      <tr>
+        <th style="width: 12%">Khóa học</th>
+        <th style="width: 13%">Dịch vụ</th>
+        <th style="width: 36%">Trách nhiệm</th>
+        <th style="width: 16%">Giao tiếp</th>
+        <th>Dữ liệu</th>
+      </tr>
+      <tr>
+        <td>bff</td>
+        <td><b>bff</b></td>
+        <td>
+          Cổng REST duy nhất cho frontend. Guard xác thực và phân quyền, giới hạn tần suất, Swagger, nhận webhook SePay,
+          chuyển tiếp chatbot (SSE) và phân tích da, gộp kết quả nhiều dịch vụ.
+        </td>
+        <td>HTTP 3300</td>
+        <td>Redis</td>
+      </tr>
+      <tr>
+        <td>authorizer</td>
+        <td><b>authorizer</b></td>
+        <td>
+          Gọi Keycloak: tạo người dùng, đăng nhập, làm mới token, đổi mật khẩu, khóa tài khoản. Xác thực token bằng
+          JWKS. Ký token HS256 cho chatbot.
+        </td>
+        <td>TCP 4404, gRPC 5100</td>
+        <td>Không có</td>
+      </tr>
+      <tr>
+        <td>user-access</td>
+        <td><b>user-access</b></td>
+        <td>
+          Hồ sơ người dùng, vai trò, quyền, sổ địa chỉ, sản phẩm yêu thích, mã xác thực email, sinh mã khách hàng.
+        </td>
+        <td>TCP 4403, gRPC 5101, phát Kafka</td>
+        <td><code>user_access_db</code></td>
+      </tr>
+      <tr>
+        <td>product</td>
+        <td><b>catalog</b></td>
+        <td>Danh mục, thương hiệu, sản phẩm, biến thể, tồn kho và giữ hàng, đánh giá, bài viết, banner.</td>
+        <td>TCP 4402, phát và nghe Kafka</td>
+        <td><code>catalog_db</code></td>
+      </tr>
+      <tr>
+        <td>invoice</td>
+        <td><b>order</b> (đổi tên từ <code>cosmetics</code>)</td>
+        <td>
+          Giỏ hàng, voucher, đặt hàng, trạng thái đơn, thanh toán SePay và đối soát, thống kê bán hàng. Điều phối các
+          saga.
+        </td>
+        <td>TCP 4401, phát Kafka</td>
+        <td><code>order_db</code></td>
+      </tr>
+      <tr>
+        <td>media</td>
+        <td><b>media</b></td>
+        <td>Tải tệp lên và xóa tệp ở Cloudinary.</td>
+        <td>TCP 4406</td>
+        <td>Không có</td>
+      </tr>
+      <tr>
+        <td>pdf-generator</td>
+        <td><b>pdf-generator</b></td>
+        <td>Dựng hóa đơn bán hàng PDF từ mẫu EJS.</td>
+        <td>TCP 4405</td>
+        <td>Không có</td>
+      </tr>
+      <tr>
+        <td>mail</td>
+        <td><b>mail</b></td>
+        <td>Gửi thư xác thực tài khoản, xác nhận đơn, cập nhật trạng thái.</td>
+        <td>Nghe Kafka</td>
+        <td>Không có</td>
+      </tr>
+      <tr>
+        <td>(không có)</td>
+        <td><b>ai-bridge</b></td>
+        <td>Thuộc dịch vụ AI. Nghe sự kiện khách hàng, sản phẩm, đơn hàng rồi ghi sang PostgreSQL của chatbot.</td>
+        <td>Nghe Kafka</td>
+        <td>PostgreSQL chatbot (vai trò <code>app_rw</code>)</td>
+      </tr>
+      <tr>
+        <td>(không có)</td>
+        <td><b>Chatbot_V4</b></td>
+        <td>Chatbot, phân tích da, tìm sản phẩm bằng ảnh, lịch tư vấn. Giữ nguyên mã Python.</td>
+        <td>HTTP 8000 (SSE)</td>
+        <td>PostgreSQL, Neo4j, Redis riêng</td>
+      </tr>
+    </table>
+    <p class="small">
+      Cổng HTTP nội bộ của từng dịch vụ (dùng cho health check và số đo): order 3301, catalog 3302, user-access 3303,
+      authorizer 3304, pdf-generator 3305, media 3296, mail 3297, ai-bridge 3298. Redis của hệ thống dùng cổng 6380 và
+      Grafana dùng 3030 để không trùng với Redis của chatbot (6379) và frontend (3000).
+    </p>
+
+    <h2>4.3 Ai gọi ai</h2>
+    <table>
+      <tr>
+        <th style="width: 20%">Bên gọi</th>
+        <th style="width: 22%">Bên được gọi</th>
+        <th style="width: 13%">Cách gọi</th>
+        <th>Mục đích</th>
+      </tr>
+      <tr>
+        <td>bff</td>
+        <td>authorizer</td>
+        <td>gRPC</td>
+        <td>Xác thực token ở mỗi yêu cầu cần đăng nhập (có cache Redis).</td>
+      </tr>
+      <tr>
+        <td>bff</td>
+        <td>authorizer, user-access, catalog, order, media</td>
+        <td>TCP</td>
+        <td>Mọi thao tác nghiệp vụ.</td>
+      </tr>
+      <tr>
+        <td>bff</td>
+        <td>Chatbot_V4</td>
+        <td>HTTP, SSE</td>
+        <td>Chuyển tiếp chatbot và phân tích da.</td>
+      </tr>
+      <tr>
+        <td>authorizer</td>
+        <td>user-access</td>
+        <td>gRPC</td>
+        <td>Lấy hồ sơ và quyền khi xác thực token.</td>
+      </tr>
+      <tr>
+        <td>user-access</td>
+        <td>authorizer</td>
+        <td>TCP</td>
+        <td>Tạo, khóa, cập nhật người dùng ở Keycloak.</td>
+      </tr>
+      <tr>
+        <td>order</td>
+        <td>catalog</td>
+        <td>TCP</td>
+        <td>Lấy giá và tồn kho; giữ và trả tồn kho.</td>
+      </tr>
+      <tr>
+        <td>order</td>
+        <td>pdf-generator, media</td>
+        <td>TCP</td>
+        <td>Tạo và lưu hóa đơn PDF khi xác nhận đơn.</td>
+      </tr>
+      <tr>
+        <td>order, user-access, catalog</td>
+        <td>Kafka</td>
+        <td>Sự kiện</td>
+        <td>Xem bảng chủ đề ở mục 4.6.</td>
+      </tr>
+    </table>
+    <p class="small">
+      Catalog không gọi đồng bộ sang order. Việc catalog cần biết từ order (đơn đã giao) đi qua sự kiện.
+    </p>
+
+    <h2>4.4 Quy ước lấy từ khóa học</h2>
+    <ul>
+      <li>
+        <b>Cấu trúc một dịch vụ:</b>
+        <code
+          >apps/&lt;tên&gt;/src/{main.ts, configuration/index.ts, app/app.module.ts,
+          app/modules/&lt;miền&gt;/{controllers, services, repositories, mappers, entities}}</code
+        >.
+      </li>
+      <li>
+        <b>Thư viện dùng chung</b> (<code>libs/</code>, import qua <code>@common/&lt;lib&gt;/*</code>):
+        <code>configuration, constants, decorators, interceptors, interfaces, middlewares, utils</code> (đã có); sẽ thêm
+        <code>guards, kafka, observability, saga-orchestration</code>.
+      </li>
+      <li>
+        <b>DTO và interface chỉ nằm trong</b> <code>libs/interfaces</code>:
+        <code>gateway/&lt;miền&gt;/*.dto.ts</code> cho REST, <code>tcp/&lt;miền&gt;/*.interface.ts</code> cho TCP,
+        <code>grpc/</code>, <code>queue/</code>.
+      </li>
+      <li>
+        <b>Tên thông điệp TCP:</b> <code>TCP_REQUEST_MESSAGE.&lt;MIỀN&gt;.&lt;HÀNH_ĐỘNG&gt;</code> có giá trị dạng
+        <code>order.create</code>.
+      </li>
+      <li>
+        <b>Phản hồi TCP</b> luôn là <code>Response.success(data)</code>; lỗi ném <code>RpcException</code> kèm mã lỗi.
+      </li>
+      <li>
+        <b>Mỗi dịch vụ một lớp cấu hình</b> kế thừa <code>BaseConfiguration</code>, kiểm tra bằng class-validator khi
+        khởi động.
+      </li>
+    </ul>
+
+    <h2>4.5 Hợp đồng REST của BFF với frontend</h2>
+    <ul>
+      <li>
+        Đường dẫn <code>/api/v1/...</code>. Thành công: <code>{ success: true, message, data }</code>. Lỗi:
+        <code>{ success: false, message: &lt;tiếng Việt&gt;, data: { code, details } }</code>. Đây là dạng frontend đang
+        đọc.
+      </li>
+      <li>
+        Xác thực bằng cookie httpOnly <code>access_token</code> và <code>refresh_token</code> do BFF đặt sau khi đăng
+        nhập. Giỏ của khách chưa đăng nhập dùng cookie <code>cart_token</code>.
+      </li>
+      <li>
+        Thông báo lỗi "chưa xác thực email" phải chứa cụm "xác thực email", vì trang đăng nhập dựa vào cụm này để hiện
+        nút gửi lại thư.
+      </li>
+      <li>Nhóm <code>/ai/*</code> không bọc vào khuôn trên; giữ nguyên dạng phản hồi của chatbot.</li>
+    </ul>
+    <h3>Giá trị trường <code>_id</code> trả cho frontend</h3>
+    <p>Frontend dùng <code>_id</code> làm định danh và gửi lại trong đường dẫn. BFF quy định như sau:</p>
+    <table>
+      <tr>
+        <th style="width: 22%">Đối tượng</th>
+        <th style="width: 28%">Giá trị <code>_id</code></th>
+        <th>Nơi frontend gửi lại</th>
+      </tr>
+      <tr>
+        <td>Sản phẩm</td>
+        <td>Mã sản phẩm <code>SP000001</code></td>
+        <td>
+          <code>/products/:id</code>, <code>/cart/items/:productId</code>, <code>/auth/favorites/:productId</code>,
+          <code>/reviews/products/:productId</code>
+        </td>
+      </tr>
+      <tr>
+        <td>Đơn hàng</td>
+        <td>Mã đơn <code>DH000123</code></td>
+        <td><code>/orders/:id</code>, <code>/staff/orders/:id</code>, <code>/checkout/success?orderId=</code></td>
+      </tr>
+      <tr>
+        <td>Người dùng</td>
+        <td>Khóa chính <code>users.id</code>, dạng chuỗi</td>
+        <td><code>/admin/users/:id</code>, <code>/staff/customers/:id</code></td>
+      </tr>
+      <tr>
+        <td>Địa chỉ giao hàng</td>
+        <td>Khóa chính, dạng chuỗi</td>
+        <td><code>/auth/addresses/:addressId</code> (kiểm tra thuộc đúng người dùng)</td>
+      </tr>
+      <tr>
+        <td>Voucher</td>
+        <td>Khóa chính, dạng chuỗi</td>
+        <td><code>/admin/vouchers/:id</code>; khách hàng dùng mã voucher</td>
+      </tr>
+      <tr>
+        <td>Đánh giá, giỏ hàng</td>
+        <td>Khóa chính, dạng chuỗi</td>
+        <td>Không gửi lại</td>
+      </tr>
+    </table>
+
+    <h2>4.6 Bộ mã dùng chung và sự kiện Kafka</h2>
+    <table>
+      <tr>
+        <th style="width: 16%">Đối tượng</th>
+        <th style="width: 20%">Định dạng</th>
+        <th style="width: 18%">Dịch vụ sinh mã</th>
+        <th>Vì sao</th>
+      </tr>
+      <tr>
+        <td>Sản phẩm</td>
+        <td><code>SP</code> + 6 chữ số</td>
+        <td>catalog</td>
+        <td>Trùng mã chatbot đang dùng, nên thẻ sản phẩm trong chatbot bấm thêm giỏ được ngay.</td>
+      </tr>
+      <tr>
+        <td>Khách hàng</td>
+        <td><code>KH</code> + 4 chữ số trở lên</td>
+        <td>user-access</td>
+        <td>Chatbot nhận diện khách bằng mã này trong token.</td>
+      </tr>
+      <tr>
+        <td>Đơn hàng</td>
+        <td><code>DH</code> + 6 chữ số</td>
+        <td>order</td>
+        <td>Trùng định dạng chatbot tra đơn.</td>
+      </tr>
+      <tr>
+        <td>Thanh toán</td>
+        <td><code>LB</code> + đúng 6 chữ số của mã đơn</td>
+        <td>order</td>
+        <td>
+          Nội dung chuyển khoản SePay và mã QR (đơn <code>DH001432</code> → <code>LB001432</code>). Tiền tố riêng để
+          SePay lọc webhook theo mẫu <code>LB</code>, không lẫn với dự án khác dùng chung tài khoản. Khi nhận tiền vẫn
+          chấp nhận mã <code>DH</code> nếu khách ghi mã đơn.
+        </td>
+      </tr>
+    </table>
+    <p class="small">
+      Mã sinh từ sequence của PostgreSQL. Sequence phải bắt đầu sau mã lớn nhất đang có trong dữ liệu mẫu của chatbot để
+      không trùng.
+    </p>
+    <table>
+      <tr>
+        <th style="width: 23%">Chủ đề</th>
+        <th style="width: 14%">Phát bởi</th>
+        <th style="width: 18%">Nghe bởi</th>
+        <th>Việc xử lý</th>
+      </tr>
+      <tr>
+        <td><code>user-registered</code></td>
+        <td>user-access</td>
+        <td>mail, ai-bridge</td>
+        <td>Gửi thư xác thực; tạo dòng khách hàng bên chatbot.</td>
+      </tr>
+      <tr>
+        <td><code>email-verification-requested</code></td>
+        <td>user-access</td>
+        <td>mail</td>
+        <td>Gửi lại thư xác thực.</td>
+      </tr>
+      <tr>
+        <td><code>customer-updated</code></td>
+        <td>user-access</td>
+        <td>ai-bridge</td>
+        <td>Cập nhật tên, điện thoại, email khách bên chatbot.</td>
+      </tr>
+      <tr>
+        <td><code>product-upserted</code></td>
+        <td>catalog</td>
+        <td>ai-bridge</td>
+        <td>Cập nhật bảng <code>products</code> của chatbot.</td>
+      </tr>
+      <tr>
+        <td><code>order-created</code></td>
+        <td>order</td>
+        <td>mail, ai-bridge</td>
+        <td>Thư "đã nhận đơn"; ghi đơn sang chatbot.</td>
+      </tr>
+      <tr>
+        <td><code>order-paid</code></td>
+        <td>order</td>
+        <td>mail</td>
+        <td>Thư xác nhận đã nhận tiền.</td>
+      </tr>
+      <tr>
+        <td><code>order-confirmed</code></td>
+        <td>order</td>
+        <td>mail</td>
+        <td>Thư xác nhận đơn kèm hóa đơn PDF.</td>
+      </tr>
+      <tr>
+        <td><code>order-status-changed</code></td>
+        <td>order</td>
+        <td>mail, ai-bridge, catalog</td>
+        <td>Thư báo trạng thái; cập nhật bên chatbot; khi "đã giao" catalog chốt số hàng đã giữ thành đã bán.</td>
+      </tr>
+    </table>
+    <h3>Độ tin cậy khi phát sự kiện</h3>
+    <ul>
+      <li>
+        <b>Mặc định (như khóa học):</b> dịch vụ phát sự kiện ngay sau khi transaction ghi dữ liệu thành công. Nếu lần
+        phát đó lỗi, sự kiện bị mất nhưng dữ liệu gốc vẫn đúng. Hệ quả có thể gặp: thiếu một thư, chatbot chậm thấy thay
+        đổi, số đã bán cập nhật trễ.
+      </li>
+      <li>
+        <b>Bù lại:</b> mỗi dịch vụ phát sự kiện (order, user-access, catalog) có một tác vụ chạy mỗi đêm phát lại sự
+        kiện cho các bản ghi thay đổi trong ngày. Bên nhận xử lý lặp lại được nên phát lại không gây sai. Cách này giữ
+        nguyên chiều gọi ở mục 4.3: không bên nhận nào phải gọi ngược về bên phát.
+      </li>
+      <li>
+        <b>Mọi bên nhận xử lý lặp lại được:</b> ghi theo kiểu "có thì cập nhật, chưa có thì thêm"; chốt kho dựa trên
+        trạng thái của bản ghi giữ hàng.
+      </li>
+      <li>
+        <b>Nâng cao, ngoài khóa học và ngoài các mốc ở mục 10:</b> bảng <code>outbox_events</code> trong
+        <code>order_db</code>. Sự kiện được ghi cùng transaction với dữ liệu, một tác vụ nền đọc bảng và phát lên Kafka.
+        Chỉ order cần, vì chỉ sự kiện đơn hàng kéo theo việc ở ba dịch vụ khác.
+      </li>
+    </ul>
+
+    <!-- ============================================================ -->
+    <h1>5. Tổ chức repository và cấu trúc thư mục</h1>
+    <h2>5.1 Tách hay gộp</h2>
+    <p>
+      Kiến trúc microservices không quy định cách chia repository. Điều nó đòi hỏi là mỗi phần build và triển khai độc
+      lập, và các phần chỉ phụ thuộc nhau qua hợp đồng API. Vì vậy câu hỏi tách hay gộp được quyết theo bộ công cụ và
+      nhịp phát hành.
+    </p>
+    <div class="ok"><b>Khuyến nghị: ba repository</b>, mỗi repository một bộ công cụ.</div>
+    <table>
+      <tr>
+        <th style="width: 24%">Repository</th>
+        <th style="width: 24%">Nội dung</th>
+        <th>Lý do</th>
+      </tr>
+      <tr>
+        <td>
+          <code>smart-cosmetics-backend</code><br /><span class="small"
+            >(thư mục <code>Smart-Cosmetics-Backend</code> hiện tại)</span
+          >
+        </td>
+        <td>Nx monorepo: 9 ứng dụng NestJS, thư viện dùng chung, file compose hạ tầng, tài liệu.</td>
+        <td>
+          Đúng cách khóa học tổ chức. Các dịch vụ NestJS dùng chung thư viện và DTO nên để cùng repo thì sửa hợp đồng và
+          hai đầu trong một lần commit.
+        </td>
+      </tr>
+      <tr>
+        <td>
+          <code>smart-cosmetics-frontend</code><br /><span class="small">(thư mục <code>frontend_v2</code>)</span>
+        </td>
+        <td>Ứng dụng Next.js.</td>
+        <td>
+          Bộ phụ thuộc khác hẳn (React, Next), cách triển khai khác, và chỉ phụ thuộc backend qua REST. Kiểu dữ liệu lấy
+          bằng cách sinh từ Swagger của BFF, không import mã backend.
+        </td>
+      </tr>
+      <tr>
+        <td>
+          <code>smart-cosmetics-ai</code><br /><span class="small">(thư mục <code>Chatbot_V4</code>)</span>
+        </td>
+        <td>Dịch vụ Python: chatbot, phân tích da.</td>
+        <td>
+          Ngôn ngữ và công cụ khác (Python, uv), có mô hình và dữ liệu riêng. Thư mục này đã là một repo git riêng.
+        </td>
+      </tr>
+    </table>
+    <h3>Vì sao không gộp frontend vào Nx monorepo của backend</h3>
+    <ul>
+      <li>
+        Nx dùng một <code>package.json</code> gốc cho cả workspace, nên phụ thuộc của Next và NestJS phải sống chung một
+        bộ phiên bản.
+      </li>
+      <li>
+        Plugin của Nx nạp các file cấu hình nó tìm thấy trong workspace. Mã không thuộc backend đặt trong đó làm tăng bề
+        mặt rủi ro, như sự cố ngày 26/11/2026 (mục 11.1).
+      </li>
+      <li>
+        Lợi ích duy nhất của việc gộp là dùng chung kiểu TypeScript, và đã có cách thay thế là sinh kiểu từ Swagger.
+      </li>
+    </ul>
+    <h3>Về repository GitHub hiện có</h3>
+    <p>
+      Repository <code>Smart-Cosmetics-CRM-with-AI-Assistant</code> đang chứa ba thư mục <code>backend</code> (Express
+      cũ), <code>frontend_v2</code> và <code>RAG_LANGCHAIN_V4</code> (chatbot cũ). Giữ nó làm bản lưu của phiên bản cũ.
+      Frontend tách sang repository mới; có thể giữ lịch sử commit bằng <code>git subtree split</code> trên thư mục
+      <code>frontend_v2</code>.
+    </p>
+    <p>
+      Nếu cần một đường dẫn duy nhất để nộp đồ án, tạo một tổ chức (organization) trên GitHub chứa ba repository, hoặc
+      một repository thứ tư chỉ có file compose chạy cả hệ thống và tài liệu, trỏ tới ba repository kia.
+    </p>
+
+    <h2>5.2 Bố trí trên máy</h2>
+    <pre class="tree">
+Smart Cosmetics CRM with AI Assistant/     (thư mục cha, không phải repo git)
+├── Smart-Cosmetics-Backend/               repo backend (Nx monorepo)
+├── frontend_v2/                           repo frontend (Next.js)
+├── Chatbot_V4/                            repo AI (Python)
+├── einvoice-backend-ref/                  mã khóa học để tham khảo, chỉ đọc
+└── docs/frontend-rules/                   quy tắc sửa frontend (chuyển vào repo frontend)</pre>
+    <p class="small">
+      Mã tham khảo của bên khác luôn để ngoài thư mục backend, vì Nx quét và nạp file cấu hình bên trong workspace.
+    </p>
+
+    <h2>5.3 Cấu trúc repository backend</h2>
+    <pre class="tree">
+Smart-Cosmetics-Backend/
+├── apps/
+│   ├── bff/                    cổng REST
+│   ├── authorizer/             Keycloak, token
+│   ├── user-access/            người dùng, vai trò
+│   ├── catalog/                sản phẩm, tồn kho, đánh giá, nội dung
+│   ├── order/                  giỏ hàng, đơn, thanh toán
+│   ├── media/                  Cloudinary
+│   ├── pdf-generator/          hóa đơn PDF
+│   ├── mail/                   email
+│   ├── ai-bridge/              đồng bộ sang chatbot
+│   └── cosmetics-e2e/          kiểm thử đầu cuối
+├── libs/
+│   ├── configuration/          lớp cấu hình và provider (TCP, gRPC, TypeORM, Redis, Kafka, Keycloak, SePay...)
+│   ├── constants/              enum: thông điệp TCP, mã lỗi, trạng thái, vai trò và quyền
+│   ├── interfaces/             hợp đồng: gateway/ (DTO REST), tcp/, grpc/, queue/, proto/
+│   ├── decorators/  guards/  interceptors/  middlewares/  utils/
+│   ├── kafka/                  module Kafka dùng chung
+│   ├── observability/          logger, metrics, tracing
+│   └── saga-orchestration/     bộ điều phối saga
+├── docker/                     postgres/init/*.sql, prometheus.yml, promtail, tempo
+├── tools/                      script nạp dữ liệu (seed)
+├── docs/                       tài liệu thiết kế
+├── docker-compose.provider.yaml    hạ tầng: PostgreSQL, Redis, Keycloak, Kafka, quan sát
+├── docker-compose.local.yaml       các ứng dụng
+└── nx.json, package.json, tsconfig.base.json, .env.example</pre>
+
+    <h2>5.4 Cấu trúc bên trong một dịch vụ</h2>
+    <pre class="tree">
+apps/order/src/
+├── main.ts                         khởi động ứng dụng hybrid (HTTP nội bộ + TCP)
+├── configuration/index.ts          lớp Configuration của riêng dịch vụ
+├── migrations/                     migration TypeORM của order_db
+└── app/
+    ├── app.module.ts
+    └── modules/
+        ├── cart/
+        │   ├── cart.module.ts
+        │   ├── controllers/cart.controller.ts          @MessagePattern
+        │   ├── services/cart.service.ts
+        │   ├── repositories/cart.repository.ts
+        │   ├── entities/{cart.entity.ts, cart-item.entity.ts}
+        │   └── mappers/index.ts                         entity → DTO
+        ├── voucher/        (cùng cấu trúc)
+        ├── order/          (cùng cấu trúc, thêm sagas/ cho các bước saga)
+        ├── payment/        services/{payment.service.ts, sepay.service.ts}
+        └── statistics/</pre>
+
+    <h2>5.5 Quy tắc phụ thuộc</h2>
+    <table>
+      <tr>
+        <th style="width: 34%">Quy tắc</th>
+        <th>Cách thực hiện</th>
+      </tr>
+      <tr>
+        <td>Ứng dụng chỉ import thư viện, không import ứng dụng khác.</td>
+        <td>
+          Tag <code>type:app</code> và <code>type:lib</code> trong <code>project.json</code> của từng project; khai báo
+          ràng buộc trong luật <code>@nx/enforce-module-boundaries</code>. Tag của Nx gắn theo project.
+        </td>
+      </tr>
+      <tr>
+        <td>Entity là của riêng dịch vụ.</td>
+        <td>
+          Entity nằm trong thư mục <code>entities/</code> của ứng dụng, nên theo quy tắc trên không project nào khác
+          import được. Khóa học đặt ở <code>libs/entities</code>; thiết kế này không tạo thư viện đó.
+        </td>
+      </tr>
+      <tr>
+        <td>BFF không biết cấu trúc bảng.</td>
+        <td>BFF chỉ dùng DTO trong <code>libs/interfaces</code>.</td>
+      </tr>
+      <tr>
+        <td>Thư viện không chứa nghiệp vụ của riêng một dịch vụ.</td>
+        <td><code>libs/</code> chỉ chứa hợp đồng và phần kỹ thuật dùng chung.</td>
+      </tr>
+      <tr>
+        <td>Ngoại lệ: entity của saga.</td>
+        <td>
+          <code>libs/saga-orchestration</code> cung cấp entity <code>SagaInstance</code> cùng bộ điều phối; dịch vụ dùng
+          saga đăng ký entity đó vào database của mình (hiện chỉ <code>order_db</code>).
+        </td>
+      </tr>
+      <tr>
+        <td>Mỗi dịch vụ có cấu hình database riêng.</td>
+        <td>
+          <code>TypeOrmConfiguration</code> nhận tiền tố: <code>ORDER_DB_*</code>, <code>CATALOG_DB_*</code>,
+          <code>USER_ACCESS_DB_*</code>.
+        </td>
+      </tr>
+    </table>
+
+    <h2>5.6 Chạy hệ thống bằng Docker Compose</h2>
+    <p>
+      Chatbot và phân tích da <b>không</b> chuyển vào mã backend. Chúng là một dịch vụ Python duy nhất (container
+      <code>api</code> của Chatbot_V4) vì dùng chung mô hình, database, token và trí nhớ khách hàng; tách đôi không có
+      lợi. Mỗi repository giữ file compose của mình để từng phần tự chạy và tự kiểm thử được. Các file nối với nhau qua
+      một mạng Docker chung.
+    </p>
+    <table>
+      <tr>
+        <th style="width: 30%">File compose</th>
+        <th style="width: 16%">Repository</th>
+        <th>Chạy những gì</th>
+      </tr>
+      <tr>
+        <td><code>docker-compose.provider.yaml</code></td>
+        <td>backend</td>
+        <td>Hạ tầng của backend: PostgreSQL (4 database), Redis (cổng 6380), Keycloak, Kafka, bộ quan sát.</td>
+      </tr>
+      <tr>
+        <td><code>docker-compose.local.yaml</code></td>
+        <td>backend</td>
+        <td>
+          9 ứng dụng NestJS. Chỉ dùng khi muốn chạy cả backend trong container; lúc viết mã thì chạy bằng
+          <code>nx serve</code>.
+        </td>
+      </tr>
+      <tr>
+        <td><code>docker-compose.yml</code></td>
+        <td>AI (Chatbot_V4)</td>
+        <td>
+          <code>api</code> (chatbot và phân tích da), cùng Neo4j, PostgreSQL (cổng 5433) và Redis (cổng 6379) của riêng
+          nó. Không bật dịch vụ <code>web</code> (trang thử nghiệm của chatbot) vì frontend chính dùng cổng 3000.
+        </td>
+      </tr>
+      <tr>
+        <td><code>docker-compose.yml</code></td>
+        <td>frontend</td>
+        <td>Ứng dụng Next.js, cổng 3000.</td>
+      </tr>
+    </table>
+    <h3>Nối các phần với nhau</h3>
+    <ul>
+      <li>
+        <b>Khi viết mã (chạy trên máy):</b> BFF gọi chatbot ở <code>http://localhost:8000</code>; ai-bridge nối
+        PostgreSQL của chatbot ở <code>localhost:5433</code>; frontend gọi BFF ở <code>http://localhost:3300</code>.
+        Không cần mạng chung.
+      </li>
+      <li>
+        <b>Khi chạy tất cả trong container:</b> hạ tầng tạo mạng <code>cosmetics-net</code> (backend và frontend khai là
+        <code>external</code>). Chatbot không vào mạng này (trùng tên dịch vụ <code>postgres</code>,
+        <code>redis</code>); riêng <code>api</code> và <code>postgres</code> của chatbot nối với bff và ai-bridge qua
+        mạng <code>cosmetics-chatbot-link</code>, tên <code>chatbot-api</code>, <code>chatbot-postgres</code>.
+      </li>
+      <li>
+        <b>Một lệnh chạy cả hệ thống:</b> <code>npm run docker:start:everything</code> trong repo backend chạy lần lượt
+        hạ tầng → chatbot → 9 ứng dụng → frontend và chờ từng phần sẵn sàng (thêm <code>-- --build</code> để build lại
+        image backend, frontend); dừng bằng <code>npm run docker:stop:everything</code>. Không gộp bằng
+        <code>include</code> vì trùng tên dịch vụ giữa compose backend và chatbot.
+      </li>
+      <li>
+        <b>Giới hạn RAM theo số đo thật</b> (mỗi dịch vụ Node dùng khoảng 40–80 MB): dịch vụ Node 256 MB, bff và media
+        384 MB, pdf-generator 1 GB (Chromium), Keycloak 1 GB, Kafka 1 GB (heap 512 MB), Neo4j 2 GB (heap 1 GB). Phần
+        nặng nhất là API chatbot (khoảng 2,5–3,2 GB, do mô hình nhúng chạy trên máy).
+      </li>
+    </ul>
+    <p class="small">
+      Database của chatbot vẫn chỉ chatbot và ai-bridge chạm tới; đặt chung mạng không có nghĩa các dịch vụ NestJS khác
+      được nối vào đó.
+    </p>
+
+    <!-- ============================================================ -->
+    <h1>6. Quy trình nghiệp vụ của từng chức năng</h1>
+
+    <h2>6.1 Đăng ký và xác thực email</h2>
+    <div class="fig">
+      <pre class="mermaid">
+sequenceDiagram
+  autonumber
+  actor K as Khách hàng
+  participant B as bff
+  participant U as user-access
+  participant A as authorizer
+  participant KC as Keycloak
+  participant Q as Kafka
+  participant M as mail
+  K->>B: POST /auth/register (email, mật khẩu, tên)
+  B->>U: TCP user.create
+  U->>A: TCP keycloak.create_user
+  A->>KC: Admin REST tạo người dùng
+  KC-->>A: userId
+  A-->>U: userId
+  Note over B,A: user-access sinh mã KH, lưu hồ sơ, vai trò và mã xác thực (hạn 60 phút) trong một transaction
+  U->>Q: user-registered
+  U-->>B: Thành công
+  B-->>K: Yêu cầu mở email để xác thực
+  Q->>M: user-registered
+  M-->>K: Thư chứa liên kết xác thực
+  K->>B: GET /auth/verify-email
+  B->>U: TCP user.verify_email
+  U->>A: TCP đánh dấu email đã xác thực
+  A->>KC: Cập nhật emailVerified
+  U-->>B: Đã xác thực
+  B-->>K: Chuyển tới trang đăng nhập
+</pre>
+      <div class="cap">Hình 6.1 – Đăng ký và xác thực email.</div>
+    </div>
+    <ul>
+      <li>Email đã tồn tại: trả lỗi <code>EMAIL_EXISTS</code> (409). Mật khẩu 8–72 ký tự.</li>
+      <li>
+        Nếu tạo người dùng ở Keycloak thành công nhưng lưu hồ sơ thất bại, user-access gọi authorizer xóa người dùng vừa
+        tạo để không còn tài khoản mồ côi.
+      </li>
+      <li>Gửi lại thư xác thực luôn trả cùng một thông báo, dù email có tồn tại hay không.</li>
+    </ul>
+
+    <h2>6.2 Đăng nhập, làm mới phiên, đăng xuất, đổi mật khẩu</h2>
+    <div class="fig">
+      <pre class="mermaid">
+sequenceDiagram
+  autonumber
+  actor K as Người dùng
+  participant B as bff
+  participant A as authorizer
+  participant KC as Keycloak
+  participant U as user-access
+  participant R as Redis
+  participant O as order
+  K->>B: POST /auth/login (email, mật khẩu)
+  B->>A: TCP authorizer.login
+  A->>KC: Xin token bằng mật khẩu
+  KC-->>A: Cặp token
+  A-->>B: Token
+  B->>U: TCP user.get_by_user_id
+  U-->>B: Hồ sơ, vai trò, quyền
+  B->>O: TCP cart.merge (nếu có giỏ tạm)
+  B-->>K: Đặt cookie httpOnly, trả thông tin người dùng
+  Note over K,B: Các yêu cầu sau gửi kèm cookie
+  K->>B: GET /orders/my
+  B->>R: Tìm theo băm token
+  alt Chưa có trong cache
+    B->>A: gRPC verifyUserToken
+    A->>KC: Lấy khóa công khai JWKS
+    A->>U: gRPC getByUserId
+    A-->>B: Hợp lệ, kèm quyền
+    B->>R: Lưu 30 phút
+  end
+  B-->>K: Dữ liệu
+</pre>
+      <div class="cap">Hình 6.2 – Đăng nhập và xác thực yêu cầu.</div>
+    </div>
+    <table>
+      <tr>
+        <th style="width: 22%">Tình huống</th>
+        <th>Xử lý</th>
+      </tr>
+      <tr>
+        <td>Sai email hoặc mật khẩu</td>
+        <td>401 <code>INVALID_CREDENTIALS</code>.</td>
+      </tr>
+      <tr>
+        <td>Chưa xác thực email</td>
+        <td>403 <code>EMAIL_NOT_VERIFIED</code>; thông báo chứa cụm "xác thực email".</td>
+      </tr>
+      <tr>
+        <td>Tài khoản bị khóa</td>
+        <td>403 <code>USER_BLOCKED</code>. Khi khóa, authorizer tắt tài khoản ở Keycloak và BFF xóa cache token.</td>
+      </tr>
+      <tr>
+        <td>Làm mới phiên</td>
+        <td>
+          <code>POST /auth/refresh</code>: authorizer đổi refresh token lấy cặp token mới ở Keycloak, BFF đặt lại
+          cookie.
+        </td>
+      </tr>
+      <tr>
+        <td>Đăng xuất</td>
+        <td>authorizer thu hồi phiên ở Keycloak; BFF xóa cookie và cache token.</td>
+      </tr>
+      <tr>
+        <td>Đổi mật khẩu</td>
+        <td>
+          Kiểm tra mật khẩu hiện tại bằng một lần đăng nhập thử, rồi đặt mật khẩu mới qua Admin REST. Sai mật khẩu hiện
+          tại: 401 <code>INVALID_CURRENT_PASSWORD</code>.
+        </td>
+      </tr>
+      <tr>
+        <td>Đăng nhập Google</td>
+        <td>
+          Trình duyệt chuyển tới Keycloak (đã cấu hình Google làm nhà cung cấp danh tính), quay về
+          <code>/auth/google/callback</code>; BFF đổi mã lấy token, tạo hồ sơ nếu là lần đầu, đặt cookie.
+        </td>
+      </tr>
+      <tr>
+        <td>Điều hướng sau đăng nhập</td>
+        <td>
+          Quản trị viên vào <code>/admin/overview</code>, nhân viên vào <code>/staff</code>, khách về trang trước đó.
+        </td>
+      </tr>
+    </table>
+
+    <h2>6.3 Xem danh mục, tìm kiếm, xem chi tiết sản phẩm</h2>
+    <ol>
+      <li>
+        Frontend gọi <code>GET /products</code> với các tham số
+        <code>page, limit, sort, search, category, subcategory, brand, skin_type, minPrice, maxPrice, inStock</code>.
+      </li>
+      <li>
+        BFF chuyển sang catalog. Catalog chỉ trả sản phẩm đang kích hoạt, tìm không phân biệt dấu trên tên, thương hiệu,
+        công dụng, thành phần.
+      </li>
+      <li>
+        Sắp xếp cho phép: mới nhất, bán chạy, giá tăng, giá giảm, đánh giá. Giá trị <code>price</code> và
+        <code>-price</code> mà frontend gửi được hiểu là giá bán (backend cũ đang trả lỗi 400 ở chỗ này).
+      </li>
+      <li>
+        <code>GET /products/categories</code> trả cây danh mục; kết quả được cache trong Redis và xóa cache khi quản trị
+        viên sửa danh mục hoặc sản phẩm.
+      </li>
+      <li>
+        <code>GET /products/:id</code> nhận mã sản phẩm hoặc slug; không tìm thấy trả 404
+        <code>PRODUCT_NOT_FOUND</code>.
+      </li>
+    </ol>
+
+    <h2>6.4 Giỏ hàng</h2>
+    <ul>
+      <li>
+        Khách đã đăng nhập: giỏ gắn với mã khách hàng. Khách chưa đăng nhập: BFF sinh cookie <code>cart_token</code>,
+        order lưu băm của token; giỏ tạm hết hạn sau 30 ngày.
+      </li>
+      <li>
+        Thêm hoặc sửa số lượng: order gọi catalog lấy giá và tồn kho hiện tại. Sản phẩm phải đang bán và tổng số lượng
+        không vượt tồn kho (<code>QUANTITY_EXCEEDS_STOCK</code>). Giá, tên, ảnh được chụp lại vào dòng giỏ.
+      </li>
+      <li>
+        Khi đăng nhập có giỏ tạm: gộp vào giỏ của tài khoản trong một transaction, số lượng mỗi sản phẩm lấy tối đa bằng
+        tồn kho; giỏ tạm chuyển trạng thái <code>converted</code>.
+      </li>
+      <li>
+        Giỏ hàng nằm trong <code>order_db</code> để việc chuyển giỏ thành đơn nằm trong cùng database với đơn hàng.
+      </li>
+    </ul>
+
+    <h2>6.5 Đặt hàng, nhập mã giảm giá và thanh toán</h2>
+    <h3>Tính tiền (máy chủ luôn tính lại, không tin số liệu từ trình duyệt)</h3>
+    <table>
+      <tr>
+        <th style="width: 26%">Thành phần</th>
+        <th>Quy tắc</th>
+      </tr>
+      <tr>
+        <td>Tạm tính</td>
+        <td>Tổng giá gốc của các dòng hàng.</td>
+      </tr>
+      <tr>
+        <td>Giảm giá sản phẩm</td>
+        <td>Chênh lệch giữa giá gốc và giá bán hiện tại.</td>
+      </tr>
+      <tr>
+        <td>Tiền hàng</td>
+        <td>Tạm tính trừ giảm giá sản phẩm.</td>
+      </tr>
+      <tr>
+        <td>Voucher</td>
+        <td>
+          Mã phải nằm trong ví voucher của khách, đang hiệu lực, còn lượt dùng, tiền hàng đạt mức tối thiểu. Loại phần
+          trăm: làm tròn xuống, có mức giảm tối đa. Loại số tiền cố định: không vượt tiền hàng.
+        </td>
+      </tr>
+      <tr>
+        <td>Phí giao hàng</td>
+        <td>30.000đ trong TP. Hồ Chí Minh, 50.000đ nơi khác, miễn phí khi tiền hàng từ 500.000đ.</td>
+      </tr>
+      <tr>
+        <td>Tổng thanh toán</td>
+        <td>Tiền hàng + phí giao hàng − giảm giá voucher, không nhỏ hơn 0.</td>
+      </tr>
+    </table>
+
+    <h3>Saga đặt hàng</h3>
+    <p>
+      Đặt hàng chạm hai dịch vụ: order (đơn, voucher, thanh toán) và catalog (tồn kho). Phần của order gói trong
+      transaction; phần qua catalog là một bước saga có hoàn tác.
+    </p>
+    <div class="fig">
+      <pre class="mermaid">
+flowchart TB
+  S(["POST /orders"]) --> V["Kiểm tra giỏ, lấy giá từ catalog,<br/>tính lại tiền"]
+  V --> A["Bước 1 · order · một transaction<br/>Lấy mã DH, tạo đơn ở trạng thái khởi tạo,<br/>dòng hàng, lượt dùng voucher, thanh toán"]
+  A --> B["Bước 2 · catalog<br/>Giữ tồn kho theo mã DH"]
+  B --> C["Bước 3 · order · một transaction<br/>Kích hoạt đơn, chuyển giỏ thành đã dùng,<br/>phát order-created"]
+  C --> E(["Trả đơn hàng"])
+  A -. "lỗi" .-> X(["Báo lỗi cho khách"])
+  B -. "hết hàng hoặc lỗi" .-> RA["Hoàn tác 1 · order<br/>Đánh dấu đơn là bỏ dở,<br/>trả lượt voucher, hủy thanh toán"] --> X
+  C -. "lỗi" .-> RB["Hoàn tác 2 · catalog<br/>Trả tồn kho theo mã DH"] --> RA
+</pre>
+      <div class="cap">
+        Hình 6.3 – Saga đặt hàng. Đơn ở trạng thái khởi tạo hoặc bỏ dở không hiện ra với khách và nhân viên.
+      </div>
+    </div>
+    <ul>
+      <li>
+        Mỗi lần chạy được lưu thành một dòng <code>saga_instances</code> (loại, bước hiện tại, trạng thái từng bước,
+        lỗi).
+      </li>
+      <li>
+        <b>Giữ tồn kho ngay khi đặt</b> cho cả COD và chuyển khoản. Câu lệnh giữ kho có điều kiện "tồn kho đủ" nên hai
+        đơn đặt cùng lúc không bán quá số tồn.
+      </li>
+      <li>
+        <b>Lời gọi giữ và trả kho lặp lại được:</b> catalog nhận biết bằng cặp mã đơn và sản phẩm; gọi lần hai trả về
+        kết quả của lần đầu.
+      </li>
+      <li>
+        <b>Dịch vụ dừng giữa chừng:</b> một tác vụ định kỳ trong order tìm các saga chạy dở quá 5 phút và hoàn tác chúng
+        (trả kho, đánh dấu đơn là bỏ dở). Đơn bỏ dở không bị xóa, để các bảng tham chiếu tới nó và dấu vết saga còn
+        nguyên. Vì đơn được tạo trước khi giữ kho, không có trường hợp kho bị giữ mà không biết thuộc đơn nào.
+      </li>
+    </ul>
+
+    <h3>Thanh toán chuyển khoản qua SePay</h3>
+    <div class="fig">
+      <pre class="mermaid">
+sequenceDiagram
+  autonumber
+  actor K as Khách hàng
+  participant F as Frontend
+  participant B as bff
+  participant O as order
+  participant S as SePay
+  K->>F: Chọn "Chuyển khoản", bấm Đặt hàng
+  F->>B: POST /orders (SEPAY)
+  B->>O: TCP order.create
+  O-->>B: Đơn DH000123, mã QR (nội dung LB000123), hạn thanh toán
+  B-->>F: Thông tin đơn và thanh toán
+  F-->>K: Trang QR: số tài khoản, số tiền, nội dung LB000123
+  K->>S: Quét QR, chuyển khoản bằng ứng dụng ngân hàng
+  S->>B: POST /webhooks/sepay, có chữ ký HMAC
+  Note over F,O: bff kiểm chữ ký trên thân bản tin gốc và kiểm thời gian
+  B->>O: TCP báo có tiền về
+  Note over B,S: order lưu bản tin, khóa dòng thanh toán, đối chiếu số tiền, đổi trạng thái đơn trong một transaction
+  O-->>B: Đã ghi nhận
+  B-->>S: 200 success = true
+  loop Lặp mỗi 3–5 giây
+    F->>B: GET /orders/:id
+    B-->>F: Trạng thái thanh toán
+  end
+  F-->>K: Chuyển sang trang "Đặt hàng thành công"
+</pre>
+      <div class="cap">Hình 6.4 – Thanh toán quét mã QR. Chi tiết đối soát ở mục 9.</div>
+    </div>
+
+    <h2>6.6 Vòng đời đơn hàng</h2>
+    <div class="fig">
+      <pre class="mermaid">
+stateDiagram-v2
+  direction TB
+  [*] --> PENDING_PAYMENT: Đặt hàng chuyển khoản
+  [*] --> PENDING_CONFIRMATION: Đặt hàng COD
+  PENDING_PAYMENT --> PENDING_CONFIRMATION: SePay báo đủ tiền
+  PENDING_PAYMENT --> CANCELLED: Hết hạn thanh toán hoặc khách hủy
+  PENDING_CONFIRMATION --> CONFIRMED: Nhân viên xác nhận
+  PENDING_CONFIRMATION --> CANCELLED: Nhân viên từ chối hoặc khách hủy
+  CONFIRMED --> SHIPPING: Nhân viên giao hàng
+  CONFIRMED --> CANCELLED: Nhân viên hủy
+  SHIPPING --> DELIVERED: Giao thành công
+  SHIPPING --> CANCELLED: Nhân viên hủy
+  DELIVERED --> [*]
+  CANCELLED --> [*]
+</pre>
+      <div class="cap">Hình 6.5 – Trạng thái đơn hàng. Tên trạng thái giữ nguyên như frontend đang dùng.</div>
+    </div>
+    <table>
+      <tr>
+        <th style="width: 22%">Hành động</th>
+        <th style="width: 13%">Ai thực hiện</th>
+        <th>Điều kiện và hệ quả</th>
+      </tr>
+      <tr>
+        <td>Xác nhận đơn</td>
+        <td>Nhân viên</td>
+        <td>
+          Đơn đang chờ xác nhận. Chạy <b>saga xác nhận đơn</b>: (1) pdf-generator dựng hóa đơn; (2) media tải tệp lên,
+          hoàn tác bằng xóa tệp; (3) order lưu đường dẫn, người xử lý, đổi trạng thái và phát
+          <code>order-confirmed</code>. Đây là saga 4 bước của khóa học, bỏ bước tạo thanh toán.
+        </td>
+      </tr>
+      <tr>
+        <td>Từ chối đơn</td>
+        <td>Nhân viên</td>
+        <td>Bắt buộc nhập lý do. Chạy saga hủy đơn. Nếu đơn đã thanh toán, đơn được gắn cờ cần hoàn tiền tay.</td>
+      </tr>
+      <tr>
+        <td>Chuyển "Đang giao", "Đã giao"</td>
+        <td>Nhân viên</td>
+        <td>
+          Chỉ đi tiến theo sơ đồ. Đơn COD chuyển "Đã giao" thì trạng thái thanh toán thành đã thanh toán. Catalog nghe
+          sự kiện "đã giao" và chốt số hàng đã giữ thành đã bán.
+        </td>
+      </tr>
+      <tr>
+        <td>Hủy đơn</td>
+        <td>Khách hàng</td>
+        <td>
+          Chỉ khi đơn đang chờ thanh toán hoặc chờ xác nhận và chưa thanh toán. Backend cũ cho hủy cả đơn đang giao;
+          thiết kế mới chặn lại.
+        </td>
+      </tr>
+      <tr>
+        <td>Hết hạn thanh toán</td>
+        <td>Hệ thống</td>
+        <td>
+          Tác vụ định kỳ trong order quét các thanh toán quá hạn (mặc định 30 phút) và chạy saga hủy đơn. Trạng thái
+          thanh toán thành <code>FAILED</code> với lý do hết hạn, để trang "Thanh toán thất bại" sẵn có của frontend
+          dùng được.
+        </td>
+      </tr>
+      <tr>
+        <td>Xem lịch sử đơn</td>
+        <td>Khách hàng</td>
+        <td><code>GET /orders/my</code>, <code>GET /orders/:id</code>; chỉ thấy đơn của chính mình.</td>
+      </tr>
+    </table>
+    <p>
+      <b>Saga hủy đơn:</b> (1) order, một transaction: đổi trạng thái đơn và thanh toán, trả lượt voucher, ghi lịch sử;
+      (2) catalog trả tồn kho theo mã đơn. Bước 2 không được phép thất bại vĩnh viễn: nếu catalog không trả lời, tác vụ
+      khôi phục gọi lại cho tới khi thành công. Mọi lần đổi trạng thái được ghi vào bảng
+      <code>order_status_history</code>.
+    </p>
+
+    <h2>6.7 Đánh giá sản phẩm</h2>
+    <ol>
+      <li>Khách gửi <code>POST /reviews/products/:productId</code> với số sao 1–5 và nhận xét tối đa 1.000 ký tự.</li>
+      <li>
+        Catalog tự kiểm tra điều kiện bằng dữ liệu của mình: khách phải có một bản ghi giữ hàng đã chốt (đơn đã giao)
+        cho sản phẩm đó. Không có: 403 <code>REVIEW_PURCHASE_REQUIRED</code>. Không cần gọi sang order.
+      </li>
+      <li>
+        Trong một transaction, catalog lưu đánh giá (mỗi khách một đánh giá cho một sản phẩm; trùng: 409
+        <code>REVIEW_ALREADY_EXISTS</code>) và tính lại điểm trung bình, số lượt đánh giá của sản phẩm.
+      </li>
+      <li>Danh sách đánh giá công khai chỉ hiện tên người đánh giá, không hiện email (backend cũ đang lộ email).</li>
+    </ol>
+
+    <h2>6.8 Quản lý khách hàng và đơn hàng (nhân viên)</h2>
+    <ul>
+      <li>
+        <b>Tổng quan</b> <code>GET /staff/overview</code>: số đơn theo nhóm trạng thái (từ order) và số khách theo tình
+        trạng tài khoản (từ user-access); BFF gộp hai kết quả.
+      </li>
+      <li>
+        <b>Khách hàng</b>: tìm theo email, tên, điện thoại; lọc theo bị khóa, đã xác thực email; xem chi tiết và lịch sử
+        đơn. Nhân viên không sửa và không khóa được khách.
+      </li>
+      <li>
+        <b>Đơn hàng</b>: tìm theo mã đơn, tên hoặc điện thoại người nhận; lọc theo trạng thái, phương thức và trạng thái
+        thanh toán, khoảng ngày; thực hiện các hành động ở mục 6.6.
+      </li>
+    </ul>
+
+    <h3>Lịch hẹn tư vấn tại cửa hàng</h3>
+    <ul>
+      <li>
+        Khách đặt, đổi, huỷ lịch tư vấn (soi da, tư vấn routine) với trợ lý; chatbot giữ dữ liệu lịch hẹn. Nhân viên mở
+        <code>/staff/appointments</code>: chọn ngày (mặc định hôm nay theo giờ Việt Nam), xem giờ, dịch vụ, khách, số
+        điện thoại, ghế, trạng thái.
+      </li>
+      <li>
+        Nhân viên chốt kết quả "Đã đến" (<code>completed</code>) hoặc "Không đến" (<code>no_show</code>) qua
+        <code>PATCH /staff/appointments/:id</code>. Chỉ chốt được lịch đang "Đã đặt" và từ giờ hẹn trở đi; chốt lại cùng
+        kết quả không đổi gì; lịch đã huỷ hoặc đã chốt kết quả khác bị từ chối kèm lời giải thích tiếng Việt của
+        chatbot. Chốt kết quả không gửi email cho khách, và lệnh gửi bù thư bỏ qua các lịch đã chốt.
+      </li>
+      <li>
+        Quyền: <code>appointment.get_all</code> (xem) và <code>appointment.update_status</code> (chốt), gán cho STAFF và
+        ADMIN; user-access đồng bộ vai trò và quyền mặc định mỗi lần khởi động.
+      </li>
+      <li>
+        BFF xin authorizer token chatbot dạng nhân viên (<code>sub: staff:&lt;id&gt;</code>, <code>role: staff</code>);
+        chatbot chỉ cho token có <code>role = staff</code> gọi <code>/staff/appointments</code>. Token nhân viên không
+        bao giờ được coi là khách hàng trên các đường của khách.
+      </li>
+      <li>
+        Khách xem ở <code>/account/appointments</code>: mục "Sắp tới" (đổi, huỷ qua trợ lý) và "Lịch sử" (đã qua, đã
+        huỷ, đã đến, không đến) qua <code>GET /ai/appointments?include_past=true</code>; trợ lý vẫn chỉ đọc lịch sắp
+        tới.
+      </li>
+    </ul>
+
+    <h2>6.9 Quản trị: sản phẩm, voucher, tài khoản và phân quyền, nội dung</h2>
+    <table>
+      <tr>
+        <th style="width: 20%">Chức năng</th>
+        <th>Quy trình và quy tắc</th>
+      </tr>
+      <tr>
+        <td>Sản phẩm</td>
+        <td>
+          Thêm, sửa, ẩn, khôi phục. Mã SP do hệ thống sinh, slug sinh từ tên và thương hiệu. Ảnh tải lên qua media rồi
+          lưu đường dẫn. Mỗi thay đổi phát <code>product-upserted</code> và xóa cache danh mục.
+        </td>
+      </tr>
+      <tr>
+        <td>Voucher</td>
+        <td>
+          Mã viết hoa, duy nhất. Loại phần trăm không quá 100. Ngày kết thúc không trước ngày bắt đầu. Xóa là ngừng kích
+          hoạt. Thống kê: tổng, đang chạy, đã hết hạn, sắp hết lượt.
+        </td>
+      </tr>
+      <tr>
+        <td>Tài khoản</td>
+        <td>
+          Tạo tài khoản quản trị hoặc nhân viên (đã xác thực email sẵn), sửa tên, điện thoại, phòng ban, khóa và mở
+          khóa. Không tự khóa chính mình, không khóa hoặc sửa quản trị viên khác.
+        </td>
+      </tr>
+      <tr>
+        <td>Phân quyền</td>
+        <td>
+          Mỗi vai trò (<code>ADMIN, STAFF, CUSTOMER</code>) gắn với một tập quyền dạng
+          <code>&lt;đối tượng&gt;.&lt;hành động&gt;</code>. Gán vai trò cho tài khoản là đổi tập quyền. Mỗi API quản trị
+          và nhân viên khai báo quyền cần có; Guard ở BFF từ chối 403 nếu thiếu. Đổi vai trò thì xóa cache token của
+          người đó để quyền mới có hiệu lực ngay.
+        </td>
+      </tr>
+      <tr>
+        <td>Bài viết</td>
+        <td>
+          Tạo bản nháp, sửa, xuất bản, gỡ. Loại bài: tin tức, bài review. Trang "Xem tin tức" chỉ hiện bài đã xuất bản.
+        </td>
+      </tr>
+      <tr>
+        <td>Hình ảnh</td>
+        <td>
+          Tải ảnh lên Cloudinary qua media, đặt vị trí hiển thị (banner trang chủ, thương hiệu), thứ tự, bật tắt, sửa,
+          xóa.
+        </td>
+      </tr>
+    </table>
+
+    <h2>6.10 Thống kê</h2>
+    <ul>
+      <li>
+        <code>GET /admin/overview?preset=7d|30d|month|custom</code>. BFF gọi song song order (doanh thu, đơn, sản phẩm
+        bán chạy), catalog (tồn kho thấp) và user-access (khách mới) rồi gộp.
+      </li>
+      <li><b>Doanh thu</b> tính trên đơn không bị hủy và đã thanh toán, hoặc đang giao, đã giao.</li>
+      <li>
+        <b>Giá trị đơn trung bình</b> = doanh thu chia số đơn có doanh thu. <b>Khách quay lại</b> = khách có từ hai đơn
+        trở lên. Hai chỉ số này backend cũ tính sai (chia cho mọi đơn; đếm theo lượt đăng nhập).
+      </li>
+      <li>
+        Biểu đồ doanh thu theo ngày, tỉ lệ trạng thái đơn, tỉ lệ phương thức thanh toán, 5 sản phẩm bán chạy, 5 sản phẩm
+        tồn kho từ 10 trở xuống.
+      </li>
+    </ul>
+
+    <h2>6.11 Chatbot tư vấn</h2>
+    <div class="fig">
+      <pre class="mermaid">
+sequenceDiagram
+  autonumber
+  actor K as Khách hàng
+  participant F as Frontend
+  participant B as bff
+  participant A as authorizer
+  participant C as Chatbot_V4
+  K->>F: Nhập câu hỏi
+  F->>B: POST /ai/chat/stream
+  B->>A: Xin token chatbot
+  A-->>B: Token HS256, hạn ngắn
+  B->>C: POST /chat/stream kèm token
+  C-->>B: Luồng sự kiện SSE
+  B-->>F: Chuyển tiếp nguyên luồng, không đệm
+  F-->>K: Hiện câu trả lời và thẻ sản phẩm
+  K->>F: Bấm "+" trên thẻ sản phẩm
+  F->>B: POST /cart/items (mã SP)
+</pre>
+      <div class="cap">Hình 6.6 – Hỏi đáp với chatbot qua BFF.</div>
+    </div>
+    <ul>
+      <li>Khách vãng lai dùng được tư vấn sản phẩm. Tra đơn, đặt lịch tư vấn, ghi nhớ sở thích cần đăng nhập.</li>
+      <li>
+        Các thao tác ghi (đặt, đổi, hủy lịch tư vấn) dừng ở thẻ xác nhận; khách bấm đồng ý thì frontend gọi
+        <code>POST /ai/chat/threads/:id/decision</code>.
+      </li>
+      <li>Giới hạn tần suất riêng cho nhóm API <code>/ai/*</code> vì mỗi lượt hỏi tốn chi phí mô hình.</li>
+      <li>
+        <b>Một tài khoản:</b> chatbot không có tài khoản riêng. BFF đổi phiên đăng nhập cửa hàng thành token chatbot
+        theo mã khách; tài khoản nhân viên và quản trị không có mã khách nên được coi như khách vãng lai. Khung chat
+        hiện tên tài khoản chatbot đang nhận (<code>GET /ai/auth/me</code>).
+      </li>
+      <li>
+        <b>Giao diện:</b> nút nổi trên mọi trang khách → khung nhỏ → toàn màn hình (thanh bên: hội thoại, Phân tích da,
+        Đơn hàng, Lịch hẹn, Trợ lý nhớ gì). Cả ba trạng thái dùng chung một phiên trò chuyện nên phóng to giữa lúc đang
+        trả lời không mất tin nhắn. Trang <code>/chatbot</code> là bố cục rộng.
+      </li>
+      <li>
+        <b>Thẻ sản phẩm</b> luôn dẫn về <code>/products/&lt;mã SP&gt;</code> của cửa hàng; nút "+" thêm vào giỏ của cửa
+        hàng. Gửi ảnh sản phẩm thì tìm các sản phẩm giống nhất (<code>/ai/vision/products</code>); ảnh da thì mời sang
+        Phân tích da.
+      </li>
+      <li>
+        <b>Lịch hẹn:</b> đặt, đổi, huỷ trong chat (thẻ xác nhận); mã lịch mới <code>LH-YYYYMMDD-NNN</code> (số thứ tự
+        trong ngày không trùng với lịch cũ <code>LB-</code>). Khách xem ở <code>/account/appointments</code> (sắp tới và
+        lịch sử) và <code>/appointments/&lt;mã&gt;</code> (đường dẫn trong email xác nhận). Mỗi khách chỉ xem được lịch
+        của mình.
+      </li>
+      <li>
+        <b>Đăng xuất:</b> frontend chỉ xoá trạng thái đăng nhập sau khi máy chủ đã huỷ phiên, để khung chat không tải
+        hội thoại của người vừa đăng xuất bằng cookie cũ.
+      </li>
+    </ul>
+
+    <h2>6.12 Phân tích da</h2>
+    <ol>
+      <li>
+        Trình duyệt chụp hoặc chọn 1–3 ảnh, chạy MediaPipe Face Landmarker ngay trên máy khách để lấy 478 điểm mốc khuôn
+        mặt cho mỗi ảnh.
+      </li>
+      <li>
+        <code>POST /ai/skin/analyses</code>: BFF chuyển tiếp sang chatbot. Chatbot kiểm tra an toàn và chất lượng ảnh,
+        phát hiện mụn, nếp nhăn, độ bóng dầu, vùng đỏ, rồi trả bản nháp kèm tối đa 3 câu hỏi.
+      </li>
+      <li>
+        <code>POST /ai/skin/analyses/:id/answers</code>: khách trả lời, nhận kết quả gồm loại da, các vấn đề, mức độ
+        mụn, có nên đi khám da liễu hay không.
+      </li>
+      <li>
+        <code>POST /ai/skin/analyses/:id/routine</code>: nhận routine sáng, tối, hằng tuần từ sản phẩm còn hàng, bỏ qua
+        thành phần khách đã báo dị ứng. Mỗi sản phẩm có nút thêm giỏ.
+      </li>
+      <li>
+        Khách vãng lai làm được phân tích; khi đăng nhập, BFF gọi <code>/skin/analyses/claim</code> để chuyển kết quả
+        vào tài khoản.
+      </li>
+    </ol>
+    <p class="small">
+      Ảnh chỉ được lưu khi khách đồng ý. Thân yêu cầu có thể tới khoảng 24 MB nên các đường <code>/ai/skin/*</code> và
+      <code>/ai/vision/*</code> ở BFF cần nâng giới hạn kích thước riêng.
+    </p>
+
+    <h2>6.13 Đồng bộ dữ liệu sang chatbot</h2>
+    <ul>
+      <li>
+        Dịch vụ NestJS giữ dữ liệu gốc: catalog giữ sản phẩm, user-access giữ khách hàng, order giữ đơn hàng. PostgreSQL
+        của chatbot là bản sao để đọc.
+      </li>
+      <li>
+        ai-bridge nghe Kafka và ghi vào các bảng <code>customers, products, orders, order_items</code> của chatbot bằng
+        vai trò <code>app_rw</code>, theo kiểu "có thì cập nhật, chưa có thì thêm".
+      </li>
+      <li>
+        Đồ thị Neo4j cập nhật theo từng sản phẩm: sau khi ghi bảng <code>products</code>, ai-bridge gom mã (30 giây hoặc
+        100 mã) và gọi <code>POST /api/v1/internal/kg/products</code> của chatbot bằng token dịch vụ (<code
+          >role: service</code
+        >); chatbot ghi lại node, thuộc tính, quan hệ và vector của các mã đó, không xoá đồ thị. Sản phẩm ngừng bán được
+        đánh dấu hết hàng nên không còn được gợi ý. Đã đo: admin đổi giá, khoảng 7 giây sau đồ thị có giá mới.
+        <b>Không chạy</b> <code>chatbot build-kg</code> định kỳ: lệnh này xoá sạch đồ thị (kể cả trí nhớ khách nếu thêm
+        <code>--drop-memory</code>).
+      </li>
+      <li>
+        Link sản phẩm bên chatbot (<code>products.product_url</code> và thuộc tính trong đồ thị) là
+        <code>${FRONTEND_URL}/products/&lt;mã SP&gt;</code>.
+      </li>
+      <li>
+        Không mất sự kiện: ghi lỗi thì sự kiện vào topic <code>ai-bridge.retry</code>, được ghi lại sau 1, 5, 15, 60
+        phút (consumer riêng tạm dừng partition chờ tới hạn, không chặn quá session timeout của Kafka); quá 24 giờ hoặc
+        dữ liệu sai thì vào <code>ai-bridge.dead</code>, phát lại bằng <code>npx nx run ai-bridge:replay-dead</code>.
+        Trước khi ghi lại, ai-bridge đọc dữ liệu mới nhất từ dịch vụ gốc để sự kiện cũ không ghi đè dữ liệu mới.
+      </li>
+      <li>
+        Chạy bù hằng đêm theo giờ Việt Nam: đơn đổi trong 25 giờ (02:15, order), khách đổi trong 25 giờ (02:30,
+        user-access), đối chiếu toàn bộ khách (02:45, ai-bridge). Lệnh tay: <code>ai-bridge:replay-customers</code>,
+        <code>ai-bridge:resync-products</code>.
+      </li>
+      <li>
+        Email nhận lịch hẹn của chatbot (<code>customers.notify_email</code>): khi khách xác minh email ở cửa hàng,
+        user-access phát <code>customer-updated</code> kèm <code>emailVerified: true</code>; ai-bridge chỉ ghi email đó
+        khi cột đang trống. Không gán cho tài khoản mẫu (dữ liệu mẫu có thể mang email của người thật). Khi phát triển,
+        chatbot để <code>BOOKING_NOTIFY_MODE=dry_run</code> (thư ghi ra file, không gửi qua Gmail).
+      </li>
+      <li>
+        <b>Không chạy</b> <code>chatbot seed</code> sau khi hệ thống đã có dữ liệu thật: lệnh này xóa bảng sản phẩm và
+        dòng đơn hàng trước khi nạp lại.
+      </li>
+      <li>
+        Dữ liệu sản phẩm ban đầu của catalog nạp từ chính bộ dữ liệu của chatbot (<code>Chatbot_V4/data/seed</code>) để
+        hai bên cùng mã SP ngay từ đầu.
+      </li>
+    </ul>
+
+    <!-- ============================================================ -->
+    <h1>7. Thiết kế cơ sở dữ liệu và sơ đồ ERD</h1>
+    <h2>7.1 Lựa chọn hệ quản trị</h2>
+    <table>
+      <tr>
+        <th style="width: 24%">Nhóm dữ liệu</th>
+        <th style="width: 36%">Đặc điểm</th>
+        <th style="width: 14%">Lựa chọn</th>
+        <th>Lý do</th>
+      </tr>
+      <tr>
+        <td>Đơn hàng, thanh toán, đối soát, voucher, giỏ hàng</td>
+        <td>Một thao tác ghi nhiều bảng; cần khóa dòng khi nhận tiền; cần truy vấn tổng hợp cho thống kê.</td>
+        <td>PostgreSQL</td>
+        <td>Transaction ACID nhiều bảng, khóa ngoại, khóa dòng, SQL tổng hợp.</td>
+      </tr>
+      <tr>
+        <td>Sản phẩm, danh mục, tồn kho, đánh giá, nội dung</td>
+        <td>Quan hệ rõ; giữ tồn kho cần cập nhật có điều kiện.</td>
+        <td>PostgreSQL</td>
+        <td>Ràng buộc và cập nhật nguyên tử trên nhiều dòng.</td>
+      </tr>
+      <tr>
+        <td>Người dùng, vai trò, quyền, địa chỉ</td>
+        <td>Quan hệ nhiều–nhiều; email và mã khách duy nhất.</td>
+        <td>PostgreSQL</td>
+        <td>Bảng nối và ràng buộc duy nhất.</td>
+      </tr>
+      <tr>
+        <td>Danh tính (Keycloak)</td>
+        <td>Do Keycloak quản lý.</td>
+        <td>PostgreSQL</td>
+        <td>Keycloak chỉ chạy trên cơ sở dữ liệu quan hệ.</td>
+      </tr>
+      <tr>
+        <td>Cache token, bộ đếm giới hạn tần suất, cache danh mục, token chatbot</td>
+        <td>Tạm thời, có hạn sống, mất không gây sai nghiệp vụ.</td>
+        <td>Redis</td>
+        <td>Đọc ghi nhanh, có hạn sống theo khóa.</td>
+      </tr>
+    </table>
+    <div class="note">
+      <b>Vì sao không dùng MongoDB cho đơn hàng.</b> Theo tài liệu MongoDB, thao tác chỉ nguyên tử trong một tài liệu;
+      transaction nhiều tài liệu không chạy trên MongoDB đơn lẻ mà cần replica set nhiều node. Khi SePay báo tiền về, hệ
+      thống phải cùng lúc lưu khoản chuyển, cộng tiền vào thanh toán, đổi trạng thái đơn và ghi lịch sử, tức là ghi bốn
+      nơi trong một lần. Bài 52 của khóa học cũng xếp Order và Payment vào PostgreSQL với lý do "transaction mạnh" và
+      "cần ACID".
+    </div>
+
+    <h2>7.2 Nguyên tắc thiết kế</h2>
+    <ul>
+      <li>
+        Chuẩn hóa tới dạng chuẩn 3, trừ các cột sao chép và cột dẫn xuất có chủ đích liệt kê ở bảng cuối mục này. Quan
+        hệ nhiều–nhiều qua bảng nối. Khóa ngoại và ràng buộc duy nhất đầy đủ <b>bên trong</b> một database.
+      </li>
+      <li>
+        Giữa các database chỉ có tham chiếu bằng mã (<code>product_code, customer_code, order_code</code>), không có
+        khóa ngoại. Trong sơ đồ các cột này được ghi chú "→ dịch vụ".
+      </li>
+      <li>
+        <b>Dữ liệu chụp lại là có chủ đích:</b> đơn hàng lưu tên, giá, ảnh sản phẩm và địa chỉ tại thời điểm đặt, để đơn
+        cũ không đổi khi sản phẩm hoặc địa chỉ thay đổi. Đây không phải dư thừa cần chuẩn hóa.
+      </li>
+      <li>
+        Tên bảng số nhiều, kiểu <code>snake_case</code> (<code>orders</code>, vì <code>order</code> là từ khóa của SQL).
+        Khóa chính <code>bigint</code> tự tăng, theo <code>BaseEntity</code> của khóa học.
+      </li>
+      <li>
+        Mọi bảng có <code>created_at, updated_at</code> (sơ đồ lược bớt ở bảng phụ). Tiền lưu bằng số nguyên đồng. Cấu
+        trúc bảng thay đổi bằng migration của TypeORM.
+      </li>
+    </ul>
+    <table>
+      <tr>
+        <th style="width: 18%">Dịch vụ</th>
+        <th style="width: 20%">Database</th>
+        <th>Bảng</th>
+      </tr>
+      <tr>
+        <td>user-access</td>
+        <td><code>user_access_db</code></td>
+        <td>
+          <code
+            >users, roles, permissions, user_roles, role_permissions, shipping_addresses, favorite_products,
+            email_verification_tokens</code
+          >
+        </td>
+      </tr>
+      <tr>
+        <td>catalog</td>
+        <td><code>catalog_db</code></td>
+        <td>
+          <code
+            >categories, brands, skin_types, products, product_skin_types, product_images, product_variants, reviews,
+            stock_reservations, posts, banners</code
+          >
+        </td>
+      </tr>
+      <tr>
+        <td>order</td>
+        <td><code>order_db</code></td>
+        <td>
+          <code
+            >carts, cart_items, vouchers, customer_vouchers, voucher_redemptions, orders, order_items,
+            order_status_history, payments, bank_transfers, saga_instances</code
+          >, tùy chọn <code>outbox_events</code>
+        </td>
+      </tr>
+      <tr>
+        <td>Keycloak</td>
+        <td><code>keycloak_db</code></td>
+        <td>Do Keycloak tự tạo và quản lý.</td>
+      </tr>
+      <tr>
+        <td>bff</td>
+        <td>Redis</td>
+        <td>Cache token (30 phút), bộ đếm giới hạn tần suất, cache danh mục, cache token chatbot.</td>
+      </tr>
+      <tr>
+        <td>Chatbot_V4</td>
+        <td>Riêng</td>
+        <td>PostgreSQL, Neo4j, Redis do chatbot quản lý (mục 7.6).</td>
+      </tr>
+    </table>
+
+    <h3>Các cột lệch khỏi dạng chuẩn 3 có chủ đích</h3>
+    <table>
+      <tr>
+        <th style="width: 36%">Cột</th>
+        <th style="width: 22%">Loại</th>
+        <th>Vì sao giữ và cách giữ cho đúng</th>
+      </tr>
+      <tr>
+        <td><code>orders.payment_method, payment_status, paid_at</code></td>
+        <td>Sao chép từ <code>payments</code></td>
+        <td>
+          Frontend đọc và lọc đơn theo các trường này. Cập nhật trong cùng transaction với <code>payments</code>.
+          <code>payments.status</code> là vòng đời của yêu cầu thanh toán; <code>orders.payment_status</code> là thứ
+          khách và nhân viên thấy.
+        </td>
+      </tr>
+      <tr>
+        <td><code>orders.subtotal, item_discount, voucher_discount, total_amount</code></td>
+        <td>Số đã tính tại lúc đặt</td>
+        <td>Là ảnh chụp số tiền của đơn, không tính lại từ dòng hàng về sau.</td>
+      </tr>
+      <tr>
+        <td><code>vouchers.used_count</code></td>
+        <td>Dẫn xuất từ <code>voucher_redemptions</code></td>
+        <td>Để kiểm tra hạn mức bằng một câu lệnh có điều kiện. Tăng, giảm trong cùng transaction với lượt dùng.</td>
+      </tr>
+      <tr>
+        <td><code>products.reserved_quantity, sold_count</code></td>
+        <td>Dẫn xuất từ <code>stock_reservations</code></td>
+        <td>Để đọc tồn kho nhanh. Đổi trong cùng transaction với bản ghi giữ hàng.</td>
+      </tr>
+      <tr>
+        <td><code>products.rating_avg, review_count</code></td>
+        <td>Dẫn xuất từ <code>reviews</code></td>
+        <td>Để sắp xếp và hiển thị danh sách sản phẩm. Tính lại trong cùng transaction khi thêm đánh giá.</td>
+      </tr>
+      <tr>
+        <td>Các cột <code>*_snapshot</code>, <code>ship_*</code>, <code>customer_name, customer_email</code></td>
+        <td>Ảnh chụp</td>
+        <td>Giữ nguyên trạng thái tại thời điểm đặt hàng.</td>
+      </tr>
+    </table>
+
+    <div class="tall">
+      <h2>7.3 ERD dịch vụ user-access (<code>user_access_db</code>)</h2>
+      <div class="fig">
+        <pre class="mermaid">
+erDiagram
+  direction LR
+  USERS ||--o{ USER_ROLES : "có"
+  ROLES ||--o{ USER_ROLES : "gán cho"
+  ROLES ||--o{ ROLE_PERMISSIONS : "gồm"
+  PERMISSIONS ||--o{ ROLE_PERMISSIONS : "thuộc"
+  USERS ||--o{ SHIPPING_ADDRESSES : "có"
+  USERS ||--o{ FAVORITE_PRODUCTS : "lưu"
+  USERS ||--o{ EMAIL_VERIFICATION_TOKENS : "nhận"
+  USERS {
+    bigint id PK
+    varchar keycloak_user_id UK "id ở Keycloak"
+    varchar customer_code UK "KH0001, chỉ khách hàng"
+    varchar email UK
+    varchar name
+    varchar phone
+    varchar avatar_url
+    varchar department "sales, warehouse, support, marketing"
+    boolean is_blocked
+    boolean email_verified
+    timestamptz last_login_at
+    timestamptz created_at
+    timestamptz updated_at
+  }
+  ROLES {
+    smallint id PK
+    varchar name UK "ADMIN, STAFF, CUSTOMER"
+    varchar description
+  }
+  PERMISSIONS {
+    smallint id PK
+    varchar code UK "ví dụ order.confirm"
+    varchar description
+  }
+  USER_ROLES {
+    bigint user_id PK,FK
+    smallint role_id PK,FK
+  }
+  ROLE_PERMISSIONS {
+    smallint role_id PK,FK
+    smallint permission_id PK,FK
+  }
+  SHIPPING_ADDRESSES {
+    bigint id PK
+    bigint user_id FK
+    varchar label
+    varchar full_name
+    varchar phone
+    varchar province
+    varchar district
+    varchar ward
+    varchar address_line
+    boolean is_default
+  }
+  FAVORITE_PRODUCTS {
+    bigint user_id PK,FK
+    varchar product_code PK "SP → catalog"
+    timestamptz created_at
+  }
+  EMAIL_VERIFICATION_TOKENS {
+    bigint id PK
+    bigint user_id FK
+    varchar token_hash UK
+    timestamptz expires_at
+    timestamptz used_at
+  }
+</pre>
+        <div class="cap">
+          Hình 7.1 – User-access. Mật khẩu và phiên đăng nhập nằm ở Keycloak. Mã khách hàng sinh từ sequence
+          customer_code_seq. Mỗi người dùng có tối đa một địa chỉ mặc định (chỉ mục duy nhất có điều kiện).
+        </div>
+      </div>
+    </div>
+
+    <h3>Danh sách quyền (dữ liệu của bảng <code>permissions</code> và <code>role_permissions</code>)</h3>
+    <table>
+      <tr>
+        <th style="width: 17%">Đối tượng</th>
+        <th>Quyền</th>
+        <th style="width: 12%">ADMIN</th>
+        <th style="width: 12%">STAFF</th>
+        <th style="width: 13%">CUSTOMER</th>
+      </tr>
+      <tr>
+        <td>product</td>
+        <td><code>create, update, delete</code></td>
+        <td>Có</td>
+        <td></td>
+        <td></td>
+      </tr>
+      <tr>
+        <td>voucher</td>
+        <td><code>get_all, create, update, delete</code></td>
+        <td>Có</td>
+        <td></td>
+        <td></td>
+      </tr>
+      <tr>
+        <td>user</td>
+        <td><code>get_all, create, update, block, assign_role</code></td>
+        <td>Có</td>
+        <td></td>
+        <td></td>
+      </tr>
+      <tr>
+        <td>content</td>
+        <td><code>create, update, delete</code>; <code>media.upload</code></td>
+        <td>Có</td>
+        <td></td>
+        <td></td>
+      </tr>
+      <tr>
+        <td>statistics</td>
+        <td><code>view</code></td>
+        <td>Có</td>
+        <td></td>
+        <td></td>
+      </tr>
+      <tr>
+        <td>payment</td>
+        <td><code>reconcile</code> (xử lý khoản tiền chưa khớp)</td>
+        <td>Có</td>
+        <td></td>
+        <td></td>
+      </tr>
+      <tr>
+        <td>order (quản lý)</td>
+        <td><code>get_all, confirm, reject, update_status, cancel</code></td>
+        <td>Có</td>
+        <td>Có</td>
+        <td></td>
+      </tr>
+      <tr>
+        <td>customer</td>
+        <td><code>get_all, get_by_id</code></td>
+        <td>Có</td>
+        <td>Có</td>
+        <td></td>
+      </tr>
+      <tr>
+        <td>order (của mình)</td>
+        <td><code>create, get_own, cancel_own</code></td>
+        <td></td>
+        <td></td>
+        <td>Có</td>
+      </tr>
+      <tr>
+        <td>review</td>
+        <td><code>create</code></td>
+        <td></td>
+        <td></td>
+        <td>Có</td>
+      </tr>
+    </table>
+    <p class="small">
+      Frontend đọc một trường <code>role</code> dạng chữ thường (<code>admin, staff, customer</code>); BFF lấy vai trò
+      cao nhất của người dùng để điền trường này.
+    </p>
+
+    <div class="tall">
+      <h2>7.4 ERD dịch vụ catalog (<code>catalog_db</code>) – phân loại và sản phẩm</h2>
+      <div class="fig">
+        <pre class="mermaid">
+erDiagram
+  direction LR
+  CATEGORIES ||--o{ CATEGORIES : "danh mục cha"
+  CATEGORIES ||--o{ PRODUCTS : "chứa"
+  BRANDS ||--o{ PRODUCTS : "sản xuất"
+  PRODUCTS ||--o{ PRODUCT_SKIN_TYPES : "phù hợp"
+  SKIN_TYPES ||--o{ PRODUCT_SKIN_TYPES : "gồm"
+  CATEGORIES {
+    bigint id PK
+    bigint parent_id FK "null = cấp 1"
+    varchar name
+    varchar slug UK
+    smallint level "1 đến 4"
+    int sort_order
+    boolean is_active
+  }
+  BRANDS {
+    bigint id PK
+    varchar name UK
+    varchar slug UK
+    varchar origin_country
+    varchar logo_url
+  }
+  PRODUCTS {
+    bigint id PK
+    varchar code UK "SP000001"
+    varchar name
+    varchar name_en
+    varchar slug UK
+    varchar sku
+    bigint brand_id FK
+    bigint category_id FK
+    int sale_price "đồng"
+    int original_price
+    int stock_quantity "tồn có thể bán"
+    int reserved_quantity "đang giữ cho đơn"
+    int sold_count
+    numeric rating_avg "0 đến 5"
+    int review_count
+    varchar volume
+    varchar origin
+    text short_description
+    text description
+    text ingredients
+    text usage_instructions
+    boolean is_active "xóa mềm"
+    timestamptz created_at
+    timestamptz updated_at
+  }
+  PRODUCT_SKIN_TYPES {
+    bigint product_id PK,FK
+    smallint skin_type_id PK,FK
+  }
+  SKIN_TYPES {
+    smallint id PK
+    varchar name UK
+  }
+</pre>
+        <div class="cap">
+          Hình 7.2 – Catalog: danh mục tự tham chiếu, thương hiệu, sản phẩm, loại da (quan hệ nhiều–nhiều qua bảng nối).
+        </div>
+      </div>
+    </div>
+
+    <div class="tall">
+      <h2>7.4 (tiếp) ERD dịch vụ catalog – ảnh, biến thể, đánh giá, giữ tồn kho</h2>
+      <div class="fig">
+        <pre class="mermaid">
+erDiagram
+  direction LR
+  PRODUCTS ||--o{ PRODUCT_IMAGES : "có"
+  PRODUCTS ||--o{ PRODUCT_VARIANTS : "có"
+  PRODUCTS ||--o{ REVIEWS : "nhận"
+  PRODUCTS ||--o{ STOCK_RESERVATIONS : "được giữ"
+  PRODUCTS {
+    bigint id PK
+    varchar code UK "SP000001"
+    varchar name "các cột khác ở Hình 7.2"
+  }
+  PRODUCT_IMAGES {
+    bigint id PK
+    bigint product_id FK
+    varchar url
+    varchar public_id "Cloudinary"
+    int sort_order
+    boolean is_primary
+  }
+  PRODUCT_VARIANTS {
+    bigint id PK
+    bigint product_id FK
+    varchar title "ví dụ 88ml"
+    varchar sku
+    int sale_price
+    int original_price
+    int stock_quantity
+    varchar image_url
+  }
+  REVIEWS {
+    bigint id PK
+    bigint product_id FK
+    varchar customer_code "KH → user-access"
+    varchar order_code "DH → order"
+    varchar customer_name
+    smallint rating "1 đến 5"
+    text comment
+    boolean verified_purchase
+    timestamptz created_at
+  }
+  STOCK_RESERVATIONS {
+    bigint id PK
+    bigint product_id FK
+    varchar order_code "DH → order"
+    varchar customer_code "KH → user-access"
+    int quantity
+    varchar status "RESERVED, COMMITTED, RELEASED"
+    timestamptz created_at
+    timestamptz updated_at
+  }
+</pre>
+        <div class="cap">
+          Hình 7.3 – Catalog: các bảng phụ thuộc sản phẩm. Ràng buộc duy nhất: REVIEWS(product_id, customer_code);
+          STOCK_RESERVATIONS(order_code, product_id).
+        </div>
+      </div>
+    </div>
+
+    <h2>7.4 (tiếp) Catalog: nội dung</h2>
+    <div class="fig">
+      <pre class="mermaid">
+erDiagram
+  POSTS {
+    bigint id PK
+    varchar type "NEWS, REVIEW"
+    varchar title
+    varchar slug UK
+    text excerpt
+    text content
+    varchar thumbnail_url
+    varchar status "DRAFT, PUBLISHED"
+    varchar author_user_id "→ user-access"
+    timestamptz published_at
+    timestamptz created_at
+    timestamptz updated_at
+  }
+  BANNERS {
+    bigint id PK
+    varchar title
+    varchar image_url
+    varchar public_id "Cloudinary"
+    varchar link_url
+    varchar position "HERO, BRAND, PROMO"
+    int sort_order
+    boolean is_active
+    timestamptz created_at
+    timestamptz updated_at
+  }
+</pre>
+      <div class="cap">Hình 7.4 – Bài viết và hình ảnh hiển thị. Hai bảng độc lập.</div>
+    </div>
+    <h3>Ghi chú thiết kế catalog</h3>
+    <ul>
+      <li>
+        Backend cũ lưu danh mục và thương hiệu dưới dạng chuỗi lặp lại trên từng sản phẩm. Thiết kế mới tách bảng
+        <code>categories</code> tự tham chiếu và bảng <code>brands</code>; API vẫn trả các trường chuỗi cũ cho frontend
+        bằng cách ghép từ cây danh mục.
+      </li>
+      <li>
+        <b>Vòng đời một bản ghi giữ hàng:</b> <code>RESERVED</code> khi đặt hàng (giảm <code>stock_quantity</code>, tăng
+        <code>reserved_quantity</code>); <code>COMMITTED</code> khi đơn đã giao (giảm <code>reserved_quantity</code>,
+        tăng <code>sold_count</code>); <code>RELEASED</code> khi đơn bị hủy (trả lại <code>stock_quantity</code>). Mỗi
+        lần chuyển chỉ thực hiện nếu bản ghi đang ở trạng thái trước đó, nên gọi lặp không gây sai.
+      </li>
+      <li>
+        Cột <code>customer_code</code> trên bản ghi giữ hàng cho phép catalog tự kiểm tra "khách đã mua và đã nhận sản
+        phẩm này" khi nhận đánh giá.
+      </li>
+      <li>
+        Chỉ mục: <code>products(category_id, is_active, sale_price)</code>, <code>products(brand_id)</code>,
+        <code>products(sold_count)</code>; tìm kiếm không dấu bằng phần mở rộng <code>pg_trgm</code> và
+        <code>unaccent</code>.
+      </li>
+    </ul>
+
+    <div class="tall">
+      <h2>7.5 ERD dịch vụ order (<code>order_db</code>) – giỏ hàng và voucher</h2>
+      <div class="fig">
+        <pre class="mermaid">
+erDiagram
+  direction LR
+  CARTS ||--o{ CART_ITEMS : "gồm"
+  VOUCHERS ||--o{ CUSTOMER_VOUCHERS : "được lưu"
+  VOUCHERS ||--o{ VOUCHER_REDEMPTIONS : "được dùng"
+  ORDERS ||--o| VOUCHER_REDEMPTIONS : "áp dụng"
+  CARTS {
+    bigint id PK
+    varchar customer_code "KH → user-access, null nếu khách vãng lai"
+    varchar cart_token_hash "băm cookie giỏ tạm"
+    varchar status "active, converted, abandoned"
+    timestamptz expires_at
+    timestamptz created_at
+    timestamptz updated_at
+  }
+  CART_ITEMS {
+    bigint id PK
+    bigint cart_id FK
+    varchar product_code "SP → catalog"
+    bigint variant_id
+    int quantity
+    int price_snapshot
+    varchar name_snapshot
+    varchar image_snapshot
+  }
+  VOUCHERS {
+    bigint id PK
+    varchar code UK "viết hoa"
+    varchar name
+    text description
+    varchar discount_type "percent, fixed"
+    int discount_value
+    int min_order_value
+    int max_discount
+    timestamptz start_date
+    timestamptz end_date
+    int usage_limit "0 = không giới hạn"
+    int used_count
+    int per_user_limit
+    boolean is_active
+  }
+  CUSTOMER_VOUCHERS {
+    bigint id PK
+    varchar customer_code "KH → user-access"
+    bigint voucher_id FK
+    timestamptz saved_at
+  }
+  VOUCHER_REDEMPTIONS {
+    bigint id PK
+    bigint voucher_id FK
+    bigint order_id FK,UK
+    varchar customer_code "KH → user-access"
+    int discount_amount
+    timestamptz redeemed_at
+    timestamptz released_at "khác null khi đơn bị hủy"
+  }
+  ORDERS {
+    bigint id PK
+    varchar order_code UK "các cột khác ở Hình 7.6"
+  }
+</pre>
+        <div class="cap">
+          Hình 7.5 – Order: giỏ hàng, ví voucher của khách (customer_vouchers) và lượt dùng voucher
+          (voucher_redemptions). Ràng buộc duy nhất: CART_ITEMS(cart_id, product_code); CUSTOMER_VOUCHERS(customer_code,
+          voucher_id).
+        </div>
+      </div>
+    </div>
+
+    <div class="tall">
+      <h2>7.5 (tiếp) ERD dịch vụ order – đơn hàng</h2>
+      <div class="fig">
+        <pre class="mermaid">
+erDiagram
+  direction LR
+  ORDERS ||--|{ ORDER_ITEMS : "gồm"
+  ORDERS ||--o{ ORDER_STATUS_HISTORY : "có"
+  ORDERS {
+    bigint id PK
+    varchar order_code UK "DH000001, từ sequence"
+    varchar customer_code "KH → user-access"
+    varchar customer_name "chụp lại"
+    varchar customer_email "chụp lại, để gửi thư"
+    int subtotal
+    int item_discount
+    int voucher_discount
+    int shipping_fee
+    int total_amount
+    varchar payment_method "COD, SEPAY"
+    varchar payment_status "UNPAID, PENDING, PAID, FAILED, CANCELLED"
+    varchar payment_failure_reason
+    varchar order_status "INITIALIZING, ABORTED và 6 trạng thái mục 6.6"
+    varchar note
+    varchar ship_full_name "địa chỉ chụp lại"
+    varchar ship_phone
+    varchar ship_province
+    varchar ship_district
+    varchar ship_ward
+    varchar ship_address_line
+    varchar handled_by "id nhân viên → user-access"
+    varchar invoice_file_url
+    boolean refund_required
+    timestamptz paid_at
+    timestamptz cancelled_at
+    varchar cancel_reason
+    timestamptz created_at
+    timestamptz updated_at
+  }
+  ORDER_ITEMS {
+    bigint id PK
+    bigint order_id FK
+    varchar product_code "SP → catalog"
+    varchar name_snapshot
+    varchar image_snapshot
+    int quantity
+    int unit_price
+    int original_unit_price
+    int line_total
+  }
+  ORDER_STATUS_HISTORY {
+    bigint id PK
+    bigint order_id FK
+    varchar status
+    varchar changed_by "mã KH, id nhân viên hoặc SYSTEM"
+    varchar reason
+    timestamptz created_at
+  }
+</pre>
+        <div class="cap">
+          Hình 7.6 – Order: đơn hàng, dòng hàng và lịch sử trạng thái. Địa chỉ giao hàng là quan hệ một–một với đơn nên
+          nằm ngay trên bảng orders. Voucher của đơn xem ở voucher_redemptions (Hình 7.5).
+        </div>
+      </div>
+    </div>
+
+    <div class="wide">
+      <h2>7.5 (tiếp) ERD dịch vụ order – thanh toán, đối soát, saga</h2>
+      <div class="fig">
+        <pre class="mermaid">
+erDiagram
+  direction LR
+  ORDERS ||--o| PAYMENTS : "có"
+  PAYMENTS ||--o{ BANK_TRANSFERS : "nhận"
+  ORDERS ||--o{ SAGA_INSTANCES : "được xử lý bởi"
+  ORDERS {
+    bigint id PK
+    varchar order_code UK "các cột khác ở Hình 7.6"
+  }
+  PAYMENTS {
+    bigint id PK
+    bigint order_id FK,UK
+    varchar method "COD, SEPAY"
+    int amount
+    int paid_amount
+    varchar status "PENDING, PAID, EXPIRED, CANCELLED"
+    varchar transfer_content UK "LB + số của order_code"
+    varchar qr_url
+    timestamptz due_at
+    timestamptz paid_at
+  }
+  BANK_TRANSFERS {
+    bigint id PK
+    varchar sepay_id UK "chống ghi trùng"
+    bigint payment_id FK "null nếu chưa khớp"
+    varchar gateway
+    varchar account_number
+    text content
+    varchar code
+    varchar transfer_type "in, out"
+    int transfer_amount
+    varchar reference_code
+    timestamptz transaction_date
+    varchar status "MATCHED, UNMATCHED, IGNORED, RESOLVED"
+    varchar issue "lý do chưa khớp"
+    varchar resolved_by
+    jsonb raw "bản tin gốc"
+    timestamptz created_at
+  }
+  SAGA_INSTANCES {
+    bigint id PK
+    varchar saga_type "ORDER_PLACE, ORDER_CONFIRM, ORDER_CANCEL"
+    bigint order_id FK
+    varchar status
+    int current_step
+    jsonb steps "tên, trạng thái, lỗi, thời điểm"
+    jsonb context
+    timestamptz created_at
+    timestamptz updated_at
+  }
+  OUTBOX_EVENTS {
+    bigint id PK
+    varchar topic
+    jsonb payload
+    timestamptz created_at
+    timestamptz published_at
+  }
+</pre>
+        <div class="cap">
+          Hình 7.7 – Order: mỗi đơn có tối đa một bản ghi thanh toán; một thanh toán có thể nhận nhiều khoản chuyển
+          (chuyển thiếu rồi bù). Bảng outbox_events là phần nâng cao tùy chọn (mục 4.6).
+        </div>
+      </div>
+    </div>
+
+    <h3>Ghi chú thiết kế order</h3>
+    <ul>
+      <li>
+        Chỉ mục duy nhất có điều kiện: một giỏ <code>active</code> cho mỗi <code>customer_code</code>, một giỏ
+        <code>active</code> cho mỗi <code>cart_token_hash</code>.
+      </li>
+      <li>
+        Chỉ mục truy vấn: <code>orders(customer_code, created_at)</code>, <code>orders(order_status, created_at)</code>,
+        <code>payments(status, due_at)</code> cho tác vụ quét hết hạn, <code>bank_transfers(status)</code>,
+        <code>saga_instances(status, updated_at)</code> cho tác vụ khôi phục.
+      </li>
+      <li>
+        Hai trạng thái nội bộ của đơn: <code>INITIALIZING</code> trong lúc saga đặt hàng đang chạy, và
+        <code>ABORTED</code> khi saga đó bị hoàn tác. Mọi API liệt kê và thống kê đều loại hai trạng thái này. Đơn
+        <code>ABORTED</code> không bị xóa.
+      </li>
+      <li>
+        Thống kê lấy từ <code>orders</code> và <code>order_items</code> bằng truy vấn tổng hợp; không cần bảng riêng ở
+        quy mô này.
+      </li>
+    </ul>
+
+    <h2>7.6 Cơ sở dữ liệu của Chatbot_V4 (đã có sẵn)</h2>
+    <p>
+      Các bảng dưới thuộc dịch vụ AI. ai-bridge ghi vào bốn bảng ở Hình 7.8; các bảng ở Hình 7.9 do chatbot tự quản lý.
+      Sơ đồ theo migration 0001–0011 của chatbot, chỉ nêu cột chính.
+    </p>
+    <div class="tall">
+      <h2>7.6 (tiếp) Chatbot_V4 – khách hàng, sản phẩm, đơn hàng</h2>
+      <div class="fig">
+        <pre class="mermaid">
+erDiagram
+  direction LR
+  CUSTOMERS ||--o{ ORDERS : "đặt"
+  ORDERS ||--|{ ORDER_ITEMS : "gồm"
+  PRODUCTS ||--o{ ORDER_ITEMS : "được bán"
+  PRODUCTS ||--o{ PRODUCT_VARIANTS : "có"
+  CUSTOMERS {
+    text customer_id PK "KH0001"
+    text full_name
+    text gender
+    date date_of_birth
+    text phone UK
+    text email UK
+    text address
+    text city
+    text membership_tier
+    bigint total_spent
+    int order_count
+    date last_order_date
+    text notify_email
+  }
+  ORDERS {
+    text order_id PK "DH000001"
+    text customer_id FK
+    date order_date
+    text status "Hoàn thành, Đang giao, Đã huỷ"
+    text payment_method
+    text shipping_address
+    bigint subtotal
+    text voucher_code
+    bigint discount
+    bigint shipping_fee
+    bigint total
+  }
+  ORDER_ITEMS {
+    text order_id FK
+    text product_id FK
+    text product_name
+    int quantity
+    bigint unit_price
+    bigint line_total
+  }
+  PRODUCTS {
+    text product_id PK "SP000001"
+    text product_name_vn UK
+    text brand
+    text origin
+    text category_group
+    text category
+    text skin_type
+    int sale_price
+    int original_price
+    int stock_quantity
+    int sold_count
+    boolean is_active
+    text image_url
+  }
+  PRODUCT_VARIANTS {
+    bigint variant_id PK
+    text product_id FK
+    text variant_title
+    int sale_price
+    int original_price
+    boolean available
+    int inventory_quantity
+  }
+</pre>
+        <div class="cap">
+          Hình 7.8 – Bốn bảng mà ai-bridge ghi vào (customers, products, orders, order_items) và bảng biến thể.
+        </div>
+      </div>
+    </div>
+
+    <div class="tall">
+      <h2>7.6 (tiếp) Chatbot_V4 – lịch tư vấn, phân tích da, hội thoại</h2>
+      <div class="fig">
+        <pre class="mermaid">
+erDiagram
+  direction LR
+  CUSTOMERS ||--o{ APPOINTMENTS : "đặt lịch"
+  CUSTOMERS ||--o{ SKIN_ANALYSES : "sở hữu"
+  CUSTOMERS ||--o| EMAIL_VERIFICATIONS : "xác thực email"
+  CUSTOMERS {
+    text customer_id PK "các cột khác ở Hình 7.8"
+  }
+  APPOINTMENTS {
+    text appointment_id PK "LH-YYYYMMDD-NNN (lịch cũ LB-)"
+    text customer_id FK
+    text service_code "soi_da, tu_van_routine"
+    smallint seat
+    timestamptz starts_at
+    timestamptz ends_at
+    text status
+    text note
+    text email_status
+  }
+  SKIN_ANALYSES {
+    text analysis_id PK "SA-YYYYMMDD-xxxxxx"
+    text owner "mã KH hoặc guest"
+    text customer_id FK "null với khách vãng lai"
+    text status "draft, final"
+    text source
+    boolean photo_consent
+    jsonb detections
+    jsonb answers
+    jsonb result
+    jsonb routine
+    text model_version
+  }
+  EMAIL_VERIFICATIONS {
+    text customer_id PK,FK
+    text email
+    text code_hash
+    timestamptz expires_at
+    int attempts
+  }
+  CHAT_THREADS {
+    text owner PK "mã KH hoặc guest"
+    text thread_id PK
+    text title
+    timestamptz updated_at
+  }
+</pre>
+        <div class="cap">
+          Hình 7.9 – Các bảng do chatbot tự quản lý. Lịch sử hội thoại chi tiết nằm ở database riêng của LangGraph; trí
+          nhớ dài hạn nằm ở Neo4j.
+        </div>
+      </div>
+    </div>
+
+    <h2>7.7 Các transaction cục bộ</h2>
+    <p>
+      Mỗi dòng dưới đây là một transaction trong một database. Trong NestJS dùng <code>QueryRunner</code> của TypeORM để
+      mở, xác nhận và hủy transaction.
+    </p>
+    <table>
+      <tr>
+        <th style="width: 26%">Thao tác</th>
+        <th style="width: 15%">Database</th>
+        <th>Các bảng ghi trong cùng transaction</th>
+      </tr>
+      <tr>
+        <td>Tạo đơn khởi tạo (bước 1 saga đặt hàng)</td>
+        <td><code>order_db</code></td>
+        <td>
+          <code>orders, order_items, voucher_redemptions, vouchers</code> (tăng lượt dùng),
+          <code>payments, order_status_history, saga_instances</code>
+        </td>
+      </tr>
+      <tr>
+        <td>Kích hoạt đơn (bước 3)</td>
+        <td><code>order_db</code></td>
+        <td><code>orders, carts, order_status_history, saga_instances</code></td>
+      </tr>
+      <tr>
+        <td>Nhận tiền SePay</td>
+        <td><code>order_db</code></td>
+        <td>
+          <code>bank_transfers</code> (chèn, duy nhất theo <code>sepay_id</code>), <code>payments</code> (khóa dòng theo
+          nội dung chuyển khoản), <code>orders, order_status_history</code>
+        </td>
+      </tr>
+      <tr>
+        <td>Hủy đơn (bước 1 saga hủy)</td>
+        <td><code>order_db</code></td>
+        <td>
+          <code>orders, payments, voucher_redemptions, vouchers</code> (giảm lượt dùng),
+          <code>order_status_history, saga_instances</code>
+        </td>
+      </tr>
+      <tr>
+        <td>Gộp giỏ khi đăng nhập</td>
+        <td><code>order_db</code></td>
+        <td><code>carts, cart_items</code></td>
+      </tr>
+      <tr>
+        <td>Giữ, chốt, trả tồn kho</td>
+        <td><code>catalog_db</code></td>
+        <td><code>products</code> (cập nhật có điều kiện), <code>stock_reservations</code></td>
+      </tr>
+      <tr>
+        <td>Tạo đánh giá</td>
+        <td><code>catalog_db</code></td>
+        <td><code>reviews, products</code> (điểm trung bình, số lượt)</td>
+      </tr>
+      <tr>
+        <td>Đăng ký tài khoản</td>
+        <td><code>user_access_db</code></td>
+        <td><code>users, user_roles, email_verification_tokens</code></td>
+      </tr>
+      <tr>
+        <td>Xác thực email</td>
+        <td><code>user_access_db</code></td>
+        <td><code>users, email_verification_tokens</code></td>
+      </tr>
+    </table>
+
+    <!-- ============================================================ -->
+    <h1>8. Tích hợp Chatbot và Phân tích da (Chatbot_V4)</h1>
+    <h2>8.1 Cách ghép vào kiến trúc</h2>
+    <p>
+      Chatbot_V4 là một microservice viết bằng ngôn ngữ khác, có cơ sở dữ liệu riêng, ở repository riêng. Nó không được
+      viết lại bằng NestJS. Hai đường ghép:
+    </p>
+    <ul>
+      <li>
+        <b>Đồng bộ:</b> BFF có module <code>ai</code> chuyển tiếp HTTP tới chatbot. Hai API trò chuyện trả luồng sự kiện
+        (SSE) nên BFF chuyển nguyên luồng, không đệm, kèm header <code>Cache-Control: no-cache, no-transform</code> và
+        <code>X-Accel-Buffering: no</code>. Không bọc qua TCP hay gRPC vì luồng SSE và thân ảnh lớn đi thẳng HTTP là đơn
+        giản nhất và đúng với tài liệu ghép nối có sẵn của chatbot (<code>docs/api.md</code>).
+      </li>
+      <li><b>Bất đồng bộ:</b> ai-bridge nghe Kafka và ghi dữ liệu sang PostgreSQL của chatbot (mục 6.13).</li>
+    </ul>
+
+    <h2>8.2 Token giữa BFF và chatbot</h2>
+    <table>
+      <tr>
+        <th style="width: 24%">Hạng mục</th>
+        <th>Thiết kế</th>
+      </tr>
+      <tr>
+        <td>Vì sao cần token riêng</td>
+        <td>
+          Keycloak ký token bằng RS256; chatbot chỉ kiểm token HS256 ký bằng khóa bí mật dùng chung. Vì vậy authorizer
+          ký một token riêng cho chatbot.
+        </td>
+      </tr>
+      <tr>
+        <td>Nội dung token</td>
+        <td>
+          Bốn loại, cùng khóa HS256:
+          <ul>
+            <li>Khách: <code>sub</code> = mã khách (<code>KH0169</code>), không có <code>role</code>.</li>
+            <li>Khách vãng lai: <code>sub = guest:&lt;mã phiên&gt;</code>.</li>
+            <li>
+              Nhân viên: <code>sub = staff:&lt;id&gt;</code>, <code>role = staff</code>; chỉ gọi được
+              <code>/staff/*</code>, không bao giờ được coi là khách.
+            </li>
+            <li>
+              Dịch vụ: <code>sub = service:ai-bridge</code>, <code>role = service</code>, hạn tối đa 5 phút; chỉ gọi
+              được <code>/internal/*</code>.
+            </li>
+          </ul>
+          <code>iss</code>, <code>aud</code> chỉ gắn khi đã cấu hình. Hạn token khách và nhân viên theo
+          <code>CHATBOT_TOKEN_TTL_SECONDS</code>.
+        </td>
+      </tr>
+      <tr>
+        <td>Vì sao đặt mã khách vào <code>sub</code></td>
+        <td>
+          Phần phân tích da của chatbot đang dùng <code>sub</code> làm mã khách khi ghi dữ liệu. Nếu để mã khác trong
+          <code>sub</code> thì ghi sẽ lỗi khóa ngoại. Đặt mã khách vào <code>sub</code> tránh được lỗi này mà không phải
+          sửa mã chatbot.
+        </td>
+      </tr>
+      <tr>
+        <td>Cấu hình phía chatbot</td>
+        <td>
+          <code>JWT_SECRET</code> trùng <code>CHATBOT_JWT_SECRET</code> của authorizer; <code>JWT_ISSUER</code>/<code
+            >JWT_AUDIENCE</code
+          >
+          phải bằng đúng <code>CHATBOT_JWT_ISSUER</code>/<code>CHATBOT_JWT_AUDIENCE</code> của cửa hàng (hiện cả hai bên
+          để trống; đặt một bên mà bên kia không đặt thì mọi token bị từ chối). <code>APP_ENV=production</code> để tắt
+          các đường đăng nhập thử.
+        </td>
+      </tr>
+      <tr>
+        <td>Điều kiện dữ liệu</td>
+        <td>
+          Mã khách trong token phải có trong bảng <code>customers</code> của chatbot. ai-bridge tạo dòng này khi nhận
+          <code>user-registered</code>.
+        </td>
+      </tr>
+    </table>
+
+    <h2>8.3 Các đường BFF chuyển tiếp</h2>
+    <table>
+      <tr>
+        <th style="width: 36%">BFF (<code>/api/v1</code>)</th>
+        <th style="width: 36%">Chatbot (<code>/api/v1</code>)</th>
+        <th>Ai dùng được</th>
+      </tr>
+      <tr>
+        <td><code>POST /ai/chat/stream</code></td>
+        <td><code>POST /chat/stream</code> (SSE)</td>
+        <td>Mọi người</td>
+      </tr>
+      <tr>
+        <td><code>POST /ai/chat/threads/:id/decision</code></td>
+        <td><code>POST /chat/threads/{id}/decision</code> (SSE)</td>
+        <td>Khách đã đăng nhập</td>
+      </tr>
+      <tr>
+        <td><code>GET, DELETE /ai/chat/threads[/:id]</code></td>
+        <td><code>/chat/threads[/{id}]</code></td>
+        <td>Mọi người (theo chủ sở hữu)</td>
+      </tr>
+      <tr>
+        <td><code>/ai/skin/analyses...</code></td>
+        <td><code>/skin/analyses...</code> (tạo, trả lời, routine, danh sách, ảnh, xóa, nhận về tài khoản)</td>
+        <td>Mọi người; nhận về tài khoản cần đăng nhập</td>
+      </tr>
+      <tr>
+        <td><code>POST /ai/vision/kind</code>, <code>/ai/vision/products</code></td>
+        <td><code>/vision/kind</code>, <code>/vision/products</code></td>
+        <td>Mọi người</td>
+      </tr>
+      <tr>
+        <td><code>GET /ai/appointments[/:id]</code></td>
+        <td><code>/appointments[/{id}]</code></td>
+        <td>Khách đã đăng nhập</td>
+      </tr>
+      <tr>
+        <td><code>GET, DELETE /ai/memory[/:id]</code></td>
+        <td><code>/memory[/{id}]</code></td>
+        <td>Khách đã đăng nhập</td>
+      </tr>
+      <tr>
+        <td><code>GET /ai/auth/me</code></td>
+        <td><code>/auth/me</code></td>
+        <td>Mọi người (khung chat hiện tài khoản chatbot đang nhận)</td>
+      </tr>
+      <tr>
+        <td><code>GET /staff/appointments?date=</code>, <code>PATCH /staff/appointments/:id</code></td>
+        <td><code>/staff/appointments</code> (token nhân viên)</td>
+        <td>
+          Quyền <code>appointment.get_all</code>, <code>appointment.update_status</code>; BFF bọc phản hồi theo khuôn
+          chung
+        </td>
+      </tr>
+    </table>
+    <p class="small">
+      Ghi chú: <code>GET /ai/appointments?include_past=true</code> trả cả lịch sử cho trang Lịch hẹn; mặc định chỉ lịch
+      sắp tới. <code>POST /internal/kg/products</code> của chatbot không đi qua BFF: chỉ ai-bridge gọi bằng token dịch
+      vụ. Chatbot tắt thì các đường trên trả 503 sau khoảng 3–4 giây; phần còn lại của cửa hàng vẫn chạy.
+    </p>
+
+    <h2>8.4 Việc phải làm ở phía chatbot</h2>
+    <ul>
+      <li>
+        Đã làm: <code>api</code> và <code>postgres</code> của chatbot vào mạng riêng
+        <code>cosmetics-chatbot-link</code> cùng bff và ai-bridge, tên <code>chatbot-api:8000</code>,
+        <code>chatbot-postgres:5432</code>. Không dùng chung <code>cosmetics-net</code> vì hai bên đều có dịch vụ tên
+        <code>postgres</code> và <code>redis</code>. Chạy <code>nx serve</code> trên máy thì gọi
+        <code>localhost:8000</code>, <code>localhost:5433</code>.
+      </li>
+      <li>
+        Đã làm: vai trò <code>app_rw</code> có quyền ghi các bảng khách, sản phẩm, đơn (kể cả <code>product_url</code>,
+        <code>notify_email</code>); mật khẩu nằm trong <code>CHATBOT_DB_PASSWORD</code>.
+      </li>
+      <li>
+        Các liên kết trong câu trả lời của chatbot (<code>/skin</code>, <code>/skin/report/{id}</code>,
+        <code>/appointments/{id}</code>) phải trỏ đúng đường dẫn mới trong frontend; đặt <code>FRONTEND_URL</code> của
+        chatbot về địa chỉ frontend (đã làm; đã thử link trong email lịch hẹn mở đúng trang của cửa hàng). Thẻ sản phẩm
+        dùng mã SP để mở <code>/products/&lt;mã&gt;</code>.
+      </li>
+      <li>
+        Khi deploy: nếu đặt <code>JWT_ISSUER</code>/<code>JWT_AUDIENCE</code> cho chatbot thì phải đặt cùng giá trị
+        <code>CHATBOT_JWT_ISSUER</code>/<code>CHATBOT_JWT_AUDIENCE</code> ở cửa hàng; hiện cả hai bên để trống.
+      </li>
+    </ul>
+
+    <!-- ============================================================ -->
+    <h1>9. Thanh toán SePay</h1>
+    <p>
+      Dùng sản phẩm <b>SePay Webhooks</b> như đã làm ở dự án CN1N: SePay theo dõi tài khoản ngân hàng của cửa hàng và
+      gọi về hệ thống mỗi khi có tiền vào. Không có trang thanh toán của bên thứ ba và không có bước chuyển hướng quay
+      về như PayOS hay Stripe. Theo trang bảng giá SePay, gói miễn phí có 50 giao dịch mỗi tháng, vượt thì tính phí theo
+      giao dịch.
+    </p>
+    <h2>9.1 Thành phần</h2>
+    <table>
+      <tr>
+        <th style="width: 24%">Thành phần</th>
+        <th>Vị trí và nội dung</th>
+      </tr>
+      <tr>
+        <td>Cấu hình</td>
+        <td>
+          <code>libs/configuration/src/lib/sepay.config.ts</code>: mã ngân hàng, số tài khoản, tên chủ tài khoản, khóa
+          webhook, số phút giữ đơn.
+        </td>
+      </tr>
+      <tr>
+        <td>Tạo mã QR</td>
+        <td>
+          Dịch vụ order, <code>modules/payment/services/sepay.service.ts</code>. Ảnh QR là đường dẫn
+          <code>https://qr.sepay.vn/img</code> với tham số tài khoản, ngân hàng, số tiền và nội dung; không cần khóa.
+        </td>
+      </tr>
+      <tr>
+        <td>Nhận webhook</td>
+        <td>
+          BFF, <code>modules/webhook/controllers/sepay-webhook.controller.ts</code>, đường
+          <code>POST /api/v1/webhooks/sepay</code>. Không yêu cầu đăng nhập, bỏ qua giới hạn tần suất.
+        </td>
+      </tr>
+      <tr>
+        <td>Kiểm chữ ký</td>
+        <td>
+          BFF, <code>sepay-signature.guard.ts</code>. SePay ký chuỗi <code>"{thời gian}.{thân bản tin gốc}"</code> bằng
+          HMAC-SHA256, gửi trong header <code>X-SePay-Signature</code> kèm <code>X-SePay-Timestamp</code>. Bản tin lệch
+          quá 5 phút bị từ chối. Cần bật <code>rawBody: true</code> trong <code>main.ts</code> của BFF.
+        </td>
+      </tr>
+      <tr>
+        <td>Ghi nhận tiền</td>
+        <td>
+          Dịch vụ order, thông điệp TCP <code>payment.sepay_transfer_received</code>, xử lý trong một transaction (mục
+          7.7).
+        </td>
+      </tr>
+    </table>
+
+    <h2>9.2 Quy tắc ghi nhận và đối soát</h2>
+    <table>
+      <tr>
+        <th style="width: 32%">Tình huống</th>
+        <th>Xử lý</th>
+      </tr>
+      <tr>
+        <td>Bản tin đã nhận trước đó (trùng <code>sepay_id</code>)</td>
+        <td>Bỏ qua, vẫn trả thành công.</td>
+      </tr>
+      <tr>
+        <td>Tiền ra, hoặc tài khoản khác</td>
+        <td>Lưu với trạng thái bỏ qua.</td>
+      </tr>
+      <tr>
+        <td>Nội dung có mã <code>LB</code> (hoặc mã đơn <code>DH</code>) khớp đơn đang chờ, đủ tiền</td>
+        <td>Thanh toán thành công; đơn sang "Chờ xác nhận"; phát <code>order-paid</code>.</td>
+      </tr>
+      <tr>
+        <td>Chuyển thiếu</td>
+        <td>Cộng dồn số đã nhận; đơn vẫn chờ; mã QR đổi thành số còn thiếu.</td>
+      </tr>
+      <tr>
+        <td>Chuyển thừa</td>
+        <td>Thanh toán thành công; ghi nhận phần thừa để hoàn tay.</td>
+      </tr>
+      <tr>
+        <td>Không có mã, mã không khớp đơn nào</td>
+        <td>Lưu là "chưa khớp" để quản trị viên gắn vào đơn hoặc đánh dấu đã xử lý.</td>
+      </tr>
+      <tr>
+        <td>Tiền về sau khi đơn đã hết hạn hoặc đã hủy</td>
+        <td>Không tự mở lại đơn (hàng có thể đã bán cho người khác); lưu là "chưa khớp" kèm lý do.</td>
+      </tr>
+    </table>
+    <div class="note">
+      <b>Luôn trả <code>{"success": true}</code> mã 200</b> cho mọi kết cục nghiệp vụ ở trên. SePay coi phản hồi khác là
+      lỗi và gửi lại nhiều lần. Chỉ trả lỗi khi sai chữ ký hoặc bản tin sai dạng.
+    </div>
+
+    <h2>9.3 Cấu hình trên my.sepay.vn</h2>
+    <ol>
+      <li>Kết nối tài khoản ngân hàng nhận tiền.</li>
+      <li>
+        Bật nhận diện mã thanh toán; trong Cấu trúc mã thanh toán thêm mẫu mới: tiền tố <code>LB</code>, từ 6 đến 6 ký
+        tự, kiểu số nguyên, đang hoạt động. Trong webhook, lọc theo mã <code>LB</code>.
+      </li>
+      <li>
+        Tạo webhook: sự kiện "Có tiền vào", địa chỉ <code>https://&lt;tên miền&gt;/api/v1/webhooks/sepay</code>, bật
+        "Chỉ gửi khi có mã thanh toán", bảo mật HMAC-SHA256 với khóa trùng <code>SEPAY_WEBHOOK_KEY</code>. Trên máy cá
+        nhân, dùng Cloudflare quick tunnel (<code>npm run docker:tunnel</code>, xem URL bằng
+        <code>npm run docker:tunnel:url</code>) để SePay gọi tới được BFF; khi đã deploy thì dùng tên miền thật.
+      </li>
+    </ol>
+
+    <!-- ============================================================ -->
+    <h1>10. Kế hoạch triển khai theo bài học của khóa</h1>
+    <p>
+      Mã nguồn hiện đã làm xong tới <b>bài 56</b>. Bảng dưới liệt kê từng nhóm bài còn lại, commit tương ứng trong repo
+      khóa học, và việc cần làm trong project. Số bài đánh theo danh sách 155 bài.
+    </p>
+    <div class="note">
+      Repo gốc của khóa có một nhánh cho mỗi bài thực hành và nhánh <code>tutorial</code> chứa trọn bộ mã, kể cả Saga và
+      Dockerfile. Cột "Commit" lấy từ nhánh <code>main</code>, riêng Saga (bài 124–129) và các bài từ 139 trở đi lấy từ
+      nhánh <code>tutorial</code>. Repo không ghi commit nào thuộc bài nào, nên ánh xạ là suy ra từ tên nhánh, thứ tự
+      commit và chủ đề bài; có thể lệch một bài ở vài chỗ.
+    </div>
+
+    <h2>10.1 Việc làm ngay ở bài 57 (bài kế tiếp)</h2>
+    <div class="ok">
+      Bài 57–60 dạy hai thứ: cách lưu bằng Mongoose, và luồng BFF → TCP → DTO → mapper. Thiết kế này giữ thứ hai, thay
+      thứ nhất bằng TypeORM. Thứ tự đề xuất:
+      <ol>
+        <li>Xem bài 57–60 để nắm luồng tạo API qua BFF và TCP. Chưa viết mã lưu trữ.</li>
+        <li>Xem và làm bài 62–64 trước (PostgreSQL bằng Docker, TypeORM provider, entity và repository).</li>
+        <li>Quay lại áp dụng luồng của bài 59–60 cho dịch vụ order, phần lưu trữ dùng TypeORM.</li>
+      </ol>
+    </div>
+
+    <h2>10.2 Các bài đã xong (1–56)</h2>
+    <table>
+      <tr>
+        <th style="width: 10%">Bài</th>
+        <th style="width: 27%">Chủ đề</th>
+        <th>Trạng thái trong project</th>
+      </tr>
+      <tr>
+        <td>18–39</td>
+        <td>Nx, Husky, cấu hình, Swagger, middleware, ResponseDto, ExceptionInterceptor</td>
+        <td>Xong.</td>
+      </tr>
+      <tr>
+        <td>40–51</td>
+        <td>TCP, TcpProvider, TcpLoggingInterceptor, Request/Response, decorator</td>
+        <td>Xong, chưa commit.</td>
+      </tr>
+      <tr>
+        <td>52–53</td>
+        <td>Lý thuyết thiết kế database</td>
+        <td>Là căn cứ của mục 7.1.</td>
+      </tr>
+      <tr>
+        <td>54–56</td>
+        <td>MongoDB, MongoProvider</td>
+        <td>
+          Mã đã viết nhưng không chạy được (thiếu gói) và <b>không dùng trong thiết kế này</b>. Gỡ bỏ theo mục 11.
+        </td>
+      </tr>
+    </table>
+
+    <h2>10.3 Các bài còn lại</h2>
+    <table>
+      <tr>
+        <th style="width: 8%">Bài</th>
+        <th style="width: 18%">Chủ đề khóa học</th>
+        <th style="width: 14%">Commit</th>
+        <th>Việc làm trong project</th>
+      </tr>
+      <tr>
+        <td>57–58</td>
+        <td>Invoice Schema, đăng ký Schema, Repository (Mongoose)</td>
+        <td><code>8176117</code></td>
+        <td>
+          Chỉ xem. Thay bằng entity và repository TypeORM ở bài 64. Vẫn tổ chức <code>apps/order</code> thành
+          <code>modules/&lt;miền&gt;/{controllers, services, repositories}</code> như bài dạy. Thêm
+          <code>libs/constants/enum/order.enum.ts</code>.
+        </td>
+      </tr>
+      <tr>
+        <td>59–60</td>
+        <td>Phase 1 – Create Invoice API</td>
+        <td><code>876d00d</code></td>
+        <td>
+          BFF <code>modules/order</code> với <code>POST /orders</code>; <code>TCP_REQUEST_MESSAGE.ORDER.CREATE</code>;
+          DTO trong <code>interfaces/gateway/order</code>, kiểu TCP trong <code>interfaces/tcp/order</code> là DTO
+          (không dùng entity làm kiểu trả về); mapper. Làm sau bài 64. Cùng mẫu cho module <code>cart</code> và
+          <code>voucher</code>.
+        </td>
+      </tr>
+      <tr>
+        <td>61</td>
+        <td>Khởi tạo Product Service</td>
+        <td><code>da9174f</code></td>
+        <td>Tạo app <code>catalog</code>; thêm <code>TCP_SERVICES.CATALOG_SERVICE</code>.</td>
+      </tr>
+      <tr>
+        <td>62</td>
+        <td>Postgres và pgAdmin</td>
+        <td><code>f0aafb0</code></td>
+        <td>
+          Thêm PostgreSQL vào compose. Script khởi tạo trong <code>docker/postgres/init</code> tạo 4 database và 4 tài
+          khoản.
+        </td>
+      </tr>
+      <tr>
+        <td>63</td>
+        <td>TypeORM provider</td>
+        <td><code>27803d8</code></td>
+        <td>
+          <code>libs/configuration/type-orm.config.ts</code>, sửa để nhận tiền tố biến môi trường theo dịch vụ.
+          <code>synchronize</code> chỉ bật khi phát triển; thêm migration.
+        </td>
+      </tr>
+      <tr>
+        <td>64</td>
+        <td>Entity và Repository</td>
+        <td><code>6fcac72</code></td>
+        <td>
+          Entity đặt trong <code>apps/&lt;dịch vụ&gt;/.../entities</code> (không tạo <code>libs/entities</code>). Viết
+          entity và repository cho order (mục 7.5) và catalog (mục 7.4).
+        </td>
+      </tr>
+      <tr>
+        <td>65</td>
+        <td>Product APIs</td>
+        <td><code>8c553d5</code></td>
+        <td>
+          BFF <code>modules/product</code>: danh sách có lọc và sắp xếp, chi tiết, cây danh mục; nhóm
+          <code>/admin/products</code>. Thêm module <code>review</code>, <code>stock</code> và
+          <code>content</code> trong catalog.
+        </td>
+      </tr>
+      <tr>
+        <td>66</td>
+        <td>Xử lý exception trong microservice</td>
+        <td><code>aee09a7</code></td>
+        <td>
+          <code>TcpLoggingInterceptor</code> ném <code>RpcException</code>; bảng mã lỗi nghiệp vụ; BFF đổi sang khuôn
+          lỗi của mục 4.5.
+        </td>
+      </tr>
+      <tr>
+        <td>70</td>
+        <td>User Access Service, Role Module (Mongoose)</td>
+        <td><code>8ff4454</code></td>
+        <td>
+          Tạo app <code>user-access</code> dùng TypeORM: entity <code>roles, permissions, role_permissions</code>;
+          <code>role.enum.ts</code> với 3 vai trò và danh sách quyền.
+        </td>
+      </tr>
+      <tr>
+        <td>71</td>
+        <td>Seeding bằng Nx task</td>
+        <td><code>4214bdb</code></td>
+        <td>
+          Khóa học nạp JSON vào MongoDB. Viết lại <code>tools/seed</code> cho PostgreSQL: nạp vai trò và quyền; nạp sản
+          phẩm cho catalog từ <code>Chatbot_V4/data/seed</code>.
+        </td>
+      </tr>
+      <tr>
+        <td>72</td>
+        <td>User Management APIs (Mongoose)</td>
+        <td><code>aa08629</code></td>
+        <td>
+          Entity <code>users, user_roles, shipping_addresses, favorite_products, email_verification_tokens</code>; BFF
+          <code>modules/user</code>: hồ sơ, địa chỉ, yêu thích, <code>/admin/users</code>,
+          <code>/staff/customers</code>.
+        </td>
+      </tr>
+      <tr>
+        <td>75–76</td>
+        <td>Cài và cấu hình Keycloak</td>
+        <td><code>1148094</code></td>
+        <td>
+          Thêm Keycloak vào compose, trỏ vào <code>keycloak_db</code>; tạo realm <code>smart-cosmetics</code>, client
+          <code>cosmetics-bff</code>.
+        </td>
+      </tr>
+      <tr>
+        <td>79</td>
+        <td>Google Identity Provider</td>
+        <td>(cấu hình)</td>
+        <td>Bật Google trong Keycloak; BFF thêm <code>/auth/google</code> và <code>/auth/google/callback</code>.</td>
+      </tr>
+      <tr>
+        <td>80–81</td>
+        <td>Keycloak Admin REST API</td>
+        <td><code>dd95e75</code></td>
+        <td>
+          Tạo app <code>authorizer</code>; <code>keycloak.config.ts</code>; <code>KEYCLOAK.CREATE_USER</code>. Thêm: đặt
+          mật khẩu, khóa tài khoản, đánh dấu đã xác thực email, xóa người dùng.
+        </td>
+      </tr>
+      <tr>
+        <td>82</td>
+        <td>API Login</td>
+        <td><code>ac713ff</code></td>
+        <td>
+          <code>AUTHORIZER.LOGIN</code>; BFF <code>POST /auth/login</code> đặt cookie. Thêm đăng ký, xác thực email, làm
+          mới phiên, đăng xuất, đổi mật khẩu.
+        </td>
+      </tr>
+      <tr>
+        <td>83–85</td>
+        <td>User Guard</td>
+        <td><code>08a0fb4</code></td>
+        <td>Tạo lib <code>libs/guards</code>; decorator <code>@Authorization</code>; đọc token từ cookie.</td>
+      </tr>
+      <tr>
+        <td>86–87</td>
+        <td>Verify JWT bằng JWKS</td>
+        <td><code>bfcfe58</code></td>
+        <td>authorizer kiểm chữ ký RS256.</td>
+      </tr>
+      <tr>
+        <td>88</td>
+        <td>Set User Info vào Request</td>
+        <td><code>565bf8d</code></td>
+        <td><code>@UserData</code>; <code>GET /auth/me</code>.</td>
+      </tr>
+      <tr>
+        <td>89</td>
+        <td>Permission Guard</td>
+        <td><code>05ca326</code></td>
+        <td><code>@Permissions</code> trên mọi API quản trị và nhân viên.</td>
+      </tr>
+      <tr>
+        <td>(sau 89)</td>
+        <td>Ngoài khóa học</td>
+        <td>–</td>
+        <td>BFF <code>modules/ai</code>: chuyển tiếp chatbot và phân tích da; authorizer ký token chatbot (mục 8).</td>
+      </tr>
+      <tr>
+        <td>92–95</td>
+        <td>Redis, cache user data</td>
+        <td><code>c0e824d</code>, <code>e9e1c0b</code>, <code>6a3d947</code></td>
+        <td>Cache kết quả xác thực token; thêm cache cây danh mục.</td>
+      </tr>
+      <tr>
+        <td>96–97</td>
+        <td>Rate limiting</td>
+        <td><code>cb74e8c</code></td>
+        <td>Throttler với Redis; mức riêng cho <code>/auth/login</code> và <code>/ai/*</code>.</td>
+      </tr>
+      <tr>
+        <td>100–103</td>
+        <td>gRPC</td>
+        <td><code>0119aaa</code>, <code>06207a0</code>, <code>e71ef8d</code>, <code>5c2a25c</code></td>
+        <td>Proto <code>authorizer</code> và <code>user-access</code>; Guard của BFF gọi gRPC.</td>
+      </tr>
+      <tr>
+        <td>105–108</td>
+        <td>Pdf Generator</td>
+        <td><code>f14314e</code>, <code>f3b7454</code>, <code>a94afbc</code></td>
+        <td>Tạo app <code>pdf-generator</code>; mẫu hóa đơn bán hàng.</td>
+      </tr>
+      <tr>
+        <td>109–110</td>
+        <td>Media, Cloudinary</td>
+        <td><code>b0d2959</code>, <code>41865dc</code></td>
+        <td>Tạo app <code>media</code>: tải tệp, xóa tệp.</td>
+      </tr>
+      <tr>
+        <td>111–113</td>
+        <td>Stripe Checkout và Webhook</td>
+        <td><code>0253ec6</code>, <code>0e7df3e</code></td>
+        <td>
+          <b>Thay bằng SePay</b> (mục 9): <code>modules/payment</code> trong order; <code>modules/webhook</code> trong
+          BFF; <code>rawBody: true</code>.
+        </td>
+      </tr>
+      <tr>
+        <td>117–120</td>
+        <td>Kafka, Mail service, Producer</td>
+        <td><code>80c618a</code>, <code>3f0ef31</code>, <code>eee5db9</code>, <code>2c4fec7</code></td>
+        <td>
+          Tạo app <code>mail</code> và <code>ai-bridge</code>; order, user-access, catalog phát sự kiện; catalog nghe
+          <code>order-status-changed</code>. Đổi <code>RequestParams</code> sang <code>switchToRpc().getData()</code>.
+        </td>
+      </tr>
+      <tr>
+        <td>121</td>
+        <td>Kafka Dynamic Module</td>
+        <td><code>5c360a1</code></td>
+        <td>Tạo lib <code>libs/kafka</code>.</td>
+      </tr>
+      <tr>
+        <td>122–123</td>
+        <td>Nodemailer, mẫu email</td>
+        <td><code>09c2596</code>, <code>1a318ce</code></td>
+        <td>Mẫu: xác thực tài khoản, đã nhận đơn, xác nhận đơn kèm PDF, cập nhật trạng thái.</td>
+      </tr>
+      <tr>
+        <td>124–129</td>
+        <td>Saga Orchestration</td>
+        <td>
+          <code>7e4babc</code>, <code>2c6a635</code>, <code>1ac8896</code> (nhánh <code>sagaOrchestration</code>,
+          <code>sagaInvoiceSteps</code>, <code>compensation</code>)
+        </td>
+        <td>
+          Tạo lib <code>libs/saga-orchestration</code> theo khóa học, nhưng
+          <b>phần lưu trạng thái viết lại bằng TypeORM</b> (khóa học dùng Mongoose): entity <code>saga_instances</code>.
+          Ba saga ở mục 6.5 và 6.6; saga xác nhận đơn giữ đúng dạng saga của khóa (tạo PDF, tải tệp, cập nhật). Thêm tác
+          vụ khôi phục saga dở dang và tác vụ quét hết hạn thanh toán.
+        </td>
+      </tr>
+      <tr>
+        <td>130–135</td>
+        <td>Unit, Integration, E2E test</td>
+        <td><code>121c5a4</code>, <code>0d192f1</code>, <code>3f08081</code></td>
+        <td>
+          Unit: tính tiền, voucher, phí giao hàng, chuyển trạng thái, tìm mã LB (và mã đơn DH) trong nội dung chuyển
+          khoản, kiểm chữ ký SePay. Integration với Testcontainers PostgreSQL: giữ kho đồng thời ở catalog, nhận tiền
+          trùng lặp ở order. E2E: đăng nhập, đặt hàng, thanh toán.
+        </td>
+      </tr>
+      <tr>
+        <td>136–138</td>
+        <td>Health check</td>
+        <td><code>ad2a209</code></td>
+        <td>BFF <code>modules/health</code>; thêm kiểm tra <code>/api/v1/ready</code> của chatbot.</td>
+      </tr>
+      <tr>
+        <td>139–144</td>
+        <td>Pino, Loki, Promtail, Grafana</td>
+        <td><code>d942f3e</code>, <code>a19a6e0</code> (nhánh <code>installPLG</code>, <code>nestjsPINO</code>)</td>
+        <td>Tạo lib <code>libs/observability</code> (logger).</td>
+      </tr>
+      <tr>
+        <td>145–146</td>
+        <td>Prometheus</td>
+        <td><code>4c86a5c</code> (nhánh <code>collectMetrics</code>)</td>
+        <td><code>MetricsModule</code>.</td>
+      </tr>
+      <tr>
+        <td>147–151</td>
+        <td>Tracing, Tempo, OpenTelemetry</td>
+        <td><code>adaf230</code>, <code>2bca686</code>, <code>7f4092b</code></td>
+        <td>
+          <code>initTracing</code>, truyền ngữ cảnh truy vết qua TCP. Nhánh <code>tutorial</code> vẫn giữ
+          <code>processId</code>; bản bỏ <code>processId</code> (commit <code>20c6f41</code>) chỉ có trên
+          <code>main</code> và không bắt buộc làm theo.
+        </td>
+      </tr>
+      <tr>
+        <td>152–155</td>
+        <td>Docker, triển khai</td>
+        <td>
+          <code>bd32b8b</code>, <code>5af79d6</code>, <code>79b850d</code> (nhánh <code>writeDockerFile</code>,
+          <code>runContainer</code>)
+        </td>
+        <td>
+          Dockerfile cho từng app, <code>docker-compose.local.yaml</code>, <code>tools/deploy/run-local.sh</code>; nối
+          mạng với compose của chatbot.
+        </td>
+      </tr>
+    </table>
+
+    <h2>10.4 Các mốc bàn giao</h2>
+    <table>
+      <tr>
+        <th style="width: 8%">Mốc</th>
+        <th style="width: 17%">Bài</th>
+        <th>Kết quả chạy được</th>
+      </tr>
+      <tr>
+        <td>M0</td>
+        <td>trước 57</td>
+        <td>Sửa các lỗi ở mục 11; hai app khởi động được.</td>
+      </tr>
+      <tr>
+        <td>M1</td>
+        <td>62–64, rồi 59–60</td>
+        <td>PostgreSQL chạy với 4 database; tạo đơn, giỏ hàng, voucher qua BFF (chưa có đăng nhập).</td>
+      </tr>
+      <tr>
+        <td>M2</td>
+        <td>61, 65–66</td>
+        <td>Trang sản phẩm của frontend chạy với catalog thật; dữ liệu sản phẩm đã nạp.</td>
+      </tr>
+      <tr>
+        <td>M3</td>
+        <td>70–89</td>
+        <td>Đăng ký, đăng nhập, phân quyền; trang quản trị và nhân viên vào được.</td>
+      </tr>
+      <tr>
+        <td>M4</td>
+        <td>sau 89</td>
+        <td>Chatbot và phân tích da chạy qua BFF.</td>
+      </tr>
+      <tr>
+        <td>M5</td>
+        <td>92–103</td>
+        <td>Cache, giới hạn tần suất, gRPC.</td>
+      </tr>
+      <tr>
+        <td>M6</td>
+        <td>105–113</td>
+        <td>Thanh toán SePay từ đầu tới cuối; hóa đơn PDF.</td>
+      </tr>
+      <tr>
+        <td>M7</td>
+        <td>117–129</td>
+        <td>Email, đồng bộ chatbot, ba saga.</td>
+      </tr>
+      <tr>
+        <td>M8</td>
+        <td>130–155</td>
+        <td>Kiểm thử, quan sát hệ thống, đóng gói Docker.</td>
+      </tr>
+    </table>
+
+    <!-- ============================================================ -->
+    <h1>11. Việc cần sửa ngay ở mã nguồn hiện tại</h1>
+    <table>
+      <tr>
+        <th style="width: 5%">#</th>
+        <th style="width: 38%">Vấn đề</th>
+        <th>Cách sửa</th>
+      </tr>
+      <tr>
+        <td>1</td>
+        <td>
+          Mã đã import <code>@nestjs/mongoose</code> và <code>mongoose</code> nhưng chưa cài gói, nên app không khởi
+          động được. Thiết kế này không dùng MongoDB.
+        </td>
+        <td>
+          Gỡ <code>MongoProvider</code> và <code>MONGO_CONFIG</code> khỏi app và lớp cấu hình; xóa
+          <code>libs/configuration/src/lib/mongo.config.ts</code>; bỏ dịch vụ <code>mongodb</code> trong compose; xóa
+          biến <code>MONGODB_*</code> trong <code>.env</code>.
+        </td>
+      </tr>
+      <tr>
+        <td>2</td>
+        <td>
+          <code>uuid</code> được dùng trong <code>string.util.ts</code> nhưng chưa khai báo trong
+          <code>package.json</code>; hiện có trong <code>node_modules</code> chỉ nhờ gói khác kéo theo.
+        </td>
+        <td><code>npm i uuid</code></td>
+      </tr>
+      <tr>
+        <td>3</td>
+        <td>
+          Tên file <code>docker-compose.provider.yaml</code> có một ký tự ẩn (U+200E) ở đầu, nên lệnh
+          <code>docker compose -f docker-compose.provider.yaml</code> không tìm thấy file.
+        </td>
+        <td>Đổi tên file, bỏ ký tự ẩn.</td>
+      </tr>
+      <tr>
+        <td>4</td>
+        <td>App tên <code>cosmetics</code> là tên cả hệ thống, không phải một nghiệp vụ.</td>
+        <td>
+          Đổi thành <code>order</code>: thư mục app, <code>project.json</code>, biến môi trường
+          <code>COSMETICS_*</code> → <code>ORDER_*</code>, <code>TCP_SERVICES.ORDER_SERVICE</code>, thông điệp
+          <code>get_cosmetics</code>. Giữ tên <code>cosmetics-e2e</code> cho bộ kiểm thử đầu cuối.
+        </td>
+      </tr>
+      <tr>
+        <td>5</td>
+        <td>Sai chính tả tên lớp <code>BaseConfiguation</code>, <code>AppConfiguation</code>.</td>
+        <td>Đổi thành <code>BaseConfiguration</code>, <code>AppConfiguration</code> và sửa các chỗ import.</td>
+      </tr>
+      <tr>
+        <td>6</td>
+        <td>
+          <code>apps/cosmetics/src/main.ts</code> đọc cổng thẳng từ <code>process.env</code>, không qua lớp cấu hình.
+        </td>
+        <td>Đọc từ <code>AppModule.CONFIGURATION</code> như BFF.</td>
+      </tr>
+      <tr>
+        <td>7</td>
+        <td><code>nx.json</code> đặt <code>defaultBase: "master"</code> trong khi nhánh chính là <code>main</code>.</td>
+        <td>Đổi thành <code>main</code>.</td>
+      </tr>
+      <tr>
+        <td>8</td>
+        <td>Mật khẩu database viết thẳng trong file compose.</td>
+        <td>Chuyển sang biến môi trường; thêm <code>.env.example</code> chỉ chứa tên biến.</td>
+      </tr>
+      <tr>
+        <td>9</td>
+        <td>
+          CORS của BFF đang là <code>origin: '*'</code>. Frontend gửi cookie nên trình duyệt sẽ từ chối cấu hình này.
+        </td>
+        <td>Đặt danh sách nguồn cho phép từ biến môi trường và bật <code>credentials: true</code>.</td>
+      </tr>
+      <tr>
+        <td>10</td>
+        <td>Luật ranh giới module của Nx đang để mở hoàn toàn; <code>tags</code> của các project để trống.</td>
+        <td>Gắn tag <code>type:app</code>, <code>type:lib</code> và khai báo ràng buộc theo mục 5.5.</td>
+      </tr>
+      <tr>
+        <td>11</td>
+        <td>Thay đổi của các bài 40–56 chưa được commit.</td>
+        <td>Commit phần TCP và decorator trước, rồi mới gỡ phần MongoDB và đổi tên app.</td>
+      </tr>
+    </table>
+
+    <h2>11.1 Sự cố bảo mật ngày 26/11/2026</h2>
+    <div class="warn">
+      Thư mục <code>einvoice-backend</code> ban đầu được clone từ <code>github.com/VietThang03/einvoice-backend</code>,
+      không phải repo gốc của giảng viên. Commit cuối của bản đó chèn mã bị làm rối vào các file
+      <code>webpack.config.js</code>, <code>eslint.config.mjs</code>, <code>init</code> và <code>.vscode</code>. Vì thư
+      mục nằm trong workspace, Nx daemon đã nạp các file cấu hình này khoảng 09:43 và 12:52. Không xác định được đoạn mã
+      đã làm gì.
+    </div>
+    <ul>
+      <li>
+        Đã làm: xóa thư mục đó; clone bản gốc <code>thanhmati/einvoice-backend</code> ra ngoài workspace
+        (<code>einvoice-backend-ref</code>) và kiểm tra không có đoạn mã tương tự.
+      </li>
+      <li>
+        Cần làm: đổi mật khẩu và thu hồi phiên các tài khoản quan trọng; tạo lại mọi khóa API và token có trên máy (đặc
+        biệt <code>.env</code> của Chatbot_V4, token Google OAuth, khóa SSH, token GitHub, khóa webhook SePay của CN1N);
+        quét toàn bộ máy.
+      </li>
+      <li>Quy tắc về sau: mã tham khảo luôn để ngoài workspace Nx, và chỉ clone từ tài khoản của tác giả.</li>
+    </ul>
+
+    <!-- ============================================================ -->
+    <h1>12. Thay đổi cần làm ở frontend</h1>
+    <p>
+      Frontend đã được lấy về thư mục <code>frontend_v2</code> cạnh thư mục backend (commit <code>8e6e5a2</code>) và sẽ
+      thành repository riêng (mục 5). Phần lớn trang chạy được với BFF mới mà không phải sửa, vì BFF giữ nguyên đường
+      dẫn và khuôn phản hồi. Các chỗ phải sửa:
+    </p>
+    <table>
+      <tr>
+        <th style="width: 22%">Chỗ sửa</th>
+        <th style="width: 31%">Hiện tại</th>
+        <th>Cần đổi thành</th>
+      </tr>
+      <tr>
+        <td>Thanh toán</td>
+        <td>Phương thức <code>PAYOS</code>; sau khi đặt hàng chuyển trình duyệt sang <code>checkoutUrl</code>.</td>
+        <td>
+          Phương thức <code>SEPAY</code>; trang mới hiện mã QR, số tài khoản, số tiền, nội dung, đồng hồ đếm hạn; tự hỏi
+          trạng thái đơn và chuyển sang trang thành công khi đã thanh toán.
+        </td>
+      </tr>
+      <tr>
+        <td>Chatbot</td>
+        <td>Gọi thẳng dịch vụ RAG cũ <code>POST :8000/chat</code>, không đăng nhập, không streaming.</td>
+        <td>
+          Gọi BFF <code>/ai/chat/stream</code>, đọc luồng sự kiện, có thẻ xác nhận cho thao tác đặt lịch, lưu
+          <code>thread_id</code>.
+        </td>
+      </tr>
+      <tr>
+        <td>Phân tích da</td>
+        <td>Chưa có giao diện.</td>
+        <td>
+          Thêm trang chụp ảnh, câu hỏi, kết quả, routine. Lấy từ giao diện mẫu trong
+          <code>Chatbot_V4/frontend</code> (kèm MediaPipe và tệp mô hình khuôn mặt).
+        </td>
+      </tr>
+      <tr>
+        <td>Đăng nhập Google</td>
+        <td>Nút Google lấy ID token rồi gửi <code>POST /auth/google</code>.</td>
+        <td>Nút chuyển trình duyệt tới <code>/api/v1/auth/google</code> (đi qua Keycloak).</td>
+      </tr>
+      <tr>
+        <td>Định danh</td>
+        <td>Coi <code>_id</code> là chuỗi do backend cũ sinh.</td>
+        <td>
+          Vẫn là chuỗi, giá trị theo bảng ở mục 4.5. Đã rà mã frontend: không có chỗ nào kiểm định dạng của
+          <code>_id</code>, nên không phải sửa.
+        </td>
+      </tr>
+      <tr>
+        <td>Tin tức, bài review</td>
+        <td>Đọc từ tệp JSON tĩnh trong mã nguồn.</td>
+        <td>Đọc từ API bài viết của catalog.</td>
+      </tr>
+      <tr>
+        <td>Quản lý nội dung</td>
+        <td>Chưa có trang quản trị.</td>
+        <td>Thêm trang quản lý bài viết và hình ảnh trong khu vực quản trị.</td>
+      </tr>
+      <tr>
+        <td>Ảnh sản phẩm trong trang quản trị</td>
+        <td>Nhập đường dẫn ảnh bằng tay.</td>
+        <td>Tải ảnh lên qua API media.</td>
+      </tr>
+      <tr>
+        <td>Đối soát thanh toán</td>
+        <td>Chưa có.</td>
+        <td>Thêm trang "Tiền về chưa khớp" cho quản trị viên.</td>
+      </tr>
+      <tr>
+        <td>Kiểu dữ liệu API</td>
+        <td>Viết tay trong <code>src/types</code>.</td>
+        <td>Sinh từ Swagger của BFF để hai repository không lệch nhau.</td>
+      </tr>
+      <tr>
+        <td>Biến môi trường</td>
+        <td><code>NEXT_PUBLIC_API_URL</code> mặc định cổng 5000.</td>
+        <td>Trỏ về BFF cổng 3300; bỏ <code>NEXT_PUBLIC_AI_CHAT_URL</code>.</td>
+      </tr>
+    </table>
+
+    <!-- ============================================================ -->
+    <h1>13. Rủi ro và điểm còn mở</h1>
+    <table>
+      <tr>
+        <th style="width: 30%">Vấn đề</th>
+        <th>Ảnh hưởng và hướng xử lý</th>
+      </tr>
+      <tr>
+        <td>Lệch khỏi mã khóa học ở phần lưu trữ</td>
+        <td>
+          Các bài 57–58, 70–72 và phần lưu saga không chép được nguyên mã của khóa. Luồng và cấu trúc vẫn giữ; phần
+          TypeORM theo bài 62–64.
+        </td>
+      </tr>
+      <tr>
+        <td>Mẫu mã thanh toán SePay cho <code>LB</code> + 6 số</td>
+        <td>
+          Phải khai mẫu <code>LB</code> (6–6, số nguyên) trên my.sepay.vn và lọc webhook theo mã này; chưa thử với giao
+          dịch ngân hàng thật (mới giả lập webhook có chữ ký).
+        </td>
+      </tr>
+      <tr>
+        <td>Sự kiện có thể mất khi không dùng outbox</td>
+        <td>
+          Dữ liệu gốc không sai. Cho tới lần phát lại ban đêm, có thể thiếu thư, khách mới chưa dùng được phần cần đăng
+          nhập của chatbot, hoặc đơn đã giao chưa đánh giá được. Nâng lên outbox nếu cần chắc chắn hơn.
+        </td>
+      </tr>
+      <tr>
+        <td>Phiên đăng nhập và cookie với Keycloak</td>
+        <td>
+          Trang quản trị dựng phía máy chủ của frontend không tự làm mới phiên. Cần đặt thời hạn token hợp lý, hoặc cho
+          BFF tự làm mới khi cookie truy cập hết hạn mà cookie làm mới còn hạn.
+        </td>
+      </tr>
+      <tr>
+        <td>Đồng bộ sang chatbot là dựng lại toàn bộ đồ thị</td>
+        <td>Sản phẩm mới chỉ xuất hiện trong tư vấn sau lần dựng lại kế tiếp. Chấp nhận ở phiên bản này.</td>
+      </tr>
+      <tr>
+        <td>Bốn database trên một máy chủ PostgreSQL</td>
+        <td>
+          Phù hợp phát triển và đồ án. Khi triển khai thật nên dùng máy chủ database được quản lý và sao lưu riêng,
+          không chạy database trong container ứng dụng.
+        </td>
+      </tr>
+      <tr>
+        <td>Giấy phép mô hình phân tích da</td>
+        <td>
+          Dữ liệu huấn luyện là loại chỉ dùng cho nghiên cứu, mã YOLO theo giấy phép AGPL-3.0. Phù hợp đồ án; không dùng
+          thương mại khi chưa xử lý giấy phép.
+        </td>
+      </tr>
+      <tr>
+        <td>Số lượng tiến trình khi chạy đầy đủ</td>
+        <td>
+          9 app NestJS, Keycloak, Kafka, hai PostgreSQL, Neo4j, hai Redis và chatbot cần nhiều RAM. Khi phát triển chỉ
+          bật nhóm dịch vụ đang làm (<code>npm run dev:lite</code>).
+        </td>
+      </tr>
+      <tr>
+        <td>Hoàn tiền</td>
+        <td>Chưa tự động. Đơn đã thanh toán bị hủy được gắn cờ để xử lý tay.</td>
+      </tr>
+    </table>
+
+    <!-- ============================================================ -->
+    <h1>14. Nguồn tham khảo</h1>
+    <table style="font-size: 8.3pt">
+      <tr>
+        <th style="width: 32%">Nội dung dựa vào</th>
+        <th style="width: 46%">Nguồn</th>
+        <th>Mức kiểm chứng</th>
+      </tr>
+      <tr>
+        <td>Mỗi dịch vụ sở hữu dữ liệu; ba mức tách (bảng, schema, máy chủ)</td>
+        <td>
+          microservices.io – Database per service<br /><span class="small"
+            >microservices.io/patterns/data/database-per-service</span
+          >
+        </td>
+        <td>Qua kết quả tìm kiếm; chưa mở được trang gốc</td>
+      </tr>
+      <tr>
+        <td>Chọn loại lưu trữ theo nhu cầu từng dịch vụ; hệ quả về transaction và truy vấn</td>
+        <td>
+          AWS Prescriptive Guidance – Database-per-service pattern<br /><span class="small"
+            >docs.aws.amazon.com/prescriptive-guidance/latest/modernization-data-persistence/database-per-service.html</span
+          >
+        </td>
+        <td>Qua kết quả tìm kiếm</td>
+      </tr>
+      <tr>
+        <td>Mỗi microservice sở hữu dữ liệu và logic; có thể dùng lẫn SQL và NoSQL</td>
+        <td>
+          Microsoft – Data sovereignty per microservice<br /><span class="small"
+            >learn.microsoft.com/dotnet/architecture/microservices/architect-microservice-container-applications/data-sovereignty-per-microservice</span
+          >
+        </td>
+        <td>Đã đọc trang gốc</td>
+      </tr>
+      <tr>
+        <td>Nhiều database trên một container khi phát triển; database thật không chạy trong container</td>
+        <td>
+          Microsoft – Microservice application design (eShopOnContainers)<br /><span class="small"
+            >learn.microsoft.com/dotnet/architecture/microservices/multi-container-microservice-net-applications/microservice-application-design</span
+          >
+        </td>
+        <td>Đã đọc trang gốc</td>
+      </tr>
+      <tr>
+        <td>Transaction nhiều tài liệu của MongoDB cần replica set nhiều node</td>
+        <td>
+          MongoDB Manual – Transactions: production considerations<br /><span class="small"
+            >mongodb.com/docs/manual/core/transactions-production-consideration</span
+          >
+        </td>
+        <td>Đã đọc trang gốc</td>
+      </tr>
+      <tr>
+        <td>Nhúng hay tham chiếu; nguyên tử ở mức một tài liệu</td>
+        <td>MongoDB Manual – Embedding vs references</td>
+        <td>Qua kết quả tìm kiếm</td>
+      </tr>
+      <tr>
+        <td>Keycloak chạy trên cơ sở dữ liệu quan hệ; database của <code>start-dev</code> chỉ cho phát triển</td>
+        <td>Keycloak – Configuring the database<br /><span class="small">keycloak.org/server/db</span></td>
+        <td>Qua kết quả tìm kiếm</td>
+      </tr>
+      <tr>
+        <td>Ứng dụng hybrid; kiểu request-response và kiểu sự kiện</td>
+        <td>
+          NestJS – Hybrid application; Microservices basics<br /><span class="small"
+            >docs.nestjs.com/faq/hybrid-application, docs.nestjs.com/microservices/basics</span
+          >
+        </td>
+        <td>Trang hybrid: đã đọc trang gốc. Trang basics: qua kết quả tìm kiếm</td>
+      </tr>
+      <tr>
+        <td>Cảnh báo <code>synchronize: true</code>; dùng <code>QueryRunner</code> cho transaction</td>
+        <td>NestJS – Database (TypeORM)<br /><span class="small">docs.nestjs.com/techniques/database</span></td>
+        <td>Qua kết quả tìm kiếm</td>
+      </tr>
+      <tr>
+        <td>Sequence có thể nhảy số</td>
+        <td>
+          PostgreSQL – Sequence Manipulation Functions<br /><span class="small"
+            >postgresql.org/docs/current/functions-sequence.html</span
+          >
+        </td>
+        <td>Qua kết quả tìm kiếm</td>
+      </tr>
+      <tr>
+        <td>Tag gắn theo project; ràng buộc phụ thuộc</td>
+        <td>
+          Nx – Enforce module boundaries<br /><span class="small">nx.dev/docs/features/enforce-module-boundaries</span>
+        </td>
+        <td>Đã đọc trang gốc</td>
+      </tr>
+      <tr>
+        <td>Ghi dữ liệu và phát sự kiện cho khớp nhau</td>
+        <td>
+          microservices.io – Transactional outbox<br /><span class="small"
+            >microservices.io/patterns/data/transactional-outbox.html</span
+          >
+        </td>
+        <td>Đã đọc trang gốc</td>
+      </tr>
+      <tr>
+        <td>Saga cho transaction qua nhiều dịch vụ</td>
+        <td>
+          Ghi chú bài giảng của khóa (<code>lessons/saga pattern.md</code>,
+          <code>lessons/35 implement saga orchestration.md</code>) và mã trên nhánh <code>tutorial</code>;
+          microservices.io – Saga
+        </td>
+        <td>Mã và ghi chú của khóa: đã đọc. Trang microservices.io: chưa mở</td>
+      </tr>
+      <tr>
+        <td>Giỏ hàng trên Redis (phương án thay thế)</td>
+        <td>Redis – Shopping cart tutorial<br /><span class="small">redis.io/tutorials/howtos/shoppingcart</span></td>
+        <td>Qua kết quả tìm kiếm</td>
+      </tr>
+      <tr>
+        <td>Chi phí của việc dùng nhiều loại lưu trữ</td>
+        <td>Martin Fowler – Polyglot Persistence</td>
+        <td>Chưa mở được trang gốc</td>
+      </tr>
+      <tr>
+        <td>Order và Payment dùng PostgreSQL trong ví dụ e-commerce</td>
+        <td>Khóa học, <code>lessons/12 database.md</code> (bài 52)</td>
+        <td>Đã đọc trong repo</td>
+      </tr>
+      <tr>
+        <td>SePay Webhooks, chữ ký HMAC, mã thanh toán</td>
+        <td>Hướng dẫn SePay của dự án CN1N (<code>Test_QR/docs/huong-dan-sepay.md</code>) và mã webhook kèm theo</td>
+        <td>Đã đọc trong máy</td>
+      </tr>
+    </table>
+
+    <script src="https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js"></script>
+    <script>
+      mermaid.initialize({
+        startOnLoad: false,
+        securityLevel: 'loose',
+        theme: 'neutral',
+        themeVariables: { fontFamily: 'Segoe UI, Arial, sans-serif', fontSize: '15px' },
+        sequence: {
+          useMaxWidth: true,
+          wrap: true,
+          width: 118,
+          actorMargin: 58,
+          messageMargin: 32,
+          boxMargin: 6,
+          actorFontSize: 15,
+          messageFontSize: 15,
+          noteFontSize: 14,
+          mirrorActors: false,
+        },
+        er: { useMaxWidth: true, layoutDirection: 'TB' },
+        flowchart: { useMaxWidth: true, htmlLabels: true },
+      });
+      mermaid.run().then(function () {
+        // Thu phong moi so do cho vua trang in.
+        document.querySelectorAll('.fig svg').forEach(function (svg) {
+          var vb = svg.viewBox.baseVal;
+          if (!vb || !vb.width) return;
+          var fig = svg.closest('.fig');
+          var wide = !!svg.closest('.wide');
+          var tall = !!svg.closest('.tall');
+          var mm = 96 / 25.4;
+          var maxH = (parseFloat(fig.dataset.maxh) || (wide ? 158 : tall ? 228 : 200)) * mm;
+          var maxW = (wide ? 271 : 178) * mm;
+          var k = Math.min(maxW / vb.width, maxH / vb.height, wide || tall ? 1.6 : 1.15);
+          svg.style.maxWidth = '100%';
+          svg.style.width = vb.width * k + 'px';
+          svg.style.height = 'auto';
+        });
+        window.__rendered = true;
+      });
+    </script>
+  </body>
+</html>

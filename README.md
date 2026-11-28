@@ -1,101 +1,91 @@
-# SmartCosmeticsBackend
+# Smart Cosmetics – Backend
 
-<a alt="Nx logo" href="https://nx.dev" target="_blank" rel="noreferrer"><img src="https://raw.githubusercontent.com/nrwl/nx/master/images/nx-logo.png" width="45"></a>
+Backend của cửa hàng mỹ phẩm LuxBerry: NestJS 11 microservices trong Nx monorepo. Thiết kế đầy đủ (kiến trúc, ERD, quy trình nghiệp vụ, SePay, chatbot) ở `docs/thiet-ke-he-thong/thiet-ke-he-thong-smart-cosmetics.pdf`.
 
-✨ Your new, shiny [Nx workspace](https://nx.dev) is ready ✨.
+## Thành phần
 
-[Learn more about this workspace setup and its capabilities](https://nx.dev/nx-api/nest?utm_source=nx_project&amp;utm_medium=readme&amp;utm_campaign=nx_projects) or run `npx nx graph` to visually explore what was created. Now, let's get you up to speed!
+| Ứng dụng      | Việc                                                                     | HTTP | TCP  | gRPC |
+| ------------- | ------------------------------------------------------------------------ | ---- | ---- | ---- |
+| bff           | Cổng REST duy nhất cho frontend, Swagger ở `/api/v1/docs`                | 3300 | –    | –    |
+| order         | Giỏ hàng, voucher, đặt hàng (saga), thanh toán SePay, đối soát, thống kê | 3301 | 4401 | –    |
+| catalog       | Sản phẩm, tồn kho (giữ/nhả/chốt), đánh giá, bài viết, banner             | 3302 | 4402 | –    |
+| user-access   | Người dùng, vai trò, quyền, địa chỉ, yêu thích                           | 3303 | 4403 | 5101 |
+| authorizer    | Đăng nhập qua Keycloak, xác minh token, token chatbot                    | 3304 | 4404 | 5100 |
+| pdf-generator | Hoá đơn PDF (Chromium)                                                   | 3305 | 4405 | –    |
+| media         | Lưu tệp trên Cloudflare R2 (bucket `luxberry`, thư mục `shop/`)          | 3296 | 4406 | –    |
+| mail          | Gửi email theo sự kiện Kafka                                             | 3297 | –    | –    |
+| ai-bridge     | Đồng bộ khách, đơn, sản phẩm sang database của chatbot                   | 3298 | –    | –    |
 
-## Run tasks
+Hạ tầng (`docker-compose.provider.yaml`): PostgreSQL 5434 (mỗi dịch vụ một database), Redis 6380, Keycloak 8180, Kafka 9092, Mailpit 8025 (hộp thư thử). Bảng cổng đầy đủ và lệnh tắt/bật khi trùng cổng với project khác: `docs/quy-uoc-dat-ten.md`, mục Cổng. Windows có thể giữ dải cổng 3307–3706 (`netsh int ipv4 show excludedportrange protocol=tcp`), nên cổng TCP nội bộ nằm ở 4401–4406.
 
-To run the dev server for your app, use:
+Ba repository chạy chung mạng Docker `cosmetics-net`: backend (repo này), frontend (`Smart-Cosmetics-Frontend/frontend_v2`), chatbot (`Chatbot_V4`).
 
-```sh
-npx nx serve cosmetics
-```
+Chatbot là một dịch vụ AI nằm sau BFF, không có giao diện và tài khoản riêng: khách chat bằng tài khoản cửa hàng (BFF xin token chatbot theo mã khách KH…), giao diện chat nằm trong frontend_v2. bff và ai-bridge nối với `api`, `postgres` của chatbot qua mạng riêng `cosmetics-chatbot-link` (tên `chatbot-api:8000`, `chatbot-postgres:5432`); không dùng chung `cosmetics-net` vì hai bên đều có dịch vụ tên `postgres` và `redis`. Trong `.env` của chatbot đặt `APP_ENV=production` (đóng các đường đăng nhập thử) và `BOOKING_NOTIFY_MODE=dry_run` khi phát triển: thư lịch hẹn của chatbot đi qua Gmail ra Internet thật, còn tài khoản mẫu mang email dạng gmail/yahoo.
 
-To create a production bundle:
-
-```sh
-npx nx build cosmetics
-```
-
-To see all available targets to run for a project, run:
-
-```sh
-npx nx show project cosmetics
-```
-
-These targets are either [inferred automatically](https://nx.dev/concepts/inferred-tasks?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects) or defined in the `project.json` or `package.json` files.
-
-[More about running tasks in the docs &raquo;](https://nx.dev/features/run-tasks?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects)
-
-## Add new projects
-
-While you could add new projects to your workspace manually, you might want to leverage [Nx plugins](https://nx.dev/concepts/nx-plugins?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects) and their [code generation](https://nx.dev/features/generate-code?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects) feature.
-
-Use the plugin's generator to create new projects.
-
-To generate a new application, use:
+## Chạy toàn bộ bằng Docker
 
 ```sh
-npx nx g @nx/nest:app demo
+cp .env.example .env            # lần đầu; điền mật khẩu, khoá (xem chú thích trong file)
+npm ci
+npm run docker:start:provider   # PostgreSQL, Redis, Keycloak, Kafka, Mailpit
+npm run docker:build:apps       # build image cho 9 ứng dụng
+npm run docker:start:apps       # chạy 9 ứng dụng
 ```
 
-To generate a new library, use:
+Lần đầu (database trống), đợi các dịch vụ chạy xong (TypeORM tự tạo bảng) rồi nạp dữ liệu, cùng nguồn với chatbot (`SEED_DIR`):
 
 ```sh
-npx nx g @nx/node:lib mylib
+npx nx run catalog:seed           # 2288 sản phẩm, mã SP000001…
+npx nx run user-access:seed       # vai trò, quyền, admin, nhân viên, 400 khách KH0001…KH0400 (kèm tài khoản Keycloak)
+npx nx run order:seed             # 1429 đơn lịch sử DH000001…DH001429
+npx nx run catalog:seed-sales     # số đã bán tính từ đơn lịch sử
+npx nx run catalog:seed-content   # bài viết, banner
 ```
 
-You can use `npx nx list` to get a list of installed plugins. Then, run `npx nx list <plugin-name>` to learn about more specific capabilities of a particular plugin. Alternatively, [install Nx Console](https://nx.dev/getting-started/editor-setup?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects) to browse plugins and generators in your IDE.
+Các lệnh nạp chạy lại nhiều lần không sinh trùng và không phát sự kiện Kafka (chatbot đã có sẵn các dòng này).
 
-[Learn more about Nx plugins &raquo;](https://nx.dev/concepts/nx-plugins?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects) | [Browse the plugin registry &raquo;](https://nx.dev/plugin-registry?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects)
+Frontend: trong `Smart-Cosmetics-Frontend/frontend_v2` chạy `docker compose up -d --build`, mở http://localhost:3000. Chatbot: trong `Chatbot_V4` chạy `docker compose up -d` (API ở `localhost:8000` để thử trên máy; giao diện thử nghiệm cũ `web` nằm trong profile `standalone`, mặc định không chạy).
 
-## Set up CI!
+Một lệnh cho cả cửa hàng (hạ tầng → chatbot → 9 ứng dụng → frontend, chờ từng phần sẵn sàng): `npm run docker:start:everything` (thêm `-- --build` để build lại image backend và frontend từ code hiện tại), dừng: `npm run docker:stop:everything` (chỉ dừng, không xoá dữ liệu). Ba repo nằm cạnh nhau; để chỗ khác thì đặt `CHATBOT_DIR`, `FRONTEND_DIR`.
 
-### Step 1
+Lệnh hữu ích: `npm run docker:logs:apps`, `npm run docker:stop:apps`.
 
-To connect to Nx Cloud, run the following command:
+Mỗi container có giới hạn RAM (khối `deploy.resources.limits` trong hai file compose), đặt theo số đo khi chạy `tools/smoke/e2e.mjs`: dịch vụ Node 256 MB (bff, media 384 MB; pdf-generator 1 GB vì có Chromium), Keycloak 1 GB, Kafka 1 GB (heap 512 MB). Heap V8 đặt bằng `NODE_OPTIONS` trong compose, không đặt trong `.env`, để `nx serve` và các lệnh chạy trên máy không bị giới hạn theo. Xem container có bị tắt vì hết RAM không: `docker inspect -f '{{.Name}} {{.State.OOMKilled}} {{.RestartCount}}' $(docker ps -q)`.
+
+## Phát triển trên máy
 
 ```sh
-npx nx connect
+npm run docker:start:provider
+npx nx serve bff                 # hoặc: npm run dev (mọi ứng dụng)
+npx nx run-many -t build lint test --all
+node --test tools/seed/*.test.js
 ```
 
-Connecting to Nx Cloud ensures a [fast and scalable CI](https://nx.dev/ci/intro/why-nx-cloud?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects) pipeline. It includes features such as:
+## Đồng bộ dữ liệu sang chatbot
 
-- [Remote caching](https://nx.dev/ci/features/remote-cache?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects)
-- [Task distribution across multiple machines](https://nx.dev/ci/features/distribute-task-execution?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects)
-- [Automated e2e test splitting](https://nx.dev/ci/features/split-e2e-tasks?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects)
-- [Task flakiness detection and rerunning](https://nx.dev/ci/features/flaky-tasks?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects)
+Cửa hàng là nguồn gốc của khách, sản phẩm, đơn; chatbot giữ bản sao do ai-bridge ghi qua Kafka. Chatbot là nguồn gốc của hội thoại, trí nhớ, phân tích da, lịch hẹn.
 
-### Step 2
+- Không mất sự kiện: ghi sang chatbot lỗi (chatbot tắt, mạng chập chờn) thì sự kiện vào topic `ai-bridge.retry` và được ghi lại sau 1, 5, 15, 60 phút; quá 24 giờ hoặc dữ liệu sai thì vào `ai-bridge.dead`. Sửa xong nguyên nhân thì phát lại: `npx nx run ai-bridge:replay-dead`.
+- Sản phẩm admin thêm, sửa giá, đổi tồn kho: vài giây sau đồ thị và vector của chatbot được cập nhật theo (ai-bridge gọi `POST /api/v1/internal/kg/products` của chatbot bằng token dịch vụ `role: service`). Link sản phẩm bên chatbot là `${FRONTEND_URL}/products/SP…`.
+- Chạy bù hằng đêm (giờ Việt Nam): đơn đổi trong 25 giờ lúc 02:15, khách đổi trong 25 giờ lúc 02:30, đối chiếu toàn bộ khách lúc 02:45.
+- Lệnh tay: `npx nx run ai-bridge:replay-customers` (đối chiếu toàn bộ khách), `npx nx run ai-bridge:resync-products` (ghi lại toàn bộ sản phẩm và đẩy sang đồ thị). Mặc định chạy bên trong container `cosmetics-ai-bridge`; khi chạy bằng `nx serve` thêm `--configuration=local`.
+- Email lịch hẹn: khách đăng ký và xác minh email ở cửa hàng thì email đó thành email nhận lịch hẹn của chatbot. Tài khoản mẫu không được gán (có thể mang email của người thật).
+- Khi deploy: nếu đặt `CHATBOT_JWT_ISSUER` / `CHATBOT_JWT_AUDIENCE` ở cửa hàng thì phải đặt cùng giá trị `JWT_ISSUER` / `JWT_AUDIENCE` trong `.env` của chatbot, nếu không mọi token bị từ chối.
 
-Use the following command to configure a CI workflow for your workspace:
+## Thử nhanh
 
-```sh
-npx nx g ci-workflow
-```
+- `node tools/smoke/e2e.mjs`: thử toàn bộ hệ thống qua BFF (đăng ký → email → giỏ → COD và SePay → nhân viên xử lý → đánh giá → quản trị → chatbot: đúng tài khoản, link sản phẩm của cửa hàng, trí nhớ, lịch hẹn, không có đăng nhập thử → đồng bộ sang chatbot). Để lại một khách và hai đơn thử ở cả hai phía. Thêm `E2E_PRINT_CREDENTIALS=1` để in email và mật khẩu (ngẫu nhiên, dùng một lần) của khách thử, dùng tiếp trên trình duyệt.
+- `node tools/smoke/auth.mjs`, `node tools/smoke/products.mjs`: thử riêng xác thực và sản phẩm.
+- `node tools/dev/sepay-simulate.mjs <mã đơn> --url http://localhost:3300/api/v1/webhooks/sepay`: giả lập SePay báo tiền về (ký HMAC bằng `SEPAY_WEBHOOK_KEY`).
+- `node tools/dev/tcp-call.mjs <cổng TCP> <pattern> '<json>'`: gọi thẳng một `@MessagePattern`.
 
-[Learn more about Nx on CI](https://nx.dev/ci/intro/ci-with-nx#ready-get-started-with-your-provider?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects)
+## SePay thật
 
-## Install Nx Console
+Nội dung chuyển khoản là **mã thanh toán** `LB` (LuxBerry) + đúng 6 chữ số của mã đơn: đơn `DH001432` có mã thanh toán `LB001432`. Mã đơn giữ tiền tố `DH` vì đã đồng bộ với dữ liệu chatbot. Tài khoản nhận tiền khai ở `PAYMENT_BANK_CODE`, `PAYMENT_ACCOUNT_NUMBER`, `PAYMENT_ACCOUNT_NAME`.
 
-Nx Console is an editor extension that enriches your developer experience. It lets you run tasks, generate code, and improves code autocompletion in your IDE. It is available for VSCode and IntelliJ.
-
-[Install Nx Console &raquo;](https://nx.dev/getting-started/editor-setup?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects)
-
-## Useful links
-
-Learn more:
-
-- [Learn more about this workspace setup](https://nx.dev/nx-api/nest?utm_source=nx_project&amp;utm_medium=readme&amp;utm_campaign=nx_projects)
-- [Learn about Nx on CI](https://nx.dev/ci/intro/ci-with-nx?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects)
-- [Releasing Packages with Nx release](https://nx.dev/features/manage-releases?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects)
-- [What are Nx plugins?](https://nx.dev/concepts/nx-plugins?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects)
-
-And join the Nx community:
-- [Discord](https://go.nx.dev/community)
-- [Follow us on X](https://twitter.com/nxdevtools) or [LinkedIn](https://www.linkedin.com/company/nrwl)
-- [Our Youtube channel](https://www.youtube.com/@nxdevtools)
-- [Our blog](https://nx.dev/blog?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects)
+1. **Địa chỉ công khai cho BFF.** Chưa deploy thì dùng tunnel: `npm run docker:tunnel`, rồi `npm run docker:tunnel:url` để lấy URL webhook (`https://….trycloudflare.com/api/v1/webhooks/sepay`). Địa chỉ đổi mỗi lần tunnel khởi động lại. Không dùng chung domain ngrok với dự án khác: một domain chỉ chuyển tới được một cổng. Tắt: `npm run docker:tunnel:stop`.
+2. **my.sepay.vn → Cấu hình Công ty → Cấu hình chung:** Nhận diện mã thanh toán **Bật**; trong Cấu trúc mã thanh toán bấm **Thêm mẫu mã mới**: Tiền tố `LB`, Từ **6** ký tự, Đến **6** ký tự, Là **Số nguyên**, bật **Đang hoạt động**; dòng "Ví dụ" phải hiện `LB` kèm 6 chữ số. Các mẫu khác (`DH` mặc định, `CNMN` của dự án khác) để nguyên.
+3. **Webhook:**
+   - Cơ bản: URL ở bước 1, Loại giao dịch **Tiền vào**, định dạng JSON, bật **Kích hoạt webhook** khi tunnel đang chạy.
+   - Tài khoản: chọn tài khoản nhận tiền, bật **Dùng để xác thực thanh toán**, bật **Chỉ gửi khi có mã thanh toán**, lọc theo mã `LB`.
+   - Bảo mật: **HMAC-SHA256**, Secret Key = giá trị `SEPAY_WEBHOOK_KEY` trong `.env` (hoặc để SePay sinh rồi chép vào `.env` và chạy `docker compose -f docker-compose.local.yaml up -d bff`).
