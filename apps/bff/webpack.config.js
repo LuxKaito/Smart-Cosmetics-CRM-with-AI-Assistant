@@ -1,9 +1,10 @@
 const { NxAppWebpackPlugin } = require('@nx/webpack/app-plugin');
-const { join } = require('path');
+const { join, resolve } = require('path');
 
 module.exports = {
   output: {
-    path: join(__dirname, '../../dist/apps/bff'),
+    // BFF_OUT_DIR: build ra thư mục khác (tools/dev/serve-bff-copy.mjs dùng khi nhiều người cùng chạy BFF).
+    path: process.env.BFF_OUT_DIR ? resolve(process.env.BFF_OUT_DIR) : join(__dirname, '../../dist/apps/bff'),
     clean: true,
     ...(process.env.NODE_ENV !== 'production' && {
       devtoolModuleFilenameTemplate: '[absolute-resource-path]',
