@@ -27,6 +27,7 @@ import {
   searchTerms,
   toPagination,
 } from '../utils/product-query.util';
+import { SettingsService } from '../../settings/services/settings.service';
 import { CategoryService } from './category.service';
 
 /** Frontend gọi "category" cho danh mục cấp 1–2 và "subcategory" cho cấp 3–4. */
@@ -35,7 +36,6 @@ const SUBCATEGORY_LEVELS = [3, 4];
 
 /** Một giỏ hàng hay một đơn không bao giờ tới con số này; chặn để một lời gọi sai không kéo cả bảng sản phẩm. */
 const MAX_CODES_PER_CALL = 500;
-const DEFAULT_LOW_STOCK_THRESHOLD = 10;
 const DEFAULT_LOW_STOCK_LIMIT = 5;
 const MAX_LOW_STOCK_LIMIT = 100;
 
@@ -44,6 +44,7 @@ export class ProductService {
   constructor(
     private readonly productRepository: ProductRepository,
     private readonly categoryService: CategoryService,
+    private readonly settingsService: SettingsService,
   ) {}
 
   async getList(query: ProductListQueryDto): Promise<ProductListResponseDto> {
@@ -114,8 +115,14 @@ export class ProductService {
     });
   }
 
+  /**
+   * Sản phẩm sắp hết hàng (trang tổng quan của admin). Không gửi `threshold` thì dùng `inventory.lowStockThreshold`
+   * của trang Cài đặt, cùng ngưỡng với thống kê "sắp hết hàng" của danh sách sản phẩm.
+   */
   async getLowStock(request: LowStockTcpRequest): Promise<LowStockProductTcpResponse[]> {
-    const threshold = Number.isFinite(request?.threshold) ? Math.trunc(request.threshold) : DEFAULT_LOW_STOCK_THRESHOLD;
+    const threshold = Number.isFinite(request?.threshold)
+      ? Math.trunc(request.threshold as number)
+      : (await this.settingsService.inventory()).lowStockThreshold;
     const limit = Number.isFinite(request?.limit) ? Math.trunc(request.limit) : DEFAULT_LOW_STOCK_LIMIT;
 
     const products = await this.productRepository.findLowStock(

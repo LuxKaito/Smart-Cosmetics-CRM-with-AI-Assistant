@@ -62,6 +62,13 @@ export class OrderService implements OnModuleInit {
       { province: request.shippingAddress.province, voucherCode: request.voucherCode },
       processId,
     );
+    // Admin tắt phương thức ở trang Cài đặt trong lúc khách đang ở trang thanh toán: báo rõ, không tạo đơn.
+    if (!(calculation.paymentMethods as readonly PAYMENT_METHOD[]).includes(request.paymentMethod)) {
+      throw rpcError(ERROR_CODE.PAYMENT_METHOD_DISABLED, HttpStatus.BAD_REQUEST, {
+        paymentMethod: request.paymentMethod,
+        availablePaymentMethods: calculation.paymentMethods,
+      });
+    }
 
     const context: OrderPlaceContext = {
       processId,

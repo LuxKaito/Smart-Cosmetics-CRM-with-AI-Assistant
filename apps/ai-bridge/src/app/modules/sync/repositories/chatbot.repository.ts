@@ -2,13 +2,15 @@ import { Injectable, Logger, OnModuleDestroy } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Pool, PoolClient } from 'pg';
 import { STATEMENT_TIMEOUT_MS } from '../../../../configuration/bridge.config';
+import { LoyaltyTiersGateway } from '../services/loyalty-tiers.gateway';
 import { SyncDataError } from '../utils/retry-policy.util';
 import {
   CHATBOT_STATUS_COMPLETED,
   ChatbotCustomerRow,
   ChatbotOrderRow,
   ChatbotProductRow,
-  DEFAULT_TIER,
+  defaultTierOf,
+  LoyaltyTier,
   shouldApplyStatus,
   tierOf,
 } from '../utils/chatbot-mapping.util';
@@ -72,7 +74,10 @@ export class ChatbotRepository implements OnModuleDestroy {
   private readonly logger = new Logger(ChatbotRepository.name);
   private readonly pool: Pool;
 
-  constructor(configService: ConfigService) {
+  constructor(
+    configService: ConfigService,
+    private readonly loyalty: LoyaltyTiersGateway,
+  ) {
     this.pool = new Pool({
       host: configService.get<string>('CHATBOT_DB.HOST'),
       port: configService.get<number>('CHATBOT_DB.PORT'),
@@ -101,10 +106,12 @@ export class ChatbotRepository implements OnModuleDestroy {
    * Thêm khách mới hoặc cập nhật tên, điện thoại, email của khách đã có.
    * - Giá trị null trong sự kiện không xoá giá trị đang có (COALESCE).
    * - Không đụng các cột chatbot tự quản lý: giới tính, ngày sinh, địa chỉ, hạng, tổng chi.
+   * - Khách mới nhận hạng có mức chi 0 của `loyalty.tiers` (Cài đặt); chưa từng đọc được cài đặt thì hạng null.
    * - phone và email là UNIQUE: nếu trùng với một khách KHÁC thì bỏ riêng trường đó, không sửa dòng của khách kia.
    */
   async upsertCustomer(row: ChatbotCustomerRow): Promise<UpsertOutcome> {
     let { phone, email } = row;
+    const defaultTier = defaultTierOf(await this.loyalty.tiers());
     // Tối đa ba lượt: lượt đầu, rồi mỗi lượt bỏ một trường bị trùng.
     for (let attempt = 0; attempt < 3; attempt += 1) {
       try {
@@ -118,7 +125,7 @@ export class ChatbotRepository implements OnModuleDestroy {
            WHERE (customers.full_name, customers.phone, customers.email)
              IS DISTINCT FROM (EXCLUDED.full_name, COALESCE(EXCLUDED.phone, customers.phone), COALESCE(EXCLUDED.email, customers.email))
            RETURNING (xmax = 0) AS inserted`,
-          [row.customer_id, row.full_name, phone, email, DEFAULT_TIER],
+          [row.customer_id, row.full_name, phone, email, defaultTier],
         );
         if (result.rowCount === 0) return 'unchanged';
         return result.rows[0].inserted ? 'inserted' : 'updated';
@@ -282,10 +289,12 @@ export class ChatbotRepository implements OnModuleDestroy {
    *    theo đúng công thức chatbot dùng lúc nạp dữ liệu (chỉ tính đơn "Hoàn thành").
    */
   async upsertOrder(row: ChatbotOrderRow): Promise<OrderUpsertResult> {
+    // Đọc hạng (TCP catalog, có cache) TRƯỚC khi mở transaction: không giữ kết nối và khoá dòng trong lúc chờ mạng.
+    const tiers = await this.loyalty.tiers();
     const client = await this.pool.connect();
     try {
       await client.query('BEGIN');
-      const result = await this.writeOrder(client, row);
+      const result = await this.writeOrder(client, row, tiers);
       await client.query(result.outcome === 'stale' || result.outcome === 'mismatch' ? 'ROLLBACK' : 'COMMIT');
       return result;
     } catch (error) {
@@ -296,7 +305,11 @@ export class ChatbotRepository implements OnModuleDestroy {
     }
   }
 
-  private async writeOrder(client: PoolClient, row: ChatbotOrderRow): Promise<OrderUpsertResult> {
+  private async writeOrder(
+    client: PoolClient,
+    row: ChatbotOrderRow,
+    tiers: LoyaltyTier[] | null,
+  ): Promise<OrderUpsertResult> {
     const nothing = { missingProducts: [], itemsAdded: 0, aggregatesUpdated: false };
     // FOR UPDATE: hai sự kiện của cùng một đơn xử lý song song (hai phân vùng, hai bản dịch vụ) phải lần lượt.
     const existing = await client.query<{ status: string; customer_id: string }>(
@@ -309,7 +322,7 @@ export class ChatbotRepository implements OnModuleDestroy {
     if (!current) {
       await client.query(
         `INSERT INTO customers (customer_id, full_name, joined_at, membership_tier) VALUES ($1, $2, ${TODAY_VN}, $3) ON CONFLICT (customer_id) DO NOTHING`,
-        [row.customer_id, row.customer_name, DEFAULT_TIER],
+        [row.customer_id, row.customer_name, defaultTierOf(tiers)],
       );
       const inserted = await client.query(
         `INSERT INTO orders (order_id, customer_id, order_date, status, channel, payment_method, shipping_address,
@@ -352,7 +365,9 @@ export class ChatbotRepository implements OnModuleDestroy {
       (outcome === 'inserted' && row.status === CHATBOT_STATUS_COMPLETED) ||
       (outcome === 'updated' &&
         (row.status === CHATBOT_STATUS_COMPLETED || current?.status === CHATBOT_STATUS_COMPLETED));
-    const aggregatesUpdated = touchesCompleted ? await this.refreshCustomerTotals(client, row.customer_id) : false;
+    const aggregatesUpdated = touchesCompleted
+      ? await this.refreshCustomerTotals(client, row.customer_id, tiers)
+      : false;
 
     return { outcome, missingProducts, itemsAdded, aggregatesUpdated };
   }
@@ -384,8 +399,17 @@ export class ChatbotRepository implements OnModuleDestroy {
     return { itemsAdded, missingProducts: productIds.filter((id) => !knownIds.has(id)) };
   }
 
-  /** @returns true nếu dòng khách thật sự đổi */
-  private async refreshCustomerTotals(client: PoolClient, customerId: string): Promise<boolean> {
+  /**
+   * Tính lại tổng chi, số đơn, ngày mua gần nhất và hạng (theo `loyalty.tiers` của Cài đặt).
+   * Chưa từng đọc được cài đặt (tiers null): GIỮ hạng đang có thay vì xoá thành null, vì tổng chi vẫn được cập nhật
+   * và lần ghi đơn hoàn thành sau (khi đọc được cài đặt) sẽ tính lại đúng hạng.
+   * @returns true nếu dòng khách thật sự đổi
+   */
+  private async refreshCustomerTotals(
+    client: PoolClient,
+    customerId: string,
+    tiers: LoyaltyTier[] | null,
+  ): Promise<boolean> {
     const totals = await client.query<{ spent: string; orders: number; last: string | null }>(
       `SELECT COALESCE(SUM(total), 0)::bigint AS spent, COUNT(*)::int AS orders, MAX(order_date)::text AS last
        FROM orders WHERE customer_id = $1 AND status = $2`,
@@ -394,10 +418,12 @@ export class ChatbotRepository implements OnModuleDestroy {
     const { spent, orders, last } = totals.rows[0];
     const updated = await client.query(
       `UPDATE customers
-       SET total_spent = $2::bigint, order_count = $3::int, last_order_date = $4::date, membership_tier = $5
+       SET total_spent = $2::bigint, order_count = $3::int, last_order_date = $4::date,
+           membership_tier = CASE WHEN $6::boolean THEN $5::text ELSE membership_tier END
        WHERE customer_id = $1
-         AND (total_spent, order_count, last_order_date, membership_tier) IS DISTINCT FROM ($2::bigint, $3::int, $4::date, $5::text)`,
-      [customerId, spent, orders, last, tierOf(Number(spent))],
+         AND (total_spent, order_count, last_order_date, membership_tier)
+             IS DISTINCT FROM ($2::bigint, $3::int, $4::date, CASE WHEN $6::boolean THEN $5::text ELSE membership_tier END)`,
+      [customerId, spent, orders, last, tierOf(Number(spent), tiers), tiers !== null],
     );
     return (updated.rowCount ?? 0) > 0;
   }

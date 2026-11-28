@@ -1,5 +1,6 @@
 // Dọn dữ liệu thử (tài khoản do e2e, ui-verify, kiểm thử tay tạo ra) ở MỌI nơi chúng để lại dấu vết:
-// Keycloak, user-access, order, catalog (giữ hàng, đánh giá), chatbot (khách, lịch hẹn, đơn, hội thoại, trí nhớ) và R2 (hoá đơn).
+// Keycloak, user-access, order, catalog (giữ hàng, đánh giá), booking (lịch hẹn, outbox thư lịch hẹn),
+// chatbot (khách, lịch hẹn, đơn, hội thoại, trí nhớ) và R2 (hoá đơn).
 //
 // Tài khoản thử = email đuôi `@example.test` VÀ (mã khách > KH0400 hoặc không có mã) VÀ không có trong file khách mẫu
 // VÀ chỉ có role CUSTOMER. Không bao giờ đụng: khách mẫu KH0001–KH0400, tài khoản ADMIN/STAFF, tài khoản email thật.
@@ -8,7 +9,7 @@
 //        node tools/dev/cleanup-test-data.mjs --apply    (xoá thật)
 //
 // Hàng của đơn thử được trả lại kho: đang giữ → trả như huỷ đơn; đã giao → cộng lại tồn, trừ số đã bán (hàng thử, không bán thật).
-// Thứ tự xoá: chatbot → catalog → order → R2 → Keycloak → user-access. User-access xoá sau cùng nên chạy lại sau lỗi giữa chừng
+// Thứ tự xoá: chatbot → booking → catalog → order → R2 → Keycloak → user-access. User-access xoá sau cùng nên chạy lại sau lỗi giữa chừng
 // vẫn tìm được đúng các tài khoản còn sót. Không in giá trị bí mật.
 import { DeleteObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { spawnSync } from 'node:child_process';
@@ -168,6 +169,33 @@ const main = async () => {
     log(result.status === 0 ? `  trí nhớ Neo4j: đã quên ${result.stdout.trim()} mục` : '  ⚠ không gọi được forget_customer (container cosmetics-chatbot-api chưa chạy?)');
   } else {
     log('  trí nhớ Neo4j: sẽ gọi forget_customer cho từng khách');
+  }
+
+  // ---------- booking: lịch hẹn tư vấn và outbox thư lịch hẹn ----------
+  step('booking: lịch hẹn, outbox thư lịch hẹn');
+  if (!env.BOOKING_DB_NAME) log('… bỏ qua: không thấy BOOKING_DB_* trong .env');
+  else {
+    const booking = shopDb('BOOKING');
+    await booking.connect();
+    await inTransaction(booking, async (db) => {
+      if (!(await tableExists(db, 'appointments'))) {
+        log('  … chưa có bảng appointments (dịch vụ booking chưa chạy lần nào)');
+        return;
+      }
+      const appointmentCodes = (
+        await db.query(`SELECT code FROM appointments WHERE customer_code = ANY($1)`, [codes])
+      ).rows.map((row) => row.code);
+      const withCalendar = (
+        await db.query(`SELECT count(*)::int AS n FROM appointments WHERE customer_code = ANY($1) AND google_event_id IS NOT NULL`, [codes])
+      ).rows[0].n;
+      // Dòng outbox chưa phát (pending) của khách thử bị xoá luôn: không gửi thư cho tài khoản thử.
+      if (await tableExists(db, 'notification_outbox')) {
+        log(`  notification_outbox: ${await count(db, `DELETE FROM notification_outbox WHERE appointment_code = ANY($1)`, [appointmentCodes])}`);
+      }
+      log(`  appointments: ${await count(db, `DELETE FROM appointments WHERE customer_code = ANY($1)`, [codes])}` +
+        (withCalendar ? ` (${withCalendar} lịch đã lên Google Calendar: xoá sự kiện trên lịch bằng tay nếu cần)` : ''));
+    });
+    await booking.end();
   }
 
   // ---------- catalog: trả hàng, xoá đánh giá ----------

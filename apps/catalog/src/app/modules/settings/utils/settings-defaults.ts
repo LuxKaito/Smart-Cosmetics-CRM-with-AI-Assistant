@@ -39,8 +39,8 @@ export const DEFAULT_SETTINGS: SettingsValues = {
     innerHcmFee: 30_000,
     nationwideFee: 50_000,
     freeShippingThreshold: 500_000,
-    // Đúng các chuỗi isHcmProvince (order, pricing.util.ts) đang nhận: "hochiminh", "saigon" (chứa), "hcm", "tphcm",
-    // "sg" (đứng thành từ riêng).
+    // Đúng các chuỗi order từng viết cứng trước khi đọc từ Cài đặt (isInnerProvince, pricing.util.ts): "hochiminh",
+    // "saigon" (chứa), "hcm", "tphcm", "sg" (đứng thành từ riêng).
     innerProvinces: ['Hồ Chí Minh', 'Sài Gòn', 'HCM', 'TPHCM', 'SG'],
     innerDays: { min: 1, max: 2 },
     nationwideDays: { min: 3, max: 5 },

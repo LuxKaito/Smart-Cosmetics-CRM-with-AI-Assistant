@@ -10,5 +10,7 @@ import { catalogSettingsConfig } from './settings.config';
   imports: [TypeOrmModule.forFeature([ShopSettings]), ConfigModule.forFeature(catalogSettingsConfig)],
   controllers: [SettingsController],
   providers: [SettingsService],
+  // Module sản phẩm đọc ngưỡng tồn kho ("sắp hết hàng", "bán chạy") từ cài đặt.
+  exports: [SettingsService],
 })
 export class SettingsModule {}

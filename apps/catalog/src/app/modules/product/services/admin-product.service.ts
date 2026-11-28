@@ -29,17 +29,11 @@ import {
   searchTerms,
   toPagination,
 } from '../utils/product-query.util';
+import { SettingsService } from '../../settings/services/settings.service';
 import { CategoryService } from './category.service';
 import { ProductCodeService } from './product-code.service';
 import { ProductEventService } from './product-event.service';
 
-/** "Sắp hết hàng": còn từ 1 tới ngưỡng này (cùng ngưỡng với mục thống kê 6.10). */
-const LOW_STOCK_THRESHOLD = 10;
-/**
- * "Bestseller": đã bán từ ngưỡng này trở lên. Số đã bán được tính từ đơn hàng thật (tools/seed/catalog-sales.js và
- * các đơn đã giao), với dữ liệu mẫu thì sản phẩm bán chạy nhất mới khoảng 20, nên ngưỡng là 10.
- */
-const BESTSELLER_MIN_SOLD = 10;
 const DEFAULT_PAGE_SIZE = 10;
 const MAX_CATEGORY_LEVEL = 4;
 const ALL_CATEGORY_LEVELS = [1, 2, 3, 4];
@@ -78,6 +72,7 @@ export class AdminProductService {
     private readonly categoryService: CategoryService,
     private readonly productCodeService: ProductCodeService,
     private readonly productEventService: ProductEventService,
+    private readonly settingsService: SettingsService,
   ) {}
 
   async getList(query: AdminProductListQueryDto): Promise<AdminProductListResponseDto> {
@@ -85,6 +80,8 @@ export class AdminProductService {
     const page = clampPage(query?.page);
     const limit = clampLimit(query?.limit ?? DEFAULT_PAGE_SIZE);
 
+    // "Sắp hết hàng" (còn 1 … lowStockThreshold) và "bán chạy" (đã bán từ bestSellerMinSold): ngưỡng của trang Cài đặt.
+    const inventory = await this.settingsService.inventory();
     const [[products, total], stats, brands] = await Promise.all([
       this.productRepository.findPage({
         categoryIds: query?.category ? index.idsUnder(query.category, ALL_CATEGORY_LEVELS) : undefined,
@@ -96,7 +93,7 @@ export class AdminProductService {
         page,
         limit,
       }),
-      this.productRepository.stats(LOW_STOCK_THRESHOLD, BESTSELLER_MIN_SOLD),
+      this.productRepository.stats(inventory.lowStockThreshold, inventory.bestSellerMinSold),
       this.lookupRepository.brandNames(),
     ]);
 

@@ -1,7 +1,16 @@
 // Chạy: node --test tools/seed
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { BANNERS, bannerRows, parseVietnameseDate, toPostRow } = require('./catalog-content');
+const {
+  BANNERS,
+  POLICY_FALLBACK,
+  bannerRows,
+  fallbackPolicyMarkdown,
+  markdownToHtml,
+  parseVietnameseDate,
+  toPolicyRow,
+  toPostRow,
+} = require('./catalog-content');
 
 test('parseVietnameseDate: dd/MM/yyyy là 0 giờ theo giờ Việt Nam', () => {
   assert.equal(parseVietnameseDate('01/04/2026'), '2026-04-01T00:00:00+07:00');
@@ -87,4 +96,34 @@ test('bannerRows: banner thương hiệu dẫn tới danh sách sản phẩm c�
   assert.equal(prem.linkUrl, '/products?brand=Make%20P%3Arem');
   assert.equal(prem.imageUrl, '/brands/lamthao/prem.png');
   assert.ok(rows.every((row) => row.imageUrl.startsWith('/') && row.linkUrl.startsWith('/')));
+});
+
+test('toPolicyRow: bài POLICY slug chinh-sach-doi-tra, nội dung HTML, tiêu đề lấy từ dòng # đầu tiên', () => {
+  const row = toPolicyRow(
+    '# Chính sách đổi trả\n\n## 1. Điều kiện\n\nCòn tem, nhãn.\nChưa dùng.\n\n- Mục A\n- Mục B\n',
+  );
+
+  assert.deepEqual(row, {
+    type: 'POLICY',
+    title: 'Chính sách đổi trả',
+    slug: 'chinh-sach-doi-tra',
+    excerpt: 'Còn tem, nhãn. Chưa dùng.',
+    content: '<h2>1. Điều kiện</h2>\n<p>Còn tem, nhãn. Chưa dùng.</p>\n<ul><li>Mục A</li><li>Mục B</li></ul>',
+    contentFormat: 'HTML',
+  });
+});
+
+test('markdownToHtml: mọi chữ được thoát ký tự HTML, không chèn được thẻ lạ', () => {
+  assert.equal(
+    markdownToHtml('<script>alert(1)</script> & "x"').html,
+    '<p>&lt;script&gt;alert(1)&lt;/script&gt; &amp; &quot;x&quot;</p>',
+  );
+});
+
+test('toPolicyRow: nội dung rỗng thì null; nội dung dự phòng có đủ 5 mục của trang cũ', () => {
+  assert.equal(toPolicyRow('   \n'), null);
+  const fallback = toPolicyRow(fallbackPolicyMarkdown());
+  assert.equal(fallback.title, POLICY_FALLBACK.title);
+  assert.equal((fallback.content.match(/<h2>/g) ?? []).length, POLICY_FALLBACK.sections.length);
+  assert.ok(fallback.content.includes('<p>Sản phẩm còn nguyên tem, nhãn, bao bì và chưa qua sử dụng.</p>'));
 });

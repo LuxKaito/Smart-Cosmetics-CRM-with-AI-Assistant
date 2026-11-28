@@ -3,6 +3,7 @@ import { OrderEvent, ProductUpsertedEvent } from '@common/interfaces/queue/event
 import {
   CHATBOT_ORDER_STATUS,
   CHATBOT_STATUS_COMPLETED,
+  defaultTierOf,
   isAllowedCode,
   mergeOrderItems,
   normalizeBaseUrl,
@@ -274,13 +275,45 @@ describe('toChatbotProduct', () => {
 });
 
 describe('tierOf', () => {
-  it('dùng đúng các ngưỡng mà chatbot dùng khi nạp dữ liệu gốc', () => {
-    expect(tierOf(0)).toBe('Thành viên');
-    expect(tierOf(1_999_999)).toBe('Thành viên');
-    expect(tierOf(2_000_000)).toBe('Bạc');
-    expect(tierOf(5_999_999)).toBe('Bạc');
-    expect(tierOf(6_000_000)).toBe('Vàng');
-    expect(tierOf(15_000_000)).toBe('Kim cương');
+  // Giá trị khởi tạo của catalog (settings-defaults.ts), cố ý xếp lộn xộn: thứ tự trong cài đặt không quyết định hạng.
+  const tiers = [
+    { name: 'Bạc', minSpent: 2_000_000 },
+    { name: 'Thành viên', minSpent: 0 },
+    { name: 'Kim cương', minSpent: 15_000_000 },
+    { name: 'Vàng', minSpent: 6_000_000 },
+  ];
+
+  it('chọn hạng có mức chi cao nhất mà khách đạt, theo loyalty.tiers của cài đặt', () => {
+    expect(tierOf(0, tiers)).toBe('Thành viên');
+    expect(tierOf(1_999_999, tiers)).toBe('Thành viên');
+    expect(tierOf(2_000_000, tiers)).toBe('Bạc');
+    expect(tierOf(5_999_999, tiers)).toBe('Bạc');
+    expect(tierOf(6_000_000, tiers)).toBe('Vàng');
+    expect(tierOf(15_000_000, tiers)).toBe('Kim cương');
+  });
+
+  it('admin đổi ngưỡng / tên hạng thì kết quả đổi theo', () => {
+    const changed = [
+      { name: 'Thường', minSpent: 0 },
+      { name: 'VIP', minSpent: 1_000_000 },
+    ];
+    expect(tierOf(999_999, changed)).toBe('Thường');
+    expect(tierOf(1_000_000, changed)).toBe('VIP');
+    expect(tierOf(20_000_000, changed)).toBe('VIP');
+  });
+
+  it('chưa từng đọc được cài đặt (null, rỗng): null, không đoán hạng', () => {
+    expect(tierOf(20_000_000, null)).toBeNull();
+    expect(tierOf(20_000_000, [])).toBeNull();
+    expect(defaultTierOf(null)).toBeNull();
+  });
+
+  it('cài đặt không có hạng 0đ: khách chưa đạt hạng nào thì null', () => {
+    expect(tierOf(100, [{ name: 'Bạc', minSpent: 2_000_000 }])).toBeNull();
+  });
+
+  it('hạng của khách mới là hạng có mức chi 0', () => {
+    expect(defaultTierOf(tiers)).toBe('Thành viên');
   });
 });
 

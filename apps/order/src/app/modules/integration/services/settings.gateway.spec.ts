@@ -121,4 +121,24 @@ describe('SettingsGateway', () => {
 
     expect(await errorOf(gateway.get())).toMatchObject({ code: 'SETTINGS_UNAVAILABLE' });
   });
+
+  it.each([
+    ['tỉnh nội thành', (value: ShopSettingsTcpResponse) => ({ ...value.shipping, innerProvinces: undefined })],
+    ['số ngày giao nội thành', (value: ShopSettingsTcpResponse) => ({ ...value.shipping, innerDays: undefined })],
+    ['số ngày giao toàn quốc', (value: ShopSettingsTcpResponse) => ({ ...value.shipping, nationwideDays: { min: 3 } })],
+  ])('thiếu %s thì coi như không đọc được, không tự đặt số ngày', async (_label, shippingOf) => {
+    const { gateway, send } = setup();
+    const value = settings(44_000);
+    send.mockReturnValue(of(Response.success({ ...value, shipping: shippingOf(value) })));
+
+    expect(await errorOf(gateway.get())).toMatchObject({ code: 'SETTINGS_UNAVAILABLE' });
+  });
+
+  it('thiếu công tắc phương thức thanh toán thì coi như không đọc được, không tự bật', async () => {
+    const { gateway, send } = setup();
+    const value = settings(44_000);
+    send.mockReturnValue(of(Response.success({ ...value, payment: { holdMinutes: 17 } })));
+
+    expect(await errorOf(gateway.get())).toMatchObject({ code: 'SETTINGS_UNAVAILABLE' });
+  });
 });

@@ -244,16 +244,30 @@ export const toChatbotProduct = (event: ProductUpsertedEvent, frontendUrl: strin
   };
 };
 
-/** Hạng thành viên theo tổng chi của các đơn "Hoàn thành"; đúng các ngưỡng chatbot dùng khi nạp dữ liệu gốc (seeding/remap_orders.py). */
-export const tierOf = (totalSpent: number): string => {
-  if (totalSpent >= 15_000_000) return 'Kim cương';
-  if (totalSpent >= 6_000_000) return 'Vàng';
-  if (totalSpent >= 2_000_000) return 'Bạc';
-  return 'Thành viên';
+/** Một hạng thành viên của cài đặt cửa hàng (`loyalty.tiers`): khách có tổng chi từ `minSpent` trở lên. */
+export interface LoyaltyTier {
+  name: string;
+  minSpent: number;
+}
+
+/**
+ * Hạng thành viên theo tổng chi của các đơn "Hoàn thành", theo `loyalty.tiers` của trang Cài đặt (catalog): hạng có
+ * `minSpent` cao nhất mà khách đạt. Không viết cứng ngưỡng nào ở đây.
+ * @param tiers hạng đọc từ cài đặt; null hoặc rỗng (chưa từng đọc được) thì không đoán, trả null
+ * @returns tên hạng; null khi chưa biết hạng, hoặc khi khách chưa đạt hạng thấp nhất (cài đặt không có hạng 0đ)
+ */
+export const tierOf = (totalSpent: number, tiers: readonly LoyaltyTier[] | null | undefined): string | null => {
+  if (!tiers?.length) return null;
+  const spent = Number.isFinite(totalSpent) ? totalSpent : 0;
+  const reached = tiers
+    .filter((tier) => typeof tier?.name === 'string' && tier.name.trim() && Number.isFinite(tier.minSpent))
+    .filter((tier) => spent >= tier.minSpent)
+    .sort((a, b) => b.minSpent - a.minSpent);
+  return reached[0]?.name.trim() ?? null;
 };
 
-/** Hạng của khách mới chưa có đơn hoàn thành. */
-export const DEFAULT_TIER = tierOf(0);
+/** Hạng của khách mới chưa có đơn hoàn thành (hạng có `minSpent = 0` của cài đặt); chưa biết cài đặt thì null. */
+export const defaultTierOf = (tiers: readonly LoyaltyTier[] | null | undefined): string | null => tierOf(0, tiers);
 
 /** Danh sách tiền tố mã lấy từ biến AI_BRIDGE_ONLY_CODES ("KH999,DH9999"); rỗng nghĩa là không lọc. */
 export const parseCodeFilter = (value: string | undefined): string[] =>

@@ -49,6 +49,10 @@ export const notificationEventOf = (row: OutboxNotificationRow): AppointmentNoti
  * Các dòng trong lô đã được Kafka xác nhận trước dòng lỗi cũng quay về `pending` và sẽ được phát lại: không sao, vì
  * mail chống gửi trùng theo outboxId (`appointment-notification:<outboxId>`).
  * Chỉ chạy ở chế độ dịch vụ (main.ts gọi start()), không chạy khi chạy lệnh một lần.
+ *
+ * TODO(B4): lịch hẹn đã chuyển về dịch vụ booking (outbox riêng trong booking_db, khoá `appointment-notification:booking:…`).
+ * Gỡ poller này khi Task B4 xong (chatbot gọi BFF /internal/booking/* và bỏ bảng appointments / notification_outbox của
+ * nó). Trước đó chatbot vẫn tự ghi lịch và outbox: gỡ sớm thì thư của lịch đặt qua chatbot bị mất.
  */
 @Injectable()
 export class AppointmentOutboxPoller implements OnModuleDestroy {

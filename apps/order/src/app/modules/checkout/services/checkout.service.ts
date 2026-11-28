@@ -1,6 +1,5 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { ERROR_CODE } from '@common/constants/enum/error-code.enum';
-import { CHECKOUT_PAYMENT_METHODS } from '@common/constants/enum/order.enum';
 import { CheckoutSummaryResponseDto } from '@common/interfaces/gateway/checkout/checkout.dto';
 import { CheckoutSummaryTcpRequest } from '@common/interfaces/tcp/order';
 import { rpcError } from '@common/utils/rpc.util';
@@ -9,6 +8,7 @@ import { CartService } from '../../cart/services/cart.service';
 import { CatalogGateway } from '../../integration/services/catalog.gateway';
 import { SettingsGateway } from '../../integration/services/settings.gateway';
 import { EvaluatedVoucher, VoucherService } from '../../voucher/services/voucher.service';
+import { CheckoutPaymentMethod, enabledPaymentMethods } from '../utils/payment-methods.util';
 import {
   calculateShipping,
   calculateTotal,
@@ -34,6 +34,8 @@ export interface CheckoutCalculation {
    * tính hạn thanh toán SePay, nên không phải gọi catalog trong transaction.
    */
   holdMinutes: number;
+  /** Phương thức thanh toán đang bật trong cài đặt đọc cùng lúc; đặt hàng chỉ nhận một trong các phương thức này. */
+  paymentMethods: CheckoutPaymentMethod[];
 }
 
 @Injectable()
@@ -60,7 +62,7 @@ export class CheckoutService {
       shippingFee: result.shipping.fee,
       total: result.total,
       shipping: result.shipping,
-      availablePaymentMethods: [...CHECKOUT_PAYMENT_METHODS],
+      availablePaymentMethods: result.paymentMethods,
     };
   }
 
@@ -125,6 +127,7 @@ export class CheckoutService {
       shipping,
       total: calculateTotal(priced.merchandiseTotal, shipping.fee, voucherDiscount),
       holdMinutes: settings.payment.holdMinutes,
+      paymentMethods: enabledPaymentMethods(settings.payment.methods),
     };
   }
 }

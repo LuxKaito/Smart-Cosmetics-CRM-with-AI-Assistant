@@ -2,7 +2,7 @@ import { HttpStatus, Inject, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { EntityManager, Repository } from 'typeorm';
 import { ERROR_CODE } from '@common/constants/enum/error-code.enum';
-import { ShopSettingsDto } from '@common/interfaces/gateway/settings/settings.dto';
+import { InventorySettingsDto, ShopSettingsDto } from '@common/interfaces/gateway/settings/settings.dto';
 import { SettingsUpdateTcpRequest } from '@common/interfaces/tcp/settings';
 import { rpcError } from '@common/utils/rpc.util';
 import { SHOP_SETTINGS_ID, ShopSettings } from '../entities/shop-settings.entity';
@@ -34,6 +34,14 @@ export class SettingsService {
     const generation = this.generation;
     const row = await this.findOrCreate(this.settings.manager);
     return generation === this.generation ? this.remember(row) : toShopSettingsResponse(row, this.config.websiteUrl);
+  }
+
+  /**
+   * Ngưỡng tồn kho dùng chung của catalog: "sắp hết hàng" (còn 1 … `lowStockThreshold`) và "bán chạy" (đã bán từ
+   * `bestSellerMinSold`). Một nguồn duy nhất là trang Cài đặt; catalog không giữ hằng số riêng nào.
+   */
+  async inventory(): Promise<InventorySettingsDto> {
+    return (await this.getSettings()).inventory;
   }
 
   /**

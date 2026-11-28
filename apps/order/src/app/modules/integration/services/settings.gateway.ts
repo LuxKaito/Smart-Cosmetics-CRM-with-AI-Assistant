@@ -12,14 +12,24 @@ import { callRemote, errorCodeOf } from '../utils/remote-call.util';
 export const SETTINGS_CACHE_TTL_MS = 60_000;
 
 const isNumber = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
+const isDayRange = (value: { min?: unknown; max?: unknown } | null | undefined): boolean =>
+  !!value && isNumber(value.min) && isNumber(value.max);
 
-/** Đủ các con số order dùng tới; thiếu thì coi như không đọc được, không đoán. */
+/**
+ * Đủ các giá trị order dùng tới (phí giao, tỉnh nội thành, số ngày giao, thời gian giữ đơn, phương thức thanh toán);
+ * thiếu thì coi như không đọc được, không đoán.
+ */
 const isUsable = (settings: ShopSettingsTcpResponse | null | undefined): settings is ShopSettingsTcpResponse =>
   !!settings &&
   isNumber(settings.shipping?.innerHcmFee) &&
   isNumber(settings.shipping?.nationwideFee) &&
   isNumber(settings.shipping?.freeShippingThreshold) &&
+  Array.isArray(settings.shipping?.innerProvinces) &&
+  isDayRange(settings.shipping?.innerDays) &&
+  isDayRange(settings.shipping?.nationwideDays) &&
   isNumber(settings.payment?.holdMinutes) &&
+  typeof settings.payment?.methods?.cod === 'boolean' &&
+  typeof settings.payment?.methods?.sepay === 'boolean' &&
   typeof settings.shop?.name === 'string';
 
 /**

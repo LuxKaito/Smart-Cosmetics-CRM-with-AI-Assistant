@@ -1,17 +1,20 @@
 /**
- * Nạp bài viết và banner mẫu cho catalog_db (dữ liệu mẫu nằm ở tools/seed/data, lấy từ nội dung tĩnh trước đây của
- * frontend), để trang tin tức, trang review và trang chủ có sẵn nội dung.
+ * Nạp bài viết, bài chính sách và banner mẫu cho catalog_db (dữ liệu mẫu nằm ở tools/seed/data, lấy từ nội dung tĩnh
+ * trước đây của frontend), để trang tin tức, trang review, trang chính sách đổi trả và trang chủ có sẵn nội dung.
  *
  * Chạy:  npx nx run catalog:seed-content
  * hoặc:  node tools/seed/catalog-content.js [thư mục chứa luxberryBlogs.json và luxberryReviews.json] [--force]
  *
  * Nguồn bài viết: `tools/seed/data/luxberryBlogs.json` (tin tức) và `luxberryReviews.json` (bài review).
+ * Bài chính sách đổi trả (loại POLICY, slug `chinh-sach-doi-tra`, nội dung HTML): `policy-doi-tra.md` trong cùng thư mục
+ * (Markdown đơn giản: `#` tiêu đề bài, `##` mục, đoạn văn, dòng `- `). Thiếu file thì dùng POLICY_FALLBACK, chép từ
+ * `policySections` của trang `/chinh-sach-doi-tra` cũ ở frontend. Frontend đọc bài ở `GET /content/posts/chinh-sach-doi-tra`.
  * Nguồn banner: `smart-cosmetics-frontend/src/components/ui/HeroBanners.tsx` và `brandShowcase` trong `src/data/homeData.ts`
  * (hai file đó là mã TypeScript nên danh sách được chép vào hằng BANNERS bên dưới).
  *
  * Yêu cầu: PostgreSQL đang chạy và dịch vụ catalog đã khởi động ít nhất một lần (để tạo bảng posts, banners).
  * Chạy lại nhiều lần không sinh trùng: bài viết nhận diện bằng slug, banner bằng cặp (vị trí, đường dẫn ảnh).
- * Dòng đã có thì GIỮ NGUYÊN (quản trị viên có thể đã sửa); thêm `--force` để ghi đè bằng dữ liệu mẫu.
+ * Dòng đã có thì GIỮ NGUYÊN (quản trị viên có thể đã sửa, kể cả bài chính sách); thêm `--force` để ghi đè bằng dữ liệu mẫu.
  * Script ghi thẳng vào database, không phát sự kiện Kafka.
  */
 const fs = require('node:fs');
@@ -55,7 +58,38 @@ const BANNERS = {
   })),
 };
 
+/** Bài chính sách đổi trả. */
+const POLICY_SLUG = 'chinh-sach-doi-tra';
+const POLICY_FILE = 'policy-doi-tra.md';
+
+/** Nội dung trang chính sách đổi trả cũ (`policySections` của frontend), dùng khi chưa có POLICY_FILE. */
+const POLICY_FALLBACK = {
+  title: 'Chính sách đổi trả',
+  sections: [
+    { title: '1. Điều kiện đổi trả', text: 'Sản phẩm còn nguyên tem, nhãn, bao bì và chưa qua sử dụng.' },
+    {
+      title: '2. Thời gian hỗ trợ đổi trả',
+      text: 'LuxBerry hỗ trợ yêu cầu đổi trả trong vòng 7 ngày kể từ ngày nhận hàng.',
+    },
+    {
+      title: '3. Trường hợp được đổi trả',
+      text: 'Sản phẩm giao sai, thiếu hàng, lỗi từ nhà sản xuất hoặc hư hỏng trong quá trình vận chuyển.',
+    },
+    {
+      title: '4. Trường hợp không hỗ trợ',
+      text: 'Sản phẩm đã mở nắp, đã sử dụng, không còn hóa đơn hoặc hư hỏng do bảo quản sai cách.',
+    },
+    {
+      title: '5. Quy trình đổi trả',
+      text: 'Liên hệ CSKH, cung cấp mã đơn và hình ảnh sản phẩm. LuxBerry sẽ hướng dẫn bước xử lý phù hợp.',
+    },
+  ],
+};
+
 // ---------- hàm thuần ----------
+
+const HTML_ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+const escapeHtml = (value) => String(value).replace(/[&<>"']/g, (char) => HTML_ESCAPES[char]);
 
 const cleanLine = (value) =>
   value === null || value === undefined ? '' : String(value).normalize('NFC').replace(/\s+/g, ' ').trim();
@@ -96,6 +130,83 @@ const toPostRow = (article, type) => {
     slogan: cleanLine(article.slogan) || null,
     detailImages,
     publishedAt: parseVietnameseDate(article.publishedAt),
+  };
+};
+
+/**
+ * Markdown đơn giản -> HTML, chỉ các thẻ h2, h3, p, ul, li; mọi chữ đều được thoát ký tự HTML.
+ * `# ` đầu tiên là tiêu đề bài (trả riêng, không nằm trong nội dung); `## ` / `### ` là mục; dòng `- ` / `* ` là danh
+ * sách; các dòng liền nhau gộp thành một đoạn.
+ * @returns {{ title: string, html: string, excerpt: string }} title, excerpt rỗng khi không có
+ */
+const markdownToHtml = (markdown) => {
+  const lines = String(markdown ?? '')
+    .normalize('NFC')
+    .replace(/\r\n?/g, '\n')
+    .split('\n');
+  const blocks = [];
+  let title = '';
+  let excerpt = '';
+  let paragraph = [];
+  let list = [];
+
+  const flushParagraph = () => {
+    if (!paragraph.length) return;
+    const text = paragraph.join(' ');
+    if (!excerpt) excerpt = text;
+    blocks.push(`<p>${escapeHtml(text)}</p>`);
+    paragraph = [];
+  };
+  const flushList = () => {
+    if (!list.length) return;
+    blocks.push(`<ul>${list.map((item) => `<li>${escapeHtml(item)}</li>`).join('')}</ul>`);
+    list = [];
+  };
+
+  for (const raw of lines) {
+    const line = raw.trim();
+    const heading = /^(#{1,3})\s+(.*)$/.exec(line);
+    const item = /^[-*]\s+(.*)$/.exec(line);
+    if (!line) {
+      flushParagraph();
+      flushList();
+    } else if (heading) {
+      flushParagraph();
+      flushList();
+      const text = cleanLine(heading[2]);
+      if (heading[1].length === 1 && !title) title = text;
+      else blocks.push(heading[1].length <= 2 ? `<h2>${escapeHtml(text)}</h2>` : `<h3>${escapeHtml(text)}</h3>`);
+    } else if (item) {
+      flushParagraph();
+      list.push(cleanLine(item[1]));
+    } else {
+      flushList();
+      paragraph.push(cleanLine(line));
+    }
+  }
+  flushParagraph();
+  flushList();
+  return { title, html: blocks.join('\n'), excerpt };
+};
+
+/** Markdown của POLICY_FALLBACK, cùng dạng file policy-doi-tra.md. */
+const fallbackPolicyMarkdown = () =>
+  [
+    `# ${POLICY_FALLBACK.title}`,
+    ...POLICY_FALLBACK.sections.map((section) => `## ${section.title}\n\n${section.text}`),
+  ].join('\n\n');
+
+/** Dòng posts của bài chính sách đổi trả từ Markdown; null khi không có nội dung. */
+const toPolicyRow = (markdown) => {
+  const { title, html, excerpt } = markdownToHtml(markdown);
+  if (!html) return null;
+  return {
+    type: 'POLICY',
+    title: title || POLICY_FALLBACK.title,
+    slug: POLICY_SLUG,
+    excerpt: excerpt || null,
+    content: html,
+    contentFormat: 'HTML',
   };
 };
 
@@ -144,6 +255,30 @@ const seedPosts = async (client, posts, force) => {
   return written;
 };
 
+/** Bài chính sách: file trong thư mục dữ liệu nếu có, không thì nội dung cũ của frontend. */
+const readPolicy = (contentDir) => {
+  const file = path.join(contentDir, POLICY_FILE);
+  const fromFile = fs.existsSync(file);
+  const row = toPolicyRow(fromFile ? fs.readFileSync(file, 'utf8') : fallbackPolicyMarkdown());
+  return { row, source: fromFile ? file : 'POLICY_FALLBACK (policySections cũ của frontend)' };
+};
+
+/** Bài chính sách: mặc định không ghi đè bài đã có (admin có thể đã sửa ở trang quản trị nội dung). */
+const seedPolicy = async (client, policy, force) => {
+  if (!policy) return 0;
+  const onConflict = force
+    ? `DO UPDATE SET type = EXCLUDED.type, title = EXCLUDED.title, excerpt = EXCLUDED.excerpt, content = EXCLUDED.content,
+         content_format = EXCLUDED.content_format, status = EXCLUDED.status, updated_at = now()`
+    : 'DO NOTHING';
+  const result = await client.query(
+    `INSERT INTO posts (type, title, slug, excerpt, content, content_format, detail_images, status, published_at)
+     VALUES ($1, $2, $3, $4, $5, $6, '[]'::jsonb, 'PUBLISHED', now())
+     ON CONFLICT (slug) ${onConflict}`,
+    [policy.type, policy.title, policy.slug, policy.excerpt, policy.content, policy.contentFormat],
+  );
+  return result.rowCount;
+};
+
 const seedBanners = async (client, banners, force) => {
   let written = 0;
   for (const banner of banners) {
@@ -187,7 +322,9 @@ const main = async () => {
     ...readArticles(path.join(contentDir, 'luxberryReviews.json'), 'REVIEW'),
   ];
   const banners = bannerRows();
+  const policy = readPolicy(contentDir);
   console.log(`Đọc được ${posts.length} bài viết từ ${contentDir}; ${banners.length} banner mẫu.`);
+  console.log(`Bài chính sách đổi trả: ${policy.row ? policy.source : 'không có nội dung, bỏ qua'}.`);
 
   const client = new Client({
     host: process.env.CATALOG_DB_HOST || 'localhost',
@@ -202,11 +339,13 @@ const main = async () => {
     await client.query('BEGIN');
     const writtenPosts = await seedPosts(client, posts, force);
     const writtenBanners = await seedBanners(client, banners, force);
+    const writtenPolicy = await seedPolicy(client, policy.row, force);
     await client.query('COMMIT');
 
     const verb = force ? 'thêm hoặc ghi đè' : 'thêm mới';
     console.log(
-      `Xong: ${verb} ${writtenPosts}/${posts.length} bài viết, ${writtenBanners}/${banners.length} banner` +
+      `Xong: ${verb} ${writtenPosts}/${posts.length} bài viết, ${writtenBanners}/${banners.length} banner, ` +
+        `${writtenPolicy}/${policy.row ? 1 : 0} bài chính sách` +
         (force ? '.' : ' (dòng đã có được giữ nguyên; dùng --force để ghi đè).'),
     );
   } catch (error) {
@@ -224,4 +363,14 @@ if (require.main === module) {
   });
 }
 
-module.exports = { BANNERS, bannerRows, parseVietnameseDate, toPostRow };
+module.exports = {
+  BANNERS,
+  POLICY_FALLBACK,
+  POLICY_SLUG,
+  bannerRows,
+  fallbackPolicyMarkdown,
+  markdownToHtml,
+  parseVietnameseDate,
+  toPolicyRow,
+  toPostRow,
+};

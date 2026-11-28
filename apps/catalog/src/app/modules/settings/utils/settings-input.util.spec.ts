@@ -87,7 +87,7 @@ describe('DEFAULT_SETTINGS (giá trị khởi tạo)', () => {
     });
   });
 
-  it('các chuỗi tỉnh nội thành mặc định khớp đúng các chuỗi isHcmProvince của order đang nhận', () => {
+  it('các chuỗi tỉnh nội thành mặc định khớp đúng các chuỗi order từng viết cứng (isHcmProvince cũ)', () => {
     expect(DEFAULT_SETTINGS.shipping.innerProvinces).toEqual(['Hồ Chí Minh', 'Sài Gòn', 'HCM', 'TPHCM', 'SG']);
   });
 
