@@ -1,4 +1,4 @@
-# Quy ước đặt tên — LuxBerry (backend, frontend_v2, chatbot)
+# Quy ước đặt tên — LuxBerry (backend, frontend, chatbot)
 
 Áp dụng cho cả ba repo. Tên thương hiệu hiển thị là **LuxBerry**; tiền tố kỹ thuật chung là **`cosmetics`**.
 
@@ -85,11 +85,11 @@ docker compose -p vtk-second-brain start     # bật lại project kia
 
 ## 6. File và thư mục
 
-| Repo                  | Quy tắc                                                                                                                |
-| --------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| Backend (NestJS)      | kebab-case + loại file: `order.service.ts`, `create-post.dto.ts`, `process-id.decorator.ts`; thư mục kebab-case        |
-| frontend_v2 (Next.js) | Component `PascalCase.tsx`; service `camelCaseService.ts`; hook `useX.ts`; store `xStore.ts`; thư mục route chữ thường |
-| Chatbot               | Python snake_case; frontend console của chatbot giữ kebab-case (dự án riêng, ít người sửa)                             |
+| Repo                               | Quy tắc                                                                                                                |
+| ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| Backend (NestJS)                   | kebab-case + loại file: `order.service.ts`, `create-post.dto.ts`, `process-id.decorator.ts`; thư mục kebab-case        |
+| smart-cosmetics-frontend (Next.js) | Component `PascalCase.tsx`; service `camelCaseService.ts`; hook `useX.ts`; store `xStore.ts`; thư mục route chữ thường |
+| Chatbot                            | Python snake_case; frontend console của chatbot giữ kebab-case (dự án riêng, ít người sửa)                             |
 
 ## 7. Script
 
@@ -116,9 +116,9 @@ docker compose -p vtk-second-brain start     # bật lại project kia
 
 ## 10. Đã đổi theo quy ước (28/11/2026)
 
-- Project compose: `smart-cosmetics-chatbot` → `cosmetics-chatbot`; `frontend_v2` → `cosmetics-frontend`.
+- Project compose: `smart-cosmetics-chatbot` → `cosmetics-chatbot`; `smart-cosmetics-frontend` → `cosmetics-frontend`.
 - Container chatbot: `smart-cosmetics-chatbot-<svc>-1` → `cosmetics-chatbot-<svc>`.
-- Image: `smart-cosmetics-chatbot-api` → `cosmetics/chatbot-api:local`; `frontend_v2-frontend` → `cosmetics/frontend:local`.
+- Image: `smart-cosmetics-chatbot-api` → `cosmetics/chatbot-api:local`; `cosmetics/frontend:local`.
 - Mạng: `smart-cosmetics-net` → `cosmetics-net`.
 - Volume chatbot được **chép** sang `cosmetics-chatbot_{neo4j_data,postgres_data,hf_cache}`; volume cũ `smart-cosmetics-chatbot_*` vẫn giữ, xoá khi đã chạy ổn.
 - File: `processId.decorator.ts` → `process-id.decorator.ts`, `userData.decorator.ts` → `user-data.decorator.ts`, `tcpLogging.interceptor.ts` → `tcp-logging.interceptor.ts`.

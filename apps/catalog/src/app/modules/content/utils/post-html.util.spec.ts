@@ -2,7 +2,7 @@ import { isBlankPostHtml, isSafeUrl, sanitizePostHtml } from './post-html.util';
 
 /**
  * HTML mà editor.getHTML() của Tiptap 3.35 sinh ra với cấu hình của form quản trị (StarterKit với H2/H3, không code;
- * Link; Image). Dựng bằng DOMSerializer của chính các extension đã cài ở frontend_v2, không gõ tay.
+ * Link; Image). Dựng bằng DOMSerializer của chính các extension đã cài ở smart-cosmetics-frontend, không gõ tay.
  */
 const TIPTAP_HTML =
   '<h2>Cách chọn kem chống nắng</h2>' +

@@ -9,7 +9,7 @@ import { formatShippingAddress, VISIBLE_ORDER_STATUSES } from '../utils/order-st
 const iso = (date: Date | null | undefined): string | null => (date ? date.toISOString() : null);
 
 /**
- * Đơn hàng trả cho frontend; tên trường theo `frontend_v2/src/services/orderService.ts` và `types/staff.ts`.
+ * Đơn hàng trả cho frontend; tên trường theo `smart-cosmetics-frontend/src/services/orderService.ts` và `types/staff.ts`.
  * `_id` là mã đơn để frontend gửi lại trong đường dẫn (mục 4.5 của thiết kế).
  * @param withHistory chỉ API chi tiết mới kèm lịch sử trạng thái (đơn phải được nạp kèm `statusHistory`)
  */

@@ -2,7 +2,7 @@ import sanitizeHtml from 'sanitize-html';
 
 /**
  * Danh sách thẻ mà trình soạn Tiptap của trang quản trị sinh ra. Frontend lọc lại bằng đúng danh sách này lúc hiển thị
- * (`frontend_v2/src/components/editorial/postHtml.ts`); đổi ở đây thì đổi cả bên đó.
+ * (`smart-cosmetics-frontend/src/components/editorial/postHtml.ts`); đổi ở đây thì đổi cả bên đó.
  */
 export const POST_HTML_TAGS = [
   'p',

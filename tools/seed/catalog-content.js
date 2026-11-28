@@ -1,12 +1,12 @@
 /**
- * Nạp bài viết và banner mẫu cho catalog_db từ chính dữ liệu tĩnh mà frontend đang hiển thị, để khi frontend chuyển
- * sang gọi API `/content/*` thì trang tin tức, trang review và trang chủ vẫn y như cũ.
+ * Nạp bài viết và banner mẫu cho catalog_db (dữ liệu mẫu nằm ở tools/seed/data, lấy từ nội dung tĩnh trước đây của
+ * frontend), để trang tin tức, trang review và trang chủ có sẵn nội dung.
  *
  * Chạy:  npx nx run catalog:seed-content
  * hoặc:  node tools/seed/catalog-content.js [thư mục chứa luxberryBlogs.json và luxberryReviews.json] [--force]
  *
- * Nguồn bài viết: `frontend_v2/src/data/luxberryBlogs.json` (tin tức) và `luxberryReviews.json` (bài review).
- * Nguồn banner: `frontend_v2/src/components/ui/HeroBanners.tsx` và `brandShowcase` trong `src/data/homeData.ts`
+ * Nguồn bài viết: `tools/seed/data/luxberryBlogs.json` (tin tức) và `luxberryReviews.json` (bài review).
+ * Nguồn banner: `smart-cosmetics-frontend/src/components/ui/HeroBanners.tsx` và `brandShowcase` trong `src/data/homeData.ts`
  * (hai file đó là mã TypeScript nên danh sách được chép vào hằng BANNERS bên dưới).
  *
  * Yêu cầu: PostgreSQL đang chạy và dịch vụ catalog đã khởi động ít nhất một lần (để tạo bảng posts, banners).
@@ -18,7 +18,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const ROOT = path.resolve(__dirname, '..', '..');
-const DEFAULT_CONTENT_DIR = path.resolve(ROOT, '..', 'Smart-Cosmetics-Frontend', 'frontend_v2', 'src', 'data');
+const DEFAULT_CONTENT_DIR = path.resolve(__dirname, 'data');
 
 /** Ảnh là tệp tĩnh trong thư mục public của frontend, nên lưu đường dẫn bắt đầu bằng "/". */
 const BANNERS = {

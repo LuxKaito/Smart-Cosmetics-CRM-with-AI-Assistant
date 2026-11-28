@@ -11,7 +11,7 @@ import { resolve } from 'node:path';
 
 const ROOT = resolve(import.meta.dirname, '..', '..');
 const CHATBOT_DIR = resolve(ROOT, process.env.CHATBOT_DIR ?? '../smart-cosmetics-chatbot');
-const FRONTEND_DIR = resolve(ROOT, process.env.FRONTEND_DIR ?? '../Smart-Cosmetics-Frontend/frontend_v2');
+const FRONTEND_DIR = resolve(ROOT, process.env.FRONTEND_DIR ?? '../Smart-Cosmetics-Frontend');
 const SHARED_FILE = resolve(ROOT, '.env.shared');
 const TARGETS = {
   backend: resolve(ROOT, '.env'),
