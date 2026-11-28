@@ -9,6 +9,7 @@ export enum TCP_SERVICES {
   AUTHORIZER_SERVICE = 'TCP_AUTHORIZER_SERVICE',
   PDF_GENERATOR_SERVICE = 'TCP_PDF_GENERATOR_SERVICE',
   MEDIA_SERVICE = 'TCP_MEDIA_SERVICE',
+  BOOKING_SERVICE = 'TCP_BOOKING_SERVICE',
 }
 
 /** Cổng TCP mặc định của từng dịch vụ khi không khai biến môi trường. */
@@ -19,6 +20,7 @@ const DEFAULT_TCP_PORTS: Record<TCP_SERVICES, number> = {
   [TCP_SERVICES.AUTHORIZER_SERVICE]: 4404,
   [TCP_SERVICES.PDF_GENERATOR_SERVICE]: 4405,
   [TCP_SERVICES.MEDIA_SERVICE]: 4406,
+  [TCP_SERVICES.BOOKING_SERVICE]: 4407,
 };
 
 export class TcpConfiguration {
@@ -45,6 +47,11 @@ export class TcpConfiguration {
   @IsNotEmpty()
   @IsObject()
   TCP_MEDIA_SERVICE: TcpClientOptions;
+
+  /** Lịch hẹn tư vấn: `BOOKING_SERVICE_HOST`, `TCP_BOOKING_SERVICE_PORT` (mặc định 4407). */
+  @IsNotEmpty()
+  @IsObject()
+  TCP_BOOKING_SERVICE: TcpClientOptions;
 
   constructor() {
     // Biến môi trường: `<KEY>_HOST` (vd. ORDER_SERVICE_HOST) và `<VALUE>_PORT` (vd. TCP_ORDER_SERVICE_PORT).

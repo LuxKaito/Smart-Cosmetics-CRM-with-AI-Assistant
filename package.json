@@ -9,6 +9,7 @@
     "dev": "npm run nx:reset && npm run nx:run-many -- -t serve",
     "dev:lite": "npm run dev -- --projects=bff,catalog,order",
     "docker:start:provider": "docker compose -f docker-compose.provider.yaml up -d",
+    "docker:db:ensure": "node tools/dev/ensure-databases.mjs",
     "docker:stop:provider": "docker compose -f docker-compose.provider.yaml down",
     "dev:local": "npm run docker:start:provider && npm run dev",
     "seed:catalog": "nx run catalog:seed",

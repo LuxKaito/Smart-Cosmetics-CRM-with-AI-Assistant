@@ -1,6 +1,6 @@
 # Một Dockerfile cho mọi ứng dụng NestJS trong monorepo. Chọn ứng dụng bằng build arg APP:
 #   docker build --build-arg APP=bff -t cosmetics/bff:local .
-# docker-compose.local.yaml build cả chín ứng dụng từ file này; các stage deps và build được dùng chung.
+# docker-compose.local.yaml build cả mười ứng dụng từ file này; các stage deps và build được dùng chung.
 ARG NODE_VERSION=22
 
 # ---- Thư viện chạy thật (không có devDependencies), dùng chung cho mọi ứng dụng
@@ -17,7 +17,7 @@ ENV NX_DAEMON=false NX_NO_CLOUD=true CI=true
 COPY package.json package-lock.json ./
 RUN --mount=type=cache,target=/root/.npm npm ci --ignore-scripts
 COPY . .
-RUN npx nx run-many -t build --projects=bff,order,catalog,user-access,authorizer,pdf-generator,media,mail,ai-bridge --parallel=3
+RUN npx nx run-many -t build --projects=bff,order,catalog,user-access,authorizer,pdf-generator,media,mail,ai-bridge,booking --parallel=3
 
 # ---- Image chạy: chỉ gồm thư viện chạy thật và mã đã build của MỘT ứng dụng
 FROM node:${NODE_VERSION}-slim AS runtime

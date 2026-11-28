@@ -1,6 +1,6 @@
 name: cosmetics-apps
 
-# Chín ứng dụng NestJS của backend chạy trong Docker.
+# Mười ứng dụng NestJS của backend chạy trong Docker.
 # Chạy SAU hạ tầng:  docker compose -f docker-compose.provider.yaml up -d
 # Rồi:               docker compose -f docker-compose.local.yaml up -d --build
 # Giá trị bí mật lấy từ .env; khối x-app-env chỉ đổi ĐỊA CHỈ từ "localhost" (khi chạy nx serve trên máy)
@@ -14,6 +14,8 @@ x-app-env: &app-env # development: TypeORM tự tạo bảng (synchronize) vì d
   ORDER_DB_PORT: 5432
   USER_ACCESS_DB_HOST: postgres
   USER_ACCESS_DB_PORT: 5432
+  BOOKING_DB_HOST: postgres
+  BOOKING_DB_PORT: 5432
   REDIS_HOST: redis
   REDIS_PORT: 6379
   KAFKA_BROKERS: kafka:19092
@@ -29,6 +31,7 @@ x-app-env: &app-env # development: TypeORM tự tạo bảng (synchronize) vì d
   AUTHORIZER_SERVICE_HOST: authorizer
   PDF_GENERATOR_SERVICE_HOST: pdf-generator
   MEDIA_SERVICE_HOST: media
+  BOOKING_SERVICE_HOST: booking
   # smart-cosmetics-chatbot chạy bằng compose riêng; bff và ai-bridge gọi nó qua mạng cosmetics-chatbot-link (khối x-chatbot-link).
   CHATBOT_URL: http://chatbot-api:8000
   CHATBOT_DB_HOST: chatbot-postgres
@@ -144,6 +147,16 @@ services:
     # Thêm mạng nối với chatbot để ghi vào chatbot-postgres:5432.
     networks: [cosmetics, chatbot-link]
     environment: *app-env
+
+  booking:
+    <<: *app
+    image: cosmetics/booking:local
+    build: { context: ., target: runtime, args: { APP: booking } }
+    container_name: cosmetics-booking
+    # Lịch hẹn tư vấn: database booking_db (máy đã có volume: npm run docker:db:ensure), đọc cài đặt `booking.*` từ catalog qua
+    # TCP, relay notification_outbox phát Kafka appointment-notification cho mail, nhắc lịch mỗi 15 phút.
+    environment: *app-env
+    depends_on: [catalog]
 
   # Đường HTTPS công khai tới BFF để SePay gọi webhook khi chưa deploy (Cloudflare quick tunnel, không cần tài khoản).
   # Chỉ chạy khi bật profile:  npm run docker:tunnel   rồi xem địa chỉ:  npm run docker:tunnel:url

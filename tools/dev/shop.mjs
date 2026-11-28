@@ -1,4 +1,4 @@
-// Chạy / dừng cả cửa hàng LuxBerry bằng Docker theo đúng thứ tự: hạ tầng → chatbot → 9 ứng dụng backend → frontend.
+// Chạy / dừng cả cửa hàng LuxBerry bằng Docker theo đúng thứ tự: hạ tầng → chatbot → 10 ứng dụng backend → frontend.
 // Dùng:  npm run docker:start:everything [-- --build]   |   npm run docker:stop:everything
 // Ba repository nằm cạnh nhau; đổi chỗ thì đặt CHATBOT_DIR, FRONTEND_DIR. Không gộp bằng `include:` vì compose của
 // chatbot và của backend đều có dịch vụ tên postgres, redis.
@@ -66,13 +66,19 @@ const start = async () => {
     console.warn('⚠ Chưa có .env.shared (mẫu: .env.shared.example): backend, chatbot, frontend dùng .env riêng của mình.');
   }
   compose('hạ tầng', ROOT, ['-f', 'docker-compose.provider.yaml', 'up', '-d', '--wait']);
+  // Volume PostgreSQL tạo trước khi có dịch vụ mới (booking_db) thì script khởi tạo không chạy lại: tạo phần còn thiếu.
+  const ensured = spawnSync(process.execPath, [resolve(ROOT, 'tools/dev/ensure-databases.mjs')], { cwd: ROOT, stdio: 'inherit' });
+  if (ensured.status !== 0) {
+    console.error('✗ Không tạo được database còn thiếu. Dừng lại.');
+    process.exit(ensured.status ?? 1);
+  }
   const hasChatbot = optional('chatbot', CHATBOT_DIR, 'CHATBOT_DIR');
   // Không bật profile standalone: giao diện thử nghiệm cũ của chatbot (có bộ chọn khách) không chạy.
   if (hasChatbot) compose('chatbot', CHATBOT_DIR, ['up', '-d', '--wait']);
   // --build: build lại image backend và frontend từ code hiện tại (image cũ không tự cập nhật theo code).
   // Image chatbot rất lớn nên không build ở đây; khi đổi code chatbot: docker compose build api trong smart-cosmetics-chatbot.
   const build = process.argv.includes('--build') ? ['--build'] : [];
-  compose('9 ứng dụng backend', ROOT, ['-f', 'docker-compose.local.yaml', 'up', '-d', ...build]);
+  compose('10 ứng dụng backend', ROOT, ['-f', 'docker-compose.local.yaml', 'up', '-d', ...build]);
   const hasFrontend = optional('frontend', FRONTEND_DIR, 'FRONTEND_DIR');
   if (hasFrontend) compose('frontend', FRONTEND_DIR, ['up', '-d', ...build]);
 
@@ -94,7 +100,7 @@ const start = async () => {
 // Dừng theo thứ tự ngược lại. Hạ tầng và chatbot chỉ "stop" (giữ container và dữ liệu); không bao giờ xoá volume.
 const stop = () => {
   if (optional('frontend', FRONTEND_DIR, 'FRONTEND_DIR')) compose('frontend', FRONTEND_DIR, ['stop']);
-  compose('9 ứng dụng backend', ROOT, ['-f', 'docker-compose.local.yaml', 'stop']);
+  compose('10 ứng dụng backend', ROOT, ['-f', 'docker-compose.local.yaml', 'stop']);
   if (optional('chatbot', CHATBOT_DIR, 'CHATBOT_DIR')) compose('chatbot', CHATBOT_DIR, ['stop']);
   compose('hạ tầng', ROOT, ['-f', 'docker-compose.provider.yaml', 'stop']);
   console.log('\n✓ Đã dừng cả cửa hàng (dữ liệu còn nguyên).');

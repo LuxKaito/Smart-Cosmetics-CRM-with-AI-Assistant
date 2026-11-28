@@ -97,6 +97,16 @@ describe('MailEventsService: người gửi, Reply-To, logo theo cài đặt c�
     expect(dedup.markSent).toHaveBeenCalledWith('appointment-notification:7');
   });
 
+  it('sự kiện của outbox booking: khoá chống trùng appointment-notification:booking:<outboxId>', async () => {
+    const { service, dedup } = setup(SETTINGS);
+    const booking: AppointmentNotificationEvent = { ...event, kind: 'reminder', outboxSource: 'booking' };
+    await expect(service.handle(KAFKA_TOPIC.APPOINTMENT_NOTIFICATION, booking, buildAppointmentMail)).resolves.toBe(
+      'sent',
+    );
+    expect(dedup.wasSent).toHaveBeenCalledWith('appointment-notification:booking:7');
+    expect(dedup.markSent).toHaveBeenCalledWith('appointment-notification:booking:7');
+  });
+
   it('chưa đọc được cài đặt: thư vẫn gửi với tên mặc định, không có Reply-To', async () => {
     const { service, sender } = setup(null);
     await expect(service.handle(KAFKA_TOPIC.APPOINTMENT_NOTIFICATION, event, buildAppointmentMail)).resolves.toBe(

@@ -54,6 +54,14 @@
           <a href="<%= detailUrl %>" target="_blank" style="display:block;padding:15px 24px;font-family:'Times New Roman',Times,serif;font-size:20px;line-height:26px;font-weight:bold;color:#FFFFFF;text-decoration:none;text-align:center;border-radius:999px;">Xem chi tiết lịch hẹn →</a>
         </td></tr>
       </table>
+      <%# Cửa hàng huỷ lịch (cancelledBy = staff): mời khách đặt lại. %>
+      <% if (typeof rebookUrl !== 'undefined' && rebookUrl) { %>
+      <table role="presentation" cellpadding="0" cellspacing="0" border="0" align="center" style="width:100%;max-width:340px;margin-top:12px;">
+        <tr><td align="center" style="border:2px solid #E8558A;border-radius:999px;">
+          <a href="<%= rebookUrl %>" target="_blank" style="display:block;padding:12px 24px;font-size:16px;line-height:22px;font-weight:bold;color:#E0457B;text-decoration:none;text-align:center;border-radius:999px;">Đặt lịch hẹn mới</a>
+        </td></tr>
+      </table>
+      <% } %>
       <% if (calendarUrl || mapsUrl) { %>
       <p style="margin:14px 0 0;font-size:13px;line-height:20px;color:#8C7480;text-align:center;">
         <% if (calendarUrl) { %><a href="<%= calendarUrl %>" target="_blank" style="color:#E0457B;text-decoration:underline;">Thêm vào Google Calendar</a><% } %>

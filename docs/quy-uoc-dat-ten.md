@@ -9,14 +9,14 @@ Nguyên tắc chung:
 
 ## 1. Docker
 
-| Loại                                   | Mẫu                                                        | Ví dụ                                                                                                            |
-| -------------------------------------- | ---------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| Project compose                        | `cosmetics-<nhóm>`                                         | `cosmetics-provider` (hạ tầng), `cosmetics-apps` (9 ứng dụng backend), `cosmetics-chatbot`, `cosmetics-frontend` |
-| Container                              | `cosmetics-<dịch vụ>`; dịch vụ của chatbot thêm `chatbot-` | `cosmetics-postgres`, `cosmetics-bff`, `cosmetics-chatbot-api`, `cosmetics-chatbot-neo4j`, `cosmetics-frontend`  |
-| Image tự build                         | `cosmetics/<tên>:local`                                    | `cosmetics/bff:local`, `cosmetics/chatbot-api:local`, `cosmetics/frontend:local`                                 |
-| Mạng                                   | `cosmetics-<vai trò>`                                      | `cosmetics-net` (mạng chung của cửa hàng), `cosmetics-chatbot-link` (nối BFF/ai-bridge với chatbot)              |
-| Volume                                 | để compose tự sinh `<project>_<tên>`                       | `cosmetics-provider_postgres_data`, `cosmetics-chatbot_neo4j_data`                                               |
-| Tên dịch vụ trong compose (DNS nội bộ) | tên ngắn, không tiền tố                                    | `postgres`, `kafka`, `bff`, `chatbot-api`                                                                        |
+| Loại                                   | Mẫu                                                        | Ví dụ                                                                                                             |
+| -------------------------------------- | ---------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| Project compose                        | `cosmetics-<nhóm>`                                         | `cosmetics-provider` (hạ tầng), `cosmetics-apps` (10 ứng dụng backend), `cosmetics-chatbot`, `cosmetics-frontend` |
+| Container                              | `cosmetics-<dịch vụ>`; dịch vụ của chatbot thêm `chatbot-` | `cosmetics-postgres`, `cosmetics-bff`, `cosmetics-chatbot-api`, `cosmetics-chatbot-neo4j`, `cosmetics-frontend`   |
+| Image tự build                         | `cosmetics/<tên>:local`                                    | `cosmetics/bff:local`, `cosmetics/chatbot-api:local`, `cosmetics/frontend:local`                                  |
+| Mạng                                   | `cosmetics-<vai trò>`                                      | `cosmetics-net` (mạng chung của cửa hàng), `cosmetics-chatbot-link` (nối BFF/ai-bridge với chatbot)               |
+| Volume                                 | để compose tự sinh `<project>_<tên>`                       | `cosmetics-provider_postgres_data`, `cosmetics-chatbot_neo4j_data`                                                |
+| Tên dịch vụ trong compose (DNS nội bộ) | tên ngắn, không tiền tố                                    | `postgres`, `kafka`, `bff`, `chatbot-api`                                                                         |
 
 Mọi compose khai báo `name:` ở đầu file và `container_name:` cho từng dịch vụ, để tên không phụ thuộc vào tên thư mục.
 
@@ -38,7 +38,7 @@ LuxBerry dùng cổng gốc. Project khác trên máy dùng trùng vài cổng, 
 | Redis chatbot              | 6379        | 6379                | `REDIS_URL` của chatbot                |
 | Neo4j (Browser / Bolt)     | 7474 / 7687 | 7474 / 7687         | `NEO4J_URI` của chatbot                |
 
-Cổng chỉ dùng trong mạng Docker (không mở ra máy): HTTP 3301–3305, 3296–3298; TCP giữa dịch vụ 4401–4406; gRPC 5100–5101.
+Cổng chỉ dùng trong mạng Docker (không mở ra máy): HTTP 3301–3305, 3296–3299 (booking 3299); TCP giữa dịch vụ 4401–4407 (booking 4407); gRPC 5100–5101.
 
 Trùng với project khác trên máy (28/11/2026):
 

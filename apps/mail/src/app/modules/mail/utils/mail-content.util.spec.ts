@@ -405,6 +405,89 @@ describe('thư lịch hẹn tư vấn', () => {
       'appointment-notification:43',
     );
   });
+
+  it('dedupKey của outbox booking có namespace riêng: cùng số với outbox chatbot cũ vẫn là thư khác', () => {
+    const booking = appointment({ outboxSource: 'booking' });
+    expect(dedupKey(KAFKA_TOPIC.APPOINTMENT_NOTIFICATION, booking)).toBe('appointment-notification:booking:42');
+    expect(dedupKey(KAFKA_TOPIC.APPOINTMENT_NOTIFICATION, booking)).not.toBe(
+      dedupKey(KAFKA_TOPIC.APPOINTMENT_NOTIFICATION, appointment()),
+    );
+  });
+
+  describe('reminder: thư nhắc lịch', () => {
+    // Cron của booking chạy khoảng 24 giờ trước giờ hẹn (09:00 Chủ Nhật 06/12).
+    const NOW = new Date('2026-12-05T09:15:00+07:00');
+
+    it('tiêu đề "Nhắc lịch hẹn ngày mai · HH:mm …", bảng thông tin, vẫn mời thêm vào lịch và chỉ đường', () => {
+      const mail = buildAppointmentMail(appointment({ kind: 'reminder', outboxSource: 'booking' }), CONTEXT, NOW);
+      expect(mail?.subject).toBe('Nhắc lịch hẹn ngày mai · 09:00 Chủ Nhật 06/12 · LuxBerry Beauty');
+      const body = html(mail);
+      [
+        'Sắp tới lịch tư vấn',
+        'Hẹn gặp bạn tại buổi tư vấn sắp tới',
+        'cửa hàng xin nhắc lịch hẹn tư vấn sắp tới của bạn.',
+        'Chủ Nhật, 06/12/2026',
+        '09:00 – 09:30',
+        'LH-20261206-001',
+        'Thêm vào Google Calendar',
+        'Chỉ đường',
+        'Đến sớm 5–10 phút',
+        'vì đã đặt lịch tư vấn',
+      ].forEach((text) => expect(body).toContain(text));
+      expect(body).not.toContain('line-through');
+      expect(body).not.toContain('Đặt lịch hẹn mới');
+    });
+
+    it('relay phát trễ sang chính ngày hẹn: "hôm nay"; xa hơn: in ngày', () => {
+      const late = buildAppointmentMail(
+        appointment({ kind: 'reminder' }),
+        CONTEXT,
+        new Date('2026-12-06T07:00:00+07:00'),
+      );
+      expect(late?.subject).toBe('Nhắc lịch hẹn hôm nay · 09:00 Chủ Nhật 06/12 · LuxBerry Beauty');
+      const early = buildAppointmentMail(
+        appointment({ kind: 'reminder' }),
+        CONTEXT,
+        new Date('2026-12-04T09:00:00+07:00'),
+      );
+      expect(early?.subject).toBe('Nhắc lịch hẹn ngày 06/12 · 09:00 Chủ Nhật 06/12 · LuxBerry Beauty');
+    });
+  });
+
+  describe('cancelled do nhân viên huỷ (cancelledBy = staff)', () => {
+    const staffCancelled = appointment({
+      kind: 'cancelled',
+      cancelReason: 'Chuyên viên nghỉ ốm',
+      cancelledBy: 'staff',
+      outboxSource: 'booking',
+    });
+
+    it('nói rõ cửa hàng huỷ, nêu lý do, xin lỗi và mời đặt lại', () => {
+      const mail = buildAppointmentMail(staffCancelled, CONTEXT);
+      expect(mail?.subject).toBe('Đã huỷ lịch hẹn · 09:00 Chủ Nhật 06/12 · LuxBerry Beauty');
+      const body = html(mail);
+      [
+        'LuxBerry Beauty đã huỷ lịch tư vấn của bạn',
+        'LuxBerry Beauty đã huỷ lịch hẹn của bạn vì lý do: Chuyên viên nghỉ ốm.',
+        'mời bạn đặt lại lịch vào thời gian phù hợp',
+        'Lý do huỷ',
+        'Đặt lịch hẹn mới',
+        'href="http://localhost:3000/dat-lich"',
+      ].forEach((text) => expect(body).toContain(text));
+      expect(body).toMatch(/line-through;">09:00 – 09:30</);
+      expect(body).not.toContain('theo yêu cầu');
+      expect(body).not.toContain('Thêm vào Google Calendar');
+    });
+
+    it('khách tự huỷ: vẫn là thư "theo yêu cầu", không có nút đặt lại', () => {
+      const body = html(
+        buildAppointmentMail(appointment({ kind: 'cancelled', cancelReason: 'Bận', cancelledBy: 'customer' }), CONTEXT),
+      );
+      expect(body).toContain('đã được huỷ theo yêu cầu');
+      expect(body).not.toContain('Đặt lịch hẹn mới');
+      expect(body).not.toContain('/dat-lich');
+    });
+  });
 });
 
 // jest.config.cts đặt TZ=UTC cho cả bộ test của mail, giống container.

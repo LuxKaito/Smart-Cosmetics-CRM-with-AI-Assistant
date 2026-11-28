@@ -9,8 +9,8 @@ export enum KAFKA_TOPIC {
   ORDER_CONFIRMED = 'order-confirmed',
   ORDER_STATUS_CHANGED = 'order-status-changed',
   /**
-   * Thư lịch hẹn tư vấn (đặt / đổi / huỷ): chatbot ghi `notification_outbox` cùng transaction với lịch hẹn, ai-bridge đọc
-   * outbox và phát sự kiện này, dịch vụ `mail` gửi thư. Một sự kiện = một thư.
+   * Thư lịch hẹn tư vấn (đặt / đổi / huỷ / nhắc): dịch vụ booking ghi `notification_outbox` cùng transaction với lịch hẹn
+   * và tự phát sự kiện này (trước đây: outbox của chatbot, ai-bridge phát); dịch vụ `mail` gửi thư. Một sự kiện = một thư.
    */
   APPOINTMENT_NOTIFICATION = 'appointment-notification',
   /**
@@ -38,4 +38,6 @@ export enum KAFKA_CLIENT {
   ORDER = 'order',
   USER_ACCESS = 'user-access',
   CATALOG = 'catalog',
+  /** Dịch vụ booking: relay của `notification_outbox` phát `appointment-notification`. */
+  BOOKING = 'booking',
 }

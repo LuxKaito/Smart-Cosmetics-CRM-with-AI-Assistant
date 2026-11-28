@@ -295,7 +295,7 @@ const APPOINTMENT_KINDS: Record<
     intro: 'lịch hẹn của bạn đã được huỷ theo yêu cầu.',
     footerReason: 'huỷ lịch tư vấn',
   },
-  // Thư nhắc của dịch vụ booking; mẫu chi tiết (và thư huỷ do nhân viên, cancelledBy = staff) làm ở Task B2.
+  // Thư nhắc của dịch vụ booking (cron 15 phút, khoảng 24 giờ trước giờ hẹn); tiêu đề do buildAppointmentMail dựng.
   reminder: {
     subject: 'Nhắc lịch hẹn',
     statusLabel: 'Sắp tới lịch tư vấn',
@@ -303,10 +303,34 @@ const APPOINTMENT_KINDS: Record<
     pillBg: '#FDE6EE',
     dotBg: '#E0457B',
     dot: '◷',
-    headline: () => ['Bạn có lịch tư vấn sắp tới'],
-    intro: 'cửa hàng xin nhắc lịch hẹn sắp tới của bạn.',
+    headline: () => ['Hẹn gặp bạn tại buổi tư vấn sắp tới'],
+    intro: 'cửa hàng xin nhắc lịch hẹn tư vấn sắp tới của bạn.',
     footerReason: 'đặt lịch tư vấn',
   },
+};
+
+/**
+ * Thư huỷ do NHÂN VIÊN huỷ (`cancelledBy = 'staff'`): nói rõ cửa hàng huỷ, nêu lý do, xin lỗi và mời đặt lại; còn lại
+ * giống thư huỷ của khách.
+ */
+const STAFF_CANCELLED = {
+  headline: (shopName: string) => [`${shopName} đã huỷ lịch tư vấn của bạn`],
+  intro: (shopName: string, reason: string | null) =>
+    `${shopName} đã huỷ lịch hẹn của bạn${reason ? ` vì lý do: ${reason}` : ''}. ` +
+    'Rất xin lỗi vì sự bất tiện này, mời bạn đặt lại lịch vào thời gian phù hợp.',
+  footerReason: 'đặt lịch tư vấn',
+};
+
+/** Ngày yyyy-mm-dd theo giờ Việt Nam của các phần ngày giờ. */
+const dayKeyOf = (parts: VnDateParts): string => `${parts.year}-${parts.month}-${parts.day}`;
+
+/** "ngày mai" / "hôm nay" / "ngày dd/MM" của giờ hẹn, so với lúc dựng thư (giờ Việt Nam). */
+const reminderDayLabel = (start: VnDateParts, now: Date): string => {
+  const today = vnPartsOf(now.toISOString());
+  const tomorrow = vnPartsOf(new Date(now.getTime() + 24 * 60 * 60 * 1000).toISOString());
+  if (tomorrow && dayKeyOf(start) === dayKeyOf(tomorrow)) return 'ngày mai';
+  if (today && dayKeyOf(start) === dayKeyOf(today)) return 'hôm nay';
+  return `ngày ${start.day}/${start.month}`;
 };
 
 /** Một dòng của bảng thông tin lịch hẹn; `struck`: gạch ngang (giờ cũ, giờ đã huỷ). */
@@ -345,17 +369,25 @@ export const googleCalendarUrl = (
 };
 
 /**
- * appointment-notification: thư đặt / đổi / huỷ lịch tư vấn (mẫu `appointment`), nội dung như mẫu thư cũ của chatbot.
- * Tiêu đề: "{Xác nhận lịch hẹn|Lịch hẹn đã đổi|Đã huỷ lịch hẹn} · HH:mm {Thứ} dd/MM · {tên cửa hàng}", theo giờ Việt Nam.
+ * appointment-notification: thư đặt / đổi / huỷ / nhắc lịch tư vấn (mẫu `appointment`), nội dung như mẫu thư cũ của chatbot.
+ * Tiêu đề: "{Xác nhận lịch hẹn|Lịch hẹn đã đổi|Đã huỷ lịch hẹn} · HH:mm {Thứ} dd/MM · {tên cửa hàng}", theo giờ Việt Nam;
+ * thư nhắc: "Nhắc lịch hẹn ngày mai · HH:mm {Thứ} dd/MM · {tên cửa hàng}" ("hôm nay" khi relay phát trễ sang ngày hẹn).
+ * Nhân viên huỷ (`cancelledBy = 'staff'`): "{cửa hàng} đã huỷ lịch… vì lý do…", kèm nút mời đặt lại.
  * Chưa đọc được cài đặt cửa hàng: bỏ dòng Địa điểm, link "Chỉ đường" và hotline chứ không tự đoán.
+ * `now`: lúc dựng thư, chỉ dùng để chọn "ngày mai" / "hôm nay" cho thư nhắc.
  */
-export const buildAppointmentMail = (event: AppointmentNotificationEvent, shop: MailContext): MailMessage | null => {
+export const buildAppointmentMail = (
+  event: AppointmentNotificationEvent,
+  shop: MailContext,
+  now: Date = new Date(),
+): MailMessage | null => {
   const to = recipient(event.email);
   const kind = APPOINTMENT_KINDS[event.kind];
   const start = vnPartsOf(event.startsAt);
   const end = vnPartsOf(event.endsAt);
   if (!to || !kind || !start || !end || !event.appointmentId) return null;
   const cancelled = event.kind === 'cancelled';
+  const byStaff = cancelled && event.cancelledBy === 'staff';
   const code = event.appointmentId;
   const serviceName = event.serviceName || 'Tư vấn chăm sóc da';
   const dayLabel = dayLabelOf(start);
@@ -387,9 +419,15 @@ export const buildAppointmentMail = (event: AppointmentNotificationEvent, shop: 
     .filter(Boolean)
     .join(' hoặc ');
   const startTime = `${start.hour}:${start.minute}`;
+  const subject = event.kind === 'reminder' ? `${kind.subject} ${reminderDayLabel(start, now)}` : kind.subject;
+  const reason = blankToNull(event.cancelReason);
+  // Thư nhắc và thư cửa hàng huỷ không do khách vừa thao tác: "vì đã đặt lịch", các thư khác "vì vừa đặt / đổi / huỷ".
+  const footerReason = byStaff
+    ? `đã ${STAFF_CANCELLED.footerReason}`
+    : `${event.kind === 'reminder' ? 'đã' : 'vừa'} ${kind.footerReason}`;
   return {
     to,
-    subject: `${kind.subject} · ${startTime} ${start.weekday} ${start.day}/${start.month} · ${shop.shopName}`,
+    subject: `${subject} · ${startTime} ${start.weekday} ${start.day}/${start.month} · ${shop.shopName}`,
     template: 'appointment',
     data: {
       cancelled,
@@ -399,16 +437,18 @@ export const buildAppointmentMail = (event: AppointmentNotificationEvent, shop: 
       pillBg: kind.pillBg,
       dotBg: kind.dotBg,
       dot: kind.dot,
-      headline: kind.headline(shop.shopName),
-      greeting: `Xin chào ${event.customerName || to}, ${kind.intro}`,
+      headline: byStaff ? STAFF_CANCELLED.headline(shop.shopName) : kind.headline(shop.shopName),
+      greeting: `Xin chào ${event.customerName || to}, ${byStaff ? STAFF_CANCELLED.intro(shop.shopName, reason) : kind.intro}`,
       rows,
       detailUrl: `${shop.frontendUrl}/appointments/${encodeURIComponent(code)}`,
       // Lịch đã huỷ thì không mời thêm vào lịch hay chỉ đường nữa.
       calendarUrl: cancelled ? '' : googleCalendarUrl({ ...event, serviceName }, shop),
       mapsUrl: cancelled ? '' : (shop.mapsUrl ?? ''),
+      // Cửa hàng huỷ lịch: mời khách đặt lại (trang đặt lịch /dat-lich của frontend).
+      rebookUrl: byStaff ? `${shop.frontendUrl}/dat-lich` : '',
       support: `Nếu cần hỗ trợ hoặc đổi lịch, vui lòng liên hệ ${shop.shopName}${contacts ? ` (${contacts})` : ''}.`,
       footerReason:
-        `Bạn nhận thư này vì vừa ${kind.footerReason} bằng tài khoản ${shop.shopName} của mình (mã lịch ${code}). ` +
+        `Bạn nhận thư này vì ${footerReason} bằng tài khoản ${shop.shopName} của mình (mã lịch ${code}). ` +
         'Đây là thư giao dịch, không phải thư quảng cáo.',
       preheader: `${serviceName} · ${dayLabel} lúc ${startTime} tại ${shop.shopName}. Mã lịch ${code}.`,
     },
@@ -431,9 +471,10 @@ export const dedupKey = (topic: KAFKA_TOPIC, payload: object): string => {
       return `${topic}:${createHash('sha256').update(`${event.email}|${event.verifyUrl}`).digest('hex').slice(0, 32)}`;
     case KAFKA_TOPIC.ORDER_STATUS_CHANGED:
       return `${topic}:${event.orderCode}:${event.status}`;
-    // Một dòng outbox của chatbot = một thư; ai-bridge phát lại cùng dòng (lỗi giữa chừng) vẫn ra cùng khoá.
+    // Một dòng outbox = một thư; phát lại cùng dòng (lỗi giữa chừng) vẫn ra cùng khoá. Outbox của booking đánh số lại từ 1
+    // nên có namespace riêng (`:booking:`), không trùng khoá cũ `appointment-notification:<id>` của outbox chatbot.
     case KAFKA_TOPIC.APPOINTMENT_NOTIFICATION:
-      return `${topic}:${event.outboxId}`;
+      return event.outboxSource === 'booking' ? `${topic}:booking:${event.outboxId}` : `${topic}:${event.outboxId}`;
     default:
       return `${topic}:${event.orderCode}`;
   }

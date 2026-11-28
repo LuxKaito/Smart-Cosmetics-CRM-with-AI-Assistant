@@ -86,11 +86,12 @@ export interface OrderEvent {
 }
 
 /**
- * appointment-notification: một thư lịch hẹn tư vấn (đặt / đổi / huỷ). Chatbot ghi `notification_outbox` cùng
- * transaction với lịch hẹn; ai-bridge đọc outbox rồi phát sự kiện này; dịch vụ `mail` gửi thư.
+ * appointment-notification: một thư lịch hẹn tư vấn (đặt / đổi / huỷ / nhắc). Dịch vụ booking ghi `notification_outbox`
+ * cùng transaction với lịch hẹn rồi tự phát sự kiện này (outbox cũ của chatbot do ai-bridge phát, còn chạy tới Task B4);
+ * dịch vụ `mail` gửi thư.
  */
 export interface AppointmentNotificationEvent {
-  /** Khoá của dòng outbox: dùng chống gửi trùng (`appointment-notification:<outboxId>`). */
+  /** Khoá của dòng outbox: dùng chống gửi trùng (xem `outboxSource`). */
   outboxId: number;
   /** `reminder`: thư nhắc lịch trước giờ hẹn (cron của dịch vụ booking). */
   kind: 'confirmed' | 'rescheduled' | 'cancelled' | 'reminder';
@@ -112,4 +113,10 @@ export interface AppointmentNotificationEvent {
   cancelReason: string | null;
   /** Ai huỷ lịch: khách tự huỷ hay nhân viên huỷ; null khi kind khác cancelled. */
   cancelledBy: 'customer' | 'staff' | null;
+  /**
+   * Outbox đã phát sự kiện. `booking`: `notification_outbox` của dịch vụ booking, mail chống trùng theo khoá
+   * `appointment-notification:booking:<outboxId>`. Không có: outbox cũ của chatbot (ai-bridge phát), khoá
+   * `appointment-notification:<outboxId>`. Hai outbox đánh số riêng nên khoá phải tách namespace.
+   */
+  outboxSource?: 'booking';
 }
