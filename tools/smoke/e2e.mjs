@@ -369,6 +369,41 @@ check(
   memory.status === 200 && Array.isArray(memory.json) && appointments.status === 200 && Array.isArray(appointments.json) && guestAppointments.status === 401,
   `memory ${memory.status}, appointments ${appointments.status}, vãng lai ${guestAppointments.status}`,
 );
+// ---------- Đặt lịch tư vấn trên web (service booking): đặt → đổi giờ → nhân viên thấy → huỷ, thư tới Mailpit ----------
+const services = await new Session().call('GET', '/appointments/services');
+const service = services.data?.[0];
+check('khách vãng lai xem dịch vụ tư vấn', services.status === 200 && Boolean(service?.code), brief(services));
+const vnDate = (offsetDays) =>
+  new Date(Date.now() + offsetDays * 86_400_000).toLocaleDateString('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' });
+// Ngày đầu tiên (từ ngày mai) còn ít nhất hai khung trống: một để đặt, một để đổi giờ.
+let freeSlots = [];
+let bookingDay = '';
+for (let offset = 1; offset <= 7 && freeSlots.length < 2; offset += 1) {
+  bookingDay = vnDate(offset);
+  const slots = await new Session().call('GET', `/appointments/slots?service=${service?.code}&date=${bookingDay}`);
+  freeSlots = (slots.data?.slots ?? []).filter((s) => s.available);
+}
+check('xem khung giờ trống', freeSlots.length >= 2, `${bookingDay}: ${freeSlots.length} khung trống`);
+const booked = await customer.call('POST', '/appointments', {
+  serviceCode: service?.code,
+  startsAt: freeSlots.at(-1)?.startsAt,
+  note: 'Lịch thử của e2e',
+});
+const bookingCode = booked.data?.code;
+check('khách đặt lịch trên web', booked.status === 201 && /^LH-\d{8}-\d{3}$/.test(bookingCode ?? ''), `${brief(booked)} ${bookingCode ?? ''}`);
+const myBookings = await customer.call('GET', '/appointments/my');
+check('lịch vừa đặt có trong "Lịch hẹn của tôi"', (myBookings.data?.items ?? []).some((a) => a.code === bookingCode), brief(myBookings));
+const moved = await customer.call('PATCH', `/appointments/${bookingCode}/reschedule`, { startsAt: freeSlots.at(-2)?.startsAt });
+check('khách đổi giờ, giữ mã lịch', moved.status === 200 && moved.data?.code === bookingCode && moved.data?.startsAt === freeSlots.at(-2)?.startsAt, brief(moved));
+const staffDay = await staff.call('GET', `/staff/appointments?date=${bookingDay}`);
+check('nhân viên thấy lịch trong ngày', (staffDay.data?.items ?? []).some((a) => a.code === bookingCode), brief(staffDay));
+const cancelled = await customer.call('PATCH', `/appointments/${bookingCode}/cancel`, { reason: 'Lịch thử của e2e, huỷ ngay' });
+check('khách huỷ lịch (bắt buộc lý do)', cancelled.status === 200 && cancelled.data?.status === 'cancelled', brief(cancelled));
+const bookingMails = await waitFor(async () => {
+  const found = await mailpitSearch(`to:"${email}" subject:"lịch hẹn"`);
+  return found.length >= 3 ? found : undefined;
+}, { timeoutMs: 60_000 });
+check('thư xác nhận, đổi giờ, huỷ lịch tới Mailpit', (bookingMails?.length ?? 0) >= 3, (bookingMails ?? []).map((m) => m.Subject.split(' · ')[0]).join(', '));
 const chatbotDirect = (env.CHATBOT_URL || 'http://localhost:8000').replace(/\/+$/, '');
 const devLogin = await fetch(`${chatbotDirect}/api/v1/auth/dev-login`, { method: 'POST' }).catch(() => null);
 check('chatbot không mở đường đăng nhập thử (APP_ENV=production)', devLogin?.status === 404, `${devLogin?.status ?? 'không gọi được'}`);
