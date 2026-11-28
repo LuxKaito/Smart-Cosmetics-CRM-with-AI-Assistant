@@ -2,11 +2,14 @@ import { ORDER_STATUS, PAYMENT_METHOD, PAYMENT_STATUS } from '@common/constants/
 import { PAYMENT_RECORD_STATUS } from '../../payment/entities/payment.entity';
 import {
   checkCustomerCancel,
+  checkMarkRefunded,
+  checkPaymentCancel,
   checkTransition,
   formatOrderCode,
   formatShippingAddress,
   paymentAfterCancel,
   paymentStatusAfterDelivery,
+  refundHistoryReason,
   statusGroupOf,
   VISIBLE_ORDER_STATUSES,
 } from './order-state.util';
@@ -178,5 +181,64 @@ describe('formatShippingAddress', () => {
     expect(
       formatShippingAddress({ shipAddressLine: 'Nhận tại cửa hàng', shipWard: '', shipDistrict: '', shipProvince: '' }),
     ).toBe('Nhận tại cửa hàng');
+  });
+});
+
+describe('checkMarkRefunded ("Đã hoàn tiền" của nhân viên)', () => {
+  it('đơn đang cần hoàn: được ghi', () => {
+    expect(checkMarkRefunded({ refundRequired: true, refundedAt: null })).toBeNull();
+    // Hoàn phần thừa trước, đơn bị huỷ sau nên lại cần hoàn phần còn lại: ghi tiếp được.
+    expect(checkMarkRefunded({ refundRequired: true, refundedAt: new Date() })).toBeNull();
+  });
+
+  it('gọi lặp khi đã hoàn: ORDER_ALREADY_REFUNDED', () => {
+    expect(checkMarkRefunded({ refundRequired: false, refundedAt: new Date() })).toBe('ORDER_ALREADY_REFUNDED');
+  });
+
+  it('đơn không cần hoàn: ORDER_REFUND_NOT_REQUIRED', () => {
+    expect(checkMarkRefunded({ refundRequired: false, refundedAt: null })).toBe('ORDER_REFUND_NOT_REQUIRED');
+  });
+
+  it('đơn có khoản thừa chưa hoàn (ghi nhận trước khi chuyển thừa bật cờ) vẫn ghi được', () => {
+    expect(checkMarkRefunded({ refundRequired: false, refundedAt: null }, true)).toBeNull();
+  });
+
+  it('lịch sử ghi lý do kèm mã tham chiếu', () => {
+    expect(refundHistoryReason('FT26333123')).toBe('Đã hoàn tiền: FT26333123');
+  });
+});
+
+describe('checkPaymentCancel ("Huỷ thanh toán" ở trang QR)', () => {
+  const sepay = { orderStatus: S.PENDING_PAYMENT, paymentMethod: PAYMENT_METHOD.SEPAY };
+  const pending = { status: PAYMENT_RECORD_STATUS.PENDING, paidAmount: 0 };
+
+  it('đơn SePay đang chờ, chưa nhận đồng nào: huỷ được', () => {
+    expect(checkPaymentCancel(sepay, pending)).toBeNull();
+  });
+
+  it('đã nhận một phần hoặc đủ tiền: không huỷ ở đường này', () => {
+    expect(checkPaymentCancel(sepay, { ...pending, paidAmount: 50_000 })).toBe('PAYMENT_CANNOT_BE_CANCELLED');
+    expect(
+      checkPaymentCancel(
+        { ...sepay, orderStatus: S.PENDING_CONFIRMATION },
+        { status: PAYMENT_RECORD_STATUS.PAID, paidAmount: 250_000 },
+      ),
+    ).toBe('PAYMENT_CANNOT_BE_CANCELLED');
+  });
+
+  it('đơn COD hoặc không có bản ghi thanh toán: không huỷ ở đường này', () => {
+    expect(checkPaymentCancel({ ...sepay, paymentMethod: PAYMENT_METHOD.COD }, pending)).toBe(
+      'PAYMENT_CANNOT_BE_CANCELLED',
+    );
+    expect(checkPaymentCancel(sepay, null)).toBe('PAYMENT_CANNOT_BE_CANCELLED');
+  });
+
+  it('đơn đã huỷ (bấm lại, hết hạn vừa huỷ): coi như xong, không lỗi', () => {
+    expect(
+      checkPaymentCancel(
+        { ...sepay, orderStatus: S.CANCELLED },
+        { ...pending, status: PAYMENT_RECORD_STATUS.CANCELLED },
+      ),
+    ).toBe('ALREADY_CANCELLED');
   });
 });

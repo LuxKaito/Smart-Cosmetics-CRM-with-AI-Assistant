@@ -9,8 +9,10 @@ import { ProcessId } from '@common/decorators/process-id.decorator';
 import { UserData } from '@common/decorators/user-data.decorator';
 import { AuthorizedUser } from '@common/interfaces/common/authorized-user.interface';
 import {
+  MarkRefundedDto,
   OrderDetailResponseDto,
   StaffCancelOrderDto,
+  StaffOrderDetailResponseDto,
   StaffOrderListQueryDto,
   StaffOrderListResponseDto,
   UpdateOrderStatusDto,
@@ -20,9 +22,11 @@ import {
   OrderDetailTcpResponse,
   StaffOrderCancelTcpRequest,
   StaffOrderConfirmTcpRequest,
+  StaffOrderDetailTcpResponse,
   StaffOrderGetOneTcpRequest,
   StaffOrderListTcpRequest,
   StaffOrderListTcpResponse,
+  StaffOrderMarkRefundedTcpRequest,
   StaffOrderUpdateStatusTcpRequest,
 } from '@common/interfaces/tcp/order';
 import { BffOrderConfig, bffOrderConfig } from '../../order/client/bff-order.config';
@@ -54,12 +58,41 @@ export class StaffOrderController {
 
   @Get(':id')
   @Permissions([PERMISSION.ORDER_GET_ALL])
-  @ApiOperation({ summary: 'Chi tiết đơn kèm lịch sử trạng thái' })
-  @ApiOkResponse({ type: OrderDetailResponseDto })
+  @ApiOperation({
+    summary: 'Chi tiết đơn kèm lịch sử trạng thái, thông tin hoàn tiền và khối thanh toán (mã LB…, các khoản tiền)',
+  })
+  @ApiOkResponse({ type: StaffOrderDetailResponseDto })
   getOne(@Param('id') id: string, @ProcessId() processId: string) {
     return this.orderClient
-      .send<OrderDetailTcpResponse, StaffOrderGetOneTcpRequest>(TCP_REQUEST_MESSAGE.ORDER.STAFF_GET_ONE, id, processId)
-      .pipe(map((data) => new ResponseDto<OrderDetailResponseDto>({ data })));
+      .send<StaffOrderDetailTcpResponse, StaffOrderGetOneTcpRequest>(
+        TCP_REQUEST_MESSAGE.ORDER.STAFF_GET_ONE,
+        id,
+        processId,
+      )
+      .pipe(map((data) => new ResponseDto<StaffOrderDetailResponseDto>({ data })));
+  }
+
+  @Patch(':id/mark-refunded')
+  @Permissions([PERMISSION.PAYMENT_RECONCILE])
+  @ApiOperation({
+    summary:
+      'Ghi nhận đã hoàn tiền tay cho đơn đang "Cần hoàn tiền" (mã tham chiếu lệnh chuyển, ghi chú); trạng thái đơn giữ ' +
+      'nguyên. Đơn không cần hoàn hoặc đã hoàn: 409',
+  })
+  @ApiOkResponse({ type: StaffOrderDetailResponseDto })
+  markRefunded(
+    @Param('id') id: string,
+    @Body() body: MarkRefundedDto,
+    @UserData() user: AuthorizedUser,
+    @ProcessId() processId: string,
+  ) {
+    return this.orderClient
+      .send<StaffOrderDetailTcpResponse, StaffOrderMarkRefundedTcpRequest>(
+        TCP_REQUEST_MESSAGE.ORDER.STAFF_MARK_REFUNDED,
+        { orderCode: id, staffId: user.id, staffEmail: user.email, bankReference: body.bankReference, note: body.note },
+        processId,
+      )
+      .pipe(map((data) => new ResponseDto<StaffOrderDetailResponseDto>({ data })));
   }
 
   @Patch(':id/confirm')

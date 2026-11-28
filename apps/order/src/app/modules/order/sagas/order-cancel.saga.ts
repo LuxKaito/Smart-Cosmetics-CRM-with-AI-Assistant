@@ -33,6 +33,8 @@ export interface CancelRequest {
   cause: CancelCause;
   /** Đường "từ chối đơn" của nhân viên: chỉ áp dụng cho đơn đang chờ xác nhận. */
   rejectOnly?: boolean;
+  /** "Huỷ thanh toán" ở trang QR: chỉ huỷ khi thanh toán còn chờ và chưa nhận đồng nào (kiểm sau khi khoá). */
+  requireNothingPaid?: boolean;
 }
 
 export interface OrderCancelContext {
@@ -98,7 +100,7 @@ export class OrderCancelSaga {
     }
 
     const payment = await this.paymentRepository.lockByOrderId(order.id, manager);
-    this.assertCancellable(order, request, payment?.status ?? null, payment?.dueAt ?? null);
+    this.assertCancellable(order, request, payment);
 
     const after = paymentAfterCancel(
       { paymentStatus: order.paymentStatus, paidAmount: payment?.paidAmount ?? 0 },
@@ -127,12 +129,22 @@ export class OrderCancelSaga {
   private assertCancellable(
     order: Order,
     request: CancelRequest,
-    paymentStatus: PAYMENT_RECORD_STATUS | null,
-    dueAt: Date | null,
+    payment: { status: PAYMENT_RECORD_STATUS; dueAt: Date | null; paidAmount: number } | null,
   ): void {
+    const paymentStatus = payment?.status ?? null;
+    const dueAt = payment?.dueAt ?? null;
     if (request.actor === 'CUSTOMER') {
       const error = checkCustomerCancel(order);
       if (error) throw rpcError(ERROR_CODE[error], HttpStatus.BAD_REQUEST, { orderStatus: order.orderStatus });
+      // Tiền có thể vừa về giữa lúc khách bấm và lúc có khoá: đã nhận dù một đồng thì không huỷ ở đường này.
+      if (
+        request.requireNothingPaid &&
+        (paymentStatus !== PAYMENT_RECORD_STATUS.PENDING || (payment?.paidAmount ?? 0) > 0)
+      )
+        throw rpcError(ERROR_CODE.PAYMENT_CANNOT_BE_CANCELLED, HttpStatus.CONFLICT, {
+          orderStatus: order.orderStatus,
+          paidAmount: payment?.paidAmount ?? 0,
+        });
       return;
     }
 

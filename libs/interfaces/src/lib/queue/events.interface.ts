@@ -88,6 +88,19 @@ export interface OrderEvent {
   reason?: string | null;
   /** Thông tin chuyển khoản, có ở order-created khi paymentMethod = SEPAY. */
   payment?: { qrUrl: string; transferContent: string; amount: number; dueAt: string } | null;
+  /**
+   * Biên nhận chuyển khoản, có ở order-paid khi paymentMethod = SEPAY: mã thanh toán (LB…) và mã tham chiếu ngân hàng
+   * của các khoản đã ghi vào đơn (khách có thể chuyển nhiều lần).
+   */
+  paymentReceipt?: { transferContent: string; bankReferences: string[] } | null;
+  /** ISO; lần ghi gần nhất vào dòng đơn. */
+  updatedAt?: string;
+  /**
+   * ISO; lần gần nhất nhân viên ghi nhận "Đã hoàn tiền" (ghi cùng `updatedAt`). Sự kiện order-status-changed phát khi ghi
+   * nhận hoàn tiền mang trạng thái đơn KHÔNG đổi: `refundedAt` bằng `updatedAt` nghĩa là việc ghi cuối cùng là hoàn tiền,
+   * mail dựa vào đó để không gửi lại thư trạng thái (đã huỷ, đã giao...) đã gửi trước đó.
+   */
+  refundedAt?: string | null;
 }
 
 /**

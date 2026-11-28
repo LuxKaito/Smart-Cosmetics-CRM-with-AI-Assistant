@@ -20,7 +20,7 @@ export class OrderEventPublisher {
   publish(
     topic: KAFKA_TOPIC,
     order: Order,
-    extras: Pick<OrderEvent, 'invoiceFileUrl' | 'reason' | 'payment'> = {},
+    extras: Pick<OrderEvent, 'invoiceFileUrl' | 'reason' | 'payment' | 'paymentReceipt'> = {},
   ): void {
     // Khoá phân vùng là mã đơn: các sự kiện của cùng một đơn giữ đúng thứ tự.
     void this.kafkaService

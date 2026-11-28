@@ -1,6 +1,7 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import {
+  IsBoolean,
   IsDateString,
   IsIn,
   IsInt,
@@ -20,6 +21,14 @@ import {
   PAYMENT_METHOD,
   PAYMENT_STATUS,
 } from '@common/constants/enum/order.enum';
+import {
+  BANK_TRANSFER_ISSUES,
+  BANK_TRANSFER_STATUSES,
+  BankTransferIssue,
+  BankTransferStatus,
+  PAYMENT_RECORD_STATUSES,
+  PaymentRecordStatus,
+} from '../payment/payment.dto';
 import { PaginationDto } from '../product/product.dto';
 
 const trim = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value);
@@ -167,6 +176,44 @@ export class OrderStatusHistoryDto {
   createdAt: string;
 }
 
+/** Một khoản tiền SePay đã ghi vào thanh toán của đơn, phần khách được xem. */
+export class OrderTransferDto {
+  @ApiPropertyOptional({ nullable: true, type: String, description: 'Mã tham chiếu của ngân hàng (FT…)' })
+  referenceCode: string | null;
+
+  @ApiProperty()
+  amount: number;
+
+  @ApiPropertyOptional({ nullable: true, type: String, description: 'ISO 8601; giờ giao dịch ngân hàng báo' })
+  transactionDate: string | null;
+}
+
+/** Phần chung của khối thanh toán (khách và nhân viên). */
+export class OrderPaymentSummaryDto {
+  @ApiPropertyOptional({
+    nullable: true,
+    type: String,
+    example: 'LB001430',
+    description: 'Mã thanh toán (nội dung chuyển khoản); null với COD',
+  })
+  transferContent: string | null;
+
+  @ApiProperty({ description: 'Tổng đã nhận' })
+  paidAmount: number;
+
+  @ApiProperty({ description: 'Số còn thiếu' })
+  remaining: number;
+}
+
+/**
+ * Khối thanh toán ở chi tiết đơn của khách. Chỉ khoản tiền đã ghi vào đơn mới có ở đây (khoản về sau khi đơn huỷ chưa
+ * gắn vào đơn nào).
+ */
+export class OrderPaymentDto extends OrderPaymentSummaryDto {
+  @ApiProperty({ type: [OrderTransferDto] })
+  transfers: OrderTransferDto[];
+}
+
 /** Đơn hàng trả cho frontend. `_id` là mã đơn (mục 4.5 của thiết kế). */
 export class OrderResponseDto {
   @ApiProperty({ description: 'Mã đơn, ví dụ DH001430' })
@@ -223,8 +270,16 @@ export class OrderResponseDto {
   @ApiPropertyOptional({ nullable: true })
   paymentFailureReason: string | null;
 
-  @ApiProperty({ description: 'Đơn đã nhận tiền rồi bị huỷ, cần hoàn tiền tay' })
+  @ApiProperty({
+    description: 'Cần hoàn tiền tay: đơn đã nhận tiền rồi bị huỷ, hoặc khách chuyển thừa (hoàn phần thừa)',
+  })
   refundRequired: boolean;
+
+  @ApiPropertyOptional({ nullable: true, type: String, description: 'ISO 8601; lúc cửa hàng ghi nhận đã hoàn tiền' })
+  refundedAt: string | null;
+
+  @ApiPropertyOptional({ nullable: true, type: String, description: 'Mã tham chiếu lệnh chuyển hoàn tiền' })
+  refundReference: string | null;
 
   @ApiPropertyOptional({ nullable: true, description: 'Hoá đơn PDF, có sau khi nhân viên xác nhận đơn' })
   invoiceUrl: string | null;
@@ -251,6 +306,16 @@ export class OrderResponseDto {
   statusHistory?: OrderStatusHistoryDto[];
 }
 
+/** Đơn ở API chi tiết của khách: thêm khối thanh toán. */
+export class OrderDetailDto extends OrderResponseDto {
+  @ApiPropertyOptional({
+    type: OrderPaymentDto,
+    nullable: true,
+    description: 'Có ở `GET /orders/:id`; null khi đơn không có bản ghi thanh toán',
+  })
+  payment?: OrderPaymentDto | null;
+}
+
 export class CreateOrderResponseDto {
   @ApiProperty({ type: OrderResponseDto })
   order: OrderResponseDto;
@@ -268,8 +333,8 @@ export class MyOrdersResponseDto {
 }
 
 export class OrderDetailResponseDto {
-  @ApiProperty({ type: OrderResponseDto })
-  order: OrderResponseDto;
+  @ApiProperty({ type: OrderDetailDto })
+  order: OrderDetailDto;
 }
 
 /** Thân của `PATCH /orders/:id/cancel`. */
@@ -343,6 +408,15 @@ export class StaffOrderListQueryDto {
   @IsOptional()
   @IsDateString()
   dateTo?: string;
+
+  @ApiPropertyOptional({ type: Boolean, description: 'true: chỉ đơn "Cần hoàn tiền"; false: chỉ đơn không cần hoàn' })
+  @IsOptional()
+  // Đọc tay chuỗi của query: `@Type(() => Boolean)` biến "false" thành true.
+  @Transform(({ value }) =>
+    value === 'true' || value === true ? true : value === 'false' || value === false ? false : value,
+  )
+  @IsBoolean()
+  refundRequired?: boolean;
 }
 
 /** Số đơn theo nhóm trạng thái; `pending` gồm chờ thanh toán và chờ xác nhận, `processing` là đã xác nhận. */
@@ -400,26 +474,56 @@ export class StaffCancelOrderDto {
   reason: string;
 }
 
+/** Một khoản tiền SePay của đơn trên màn hình nhân viên. */
+export class StaffOrderTransferDto extends OrderTransferDto {
+  @ApiProperty({ description: 'Mã giao dịch bên SePay ("Mã bên cổng thanh toán")', example: '92704' })
+  sepayId: string;
+
+  @ApiPropertyOptional({ nullable: true, type: String, example: 'MBBank' })
+  gateway: string | null;
+
+  @ApiProperty({ enum: BANK_TRANSFER_STATUSES })
+  status: BankTransferStatus;
+
+  @ApiPropertyOptional({ enum: BANK_TRANSFER_ISSUES, nullable: true })
+  issue: BankTransferIssue | null;
+}
+
+/** Khối thanh toán ở chi tiết đơn của nhân viên. */
+export class StaffOrderPaymentDto extends OrderPaymentSummaryDto {
+  @ApiProperty({ enum: PAYMENT_METHOD })
+  method: PAYMENT_METHOD;
+
+  @ApiProperty({ enum: PAYMENT_RECORD_STATUSES, description: 'Trạng thái bản ghi thanh toán (payments.status)' })
+  status: PaymentRecordStatus;
+
+  @ApiProperty({ description: 'Số tiền phải trả' })
+  amount: number;
+
+  @ApiPropertyOptional({ nullable: true, type: String, description: 'ISO 8601; hạn giữ hàng chờ chuyển khoản' })
+  dueAt: string | null;
+
+  @ApiProperty({ type: [StaffOrderTransferDto] })
+  transfers: StaffOrderTransferDto[];
+}
+
 /**
- * Chi tiết đơn trên màn hình nhân viên: thêm thông tin hoàn tiền tay. Bốn trường là null khi đơn chưa được đánh dấu
- * "Đã hoàn tiền" (cột refunded_at, refunded_by, refund_reference, refund_note trên orders).
+ * Chi tiết đơn trên màn hình nhân viên: thêm thông tin hoàn tiền tay và khối thanh toán đầy đủ. Bốn trường hoàn tiền là
+ * null khi đơn chưa được đánh dấu "Đã hoàn tiền" (cột refunded_at, refunded_by, refund_reference, refund_note trên orders).
  */
 export class StaffOrderResponseDto extends OrderResponseDto {
-  @ApiPropertyOptional({ nullable: true, type: String, description: 'ISO 8601; lúc nhân viên bấm "Đã hoàn tiền"' })
-  refundedAt: string | null;
-
-  @ApiPropertyOptional({ nullable: true, type: String, description: 'users.id của nhân viên ghi nhận hoàn tiền' })
+  @ApiPropertyOptional({ nullable: true, type: String, description: 'Email của nhân viên ghi nhận hoàn tiền' })
   refundedBy: string | null;
-
-  @ApiPropertyOptional({
-    nullable: true,
-    type: String,
-    description: 'Mã tham chiếu lệnh chuyển hoàn tiền của ngân hàng',
-  })
-  refundReference: string | null;
 
   @ApiPropertyOptional({ nullable: true, type: String })
   refundNote: string | null;
+
+  @ApiPropertyOptional({
+    type: StaffOrderPaymentDto,
+    nullable: true,
+    description: 'Có ở `GET /staff/orders/:id` và kết quả "Đã hoàn tiền"; null khi đơn không có bản ghi thanh toán',
+  })
+  payment?: StaffOrderPaymentDto | null;
 }
 
 export class StaffOrderDetailResponseDto {
@@ -433,7 +537,7 @@ export const REFUND_NOTE_MAX = 500;
 
 /**
  * Thân của `PATCH /staff/orders/:id/mark-refunded` (quyền payment.reconcile): chỉ cho đơn đang có `refundRequired`.
- * Lưu mã tham chiếu và ghi chú, tắt cờ, ghi lịch sử trạng thái.
+ * Lưu mã tham chiếu, ghi chú, email nhân viên và giờ hoàn; tắt cờ; ghi lịch sử trạng thái (giữ nguyên trạng thái đơn).
  */
 export class MarkRefundedDto {
   @ApiProperty({ minLength: REFUND_REFERENCE_MIN, maxLength: REFUND_REFERENCE_MAX, example: 'FT26333123456789' })

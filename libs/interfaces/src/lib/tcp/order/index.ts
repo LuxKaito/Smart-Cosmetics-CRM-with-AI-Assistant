@@ -77,7 +77,10 @@ export interface StaffOrderCancelTcpRequest extends StaffOrderConfirmTcpRequest 
 }
 
 /** `order.staff.mark_refunded`: trả chi tiết đơn của nhân viên sau khi ghi. */
-export interface StaffOrderMarkRefundedTcpRequest extends StaffOrderConfirmTcpRequest, MarkRefundedDto {}
+export interface StaffOrderMarkRefundedTcpRequest extends StaffOrderConfirmTcpRequest, MarkRefundedDto {
+  /** Email của nhân viên thao tác: lưu vào orders.refunded_by. */
+  staffEmail: string;
+}
 
 /** Chi tiết đơn của nhân viên kèm thông tin hoàn tiền (`order.staff.get_one` chuyển sang kiểu này cùng Đợt 2). */
 export type StaffOrderDetailTcpResponse = StaffOrderDetailResponseDto;

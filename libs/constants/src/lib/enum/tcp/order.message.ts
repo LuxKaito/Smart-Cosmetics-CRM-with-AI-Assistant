@@ -65,6 +65,8 @@ export enum PAYMENT {
   /** Danh sách khoản chuyển cần đối soát. */
   GET_UNMATCHED = 'payment.get_unmatched',
   RESOLVE_UNMATCHED = 'payment.resolve_unmatched',
+  /** Khách bấm "Huỷ thanh toán" ở trang QR: huỷ đơn SePay chưa nhận đồng nào (saga ORDER_CANCEL, trả hàng). */
+  CANCEL_BY_CUSTOMER = 'payment.cancel_by_customer',
 }
 
 export enum STATISTICS {

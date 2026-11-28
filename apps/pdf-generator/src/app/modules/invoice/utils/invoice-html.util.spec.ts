@@ -231,6 +231,21 @@ describe('renderInvoiceHtml', () => {
     expect(html).not.toMatch(/url\(\s*["']?https?:/i);
   });
 
+  it('đơn chuyển khoản: in mã thanh toán và mã tham chiếu ngân hàng; COD hoặc chưa có thì bỏ dòng', () => {
+    const sepay = renderInvoiceHtml(
+      TEMPLATE,
+      request({ paymentCode: 'LB001430', bankReferences: ['FT26333000001', ' ', 'FT26333000002'] }),
+    );
+    expect(sepay).toContain('Mã thanh toán: <span class="strong">LB001430</span>');
+    expect(sepay).toContain('Mã tham chiếu ngân hàng: <span class="strong">FT26333000001, FT26333000002</span>');
+
+    const cod = renderInvoiceHtml(TEMPLATE, request({ paymentMethod: 'COD', paymentCode: null, bankReferences: [] }));
+    expect(cod).not.toContain('Mã thanh toán');
+    expect(cod).not.toContain('Mã tham chiếu ngân hàng');
+    // Yêu cầu cũ không có hai trường này vẫn dựng được.
+    expect(renderInvoiceHtml(TEMPLATE, request())).not.toContain('Mã thanh toán');
+  });
+
   it('in đủ mọi dòng hàng của đơn dài', () => {
     const items = Array.from({ length: 60 }, (_, index) => ({
       name: `Sản phẩm số ${index + 1}`,

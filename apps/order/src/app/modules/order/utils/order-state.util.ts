@@ -98,6 +98,38 @@ export const paymentAfterCancel = (
   };
 };
 
+/**
+ * Nhân viên bấm "Đã hoàn tiền" (sau khi đã chuyển trả ở ngân hàng). Chỉ đơn đang cần hoàn mới ghi được; đơn đã hoàn
+ * rồi (cờ đã tắt, có giờ hoàn) báo riêng để gọi lặp nhận 409 rõ nghĩa.
+ * @param hasPendingExcess đơn còn khoản chuyển thừa chưa hoàn (khoản thừa ghi nhận trước khi cờ được bật cho chuyển thừa)
+ */
+export const checkMarkRefunded = (
+  order: { refundRequired: boolean; refundedAt: Date | null },
+  hasPendingExcess = false,
+): 'ORDER_ALREADY_REFUNDED' | 'ORDER_REFUND_NOT_REQUIRED' | null => {
+  if (order.refundRequired || hasPendingExcess) return null;
+  return order.refundedAt ? 'ORDER_ALREADY_REFUNDED' : 'ORDER_REFUND_NOT_REQUIRED';
+};
+
+/** Lý do ghi vào order_status_history khi ghi nhận hoàn tiền (trạng thái đơn giữ nguyên). */
+export const refundHistoryReason = (bankReference: string): string => `Đã hoàn tiền: ${bankReference}`;
+
+/**
+ * Khách bấm "Huỷ thanh toán" ở trang QR: chỉ đơn chuyển khoản đang chờ tiền và CHƯA NHẬN ĐỒNG NÀO.
+ * - `ALREADY_CANCELLED`: đơn đã huỷ (khách bấm lại, tác vụ hết hạn vừa huỷ, hoặc đã huỷ ở trang đơn hàng) → trả thành
+ *   công, không lỗi.
+ * - `PAYMENT_CANNOT_BE_CANCELLED`: đơn COD, đã nhận một phần hoặc đủ tiền, hoặc đã qua bước chờ thanh toán.
+ */
+export const checkPaymentCancel = (
+  order: { orderStatus: ORDER_STATUS; paymentMethod: PAYMENT_METHOD },
+  payment: { status: PAYMENT_RECORD_STATUS; paidAmount: number } | null,
+): 'ALREADY_CANCELLED' | 'PAYMENT_CANNOT_BE_CANCELLED' | null => {
+  if (order.paymentMethod !== PAYMENT_METHOD.SEPAY || !payment) return 'PAYMENT_CANNOT_BE_CANCELLED';
+  if (order.orderStatus === S.CANCELLED) return 'ALREADY_CANCELLED';
+  const waiting = order.orderStatus === S.PENDING_PAYMENT && payment.status === PAYMENT_RECORD_STATUS.PENDING;
+  return waiting && payment.paidAmount === 0 ? null : 'PAYMENT_CANNOT_BE_CANCELLED';
+};
+
 /** Đơn COD thu tiền lúc giao, nên "đã giao" kéo theo "đã thanh toán". */
 export const paymentStatusAfterDelivery = (method: PAYMENT_METHOD, current: PAYMENT_STATUS): PAYMENT_STATUS =>
   method === PAYMENT_METHOD.COD ? PAYMENT_STATUS.PAID : current;

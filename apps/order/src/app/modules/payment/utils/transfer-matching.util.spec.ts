@@ -7,6 +7,7 @@ import {
   parseSepayDate,
   toOrderCode,
   toPaymentCode,
+  transferTypeOf,
 } from './transfer-matching.util';
 
 const target = (overrides: Partial<PayableTarget> = {}): PayableTarget => ({
@@ -47,12 +48,34 @@ describe('extractPaymentCode', () => {
     expect(extractPaymentCode(null, 'DH001499 LB001430')).toBe('LB001430');
   });
 
-  it('không có mã, mã thiếu chữ số, hoặc dính liền chữ cái/chữ số khác thì trả null', () => {
+  it('không có mã, mã thiếu chữ số, hoặc có chữ cái dính liền phía trước thì trả null', () => {
     expect(extractPaymentCode(null, 'chuyen tien mua hang')).toBeNull();
     expect(extractPaymentCode(null, 'LB0014')).toBeNull();
     expect(extractPaymentCode(null, 'XLB001430')).toBeNull();
-    expect(extractPaymentCode(null, 'LB0014301')).toBe('LB0014301');
+    expect(extractPaymentCode(null, 'xlb001430 thanh toan')).toBeNull();
+    expect(extractPaymentCode(null, 'ADH001430')).toBeNull();
     expect(extractPaymentCode(null, null)).toBeNull();
+  });
+
+  it('ngân hàng dán liền số tham chiếu vào trước mã: vẫn nhận', () => {
+    expect(extractPaymentCode(null, '123456LB001430')).toBe('LB001430');
+    expect(extractPaymentCode(null, 'MBVCB.98765432LB001430.CT')).toBe('LB001430');
+    expect(extractPaymentCode(null, '0912345678DH001430')).toBe('LB001430');
+  });
+
+  it('sau mã không được dính thêm chữ số: lấy trọn các chữ số (mã đơn có thể vượt 6 chữ số)', () => {
+    expect(extractPaymentCode(null, 'LB0014301')).toBe('LB0014301');
+    expect(extractPaymentCode(null, 'LB001430 FT26333')).toBe('LB001430');
+  });
+});
+
+describe('transferTypeOf', () => {
+  it('thiếu hoặc lạ thì coi là tiền vào; chỉ `out` là tiền ra', () => {
+    expect(transferTypeOf(undefined)).toBe('in');
+    expect(transferTypeOf(null)).toBe('in');
+    expect(transferTypeOf('')).toBe('in');
+    expect(transferTypeOf('in')).toBe('in');
+    expect(transferTypeOf(' OUT ')).toBe('out');
   });
 });
 
@@ -68,12 +91,25 @@ describe('parseSepayDate', () => {
 });
 
 describe('decideTransfer (mục 9.2 của thiết kế)', () => {
-  it('tiền ra hoặc tài khoản khác: bỏ qua', () => {
+  it('tiền ra: bỏ qua', () => {
     expect(decideTransfer({ ...incoming, transferType: 'out' }, target())).toMatchObject({
       status: 'IGNORED',
       issue: 'OUTGOING',
+      apply: null,
     });
-    expect(decideTransfer({ ...incoming, isReceivingAccount: false }, target())).toMatchObject({
+  });
+
+  it('tiền vào tài khoản khác mà có mã: chưa khớp (OTHER_ACCOUNT) để quản trị viên xem, không ghi vào đơn', () => {
+    expect(decideTransfer({ ...incoming, isReceivingAccount: false }, target())).toEqual({
+      status: 'UNMATCHED',
+      issue: 'OTHER_ACCOUNT',
+      excessAmount: 0,
+      apply: null,
+    });
+  });
+
+  it('tiền vào tài khoản khác, không có mã: bỏ qua (OTHER_ACCOUNT)', () => {
+    expect(decideTransfer({ ...incoming, isReceivingAccount: false, hasOrderCode: false }, null)).toMatchObject({
       status: 'IGNORED',
       issue: 'OTHER_ACCOUNT',
     });
@@ -163,7 +199,15 @@ describe('decideTransfer (mục 9.2 của thiết kế)', () => {
     });
   });
 
-  it('số tiền 0: không ghi nhận gì', () => {
-    expect(decideTransfer({ ...incoming, amount: 0 }, target())).toMatchObject({ status: 'IGNORED', apply: null });
+  it('số tiền 0: bỏ qua với lý do ZERO_AMOUNT, kể cả khi vào tài khoản khác', () => {
+    expect(decideTransfer({ ...incoming, amount: 0 }, target())).toMatchObject({
+      status: 'IGNORED',
+      issue: 'ZERO_AMOUNT',
+      apply: null,
+    });
+    expect(decideTransfer({ ...incoming, amount: 0, isReceivingAccount: false }, target())).toMatchObject({
+      status: 'IGNORED',
+      issue: 'ZERO_AMOUNT',
+    });
   });
 });

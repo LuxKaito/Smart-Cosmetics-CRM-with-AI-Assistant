@@ -5,6 +5,7 @@ import { SYSTEM_ACTOR } from '../../order/entities/order-status-history.entity';
 import { OrderCancelService } from '../../order/services/order-cancel.service';
 import { errorCodeOf } from '../../integration/utils/remote-call.util';
 import { PaymentRepository } from '../repositories/payment.repository';
+import { toOrderCode } from '../utils/transfer-matching.util';
 
 const SCAN_INTERVAL_MS = 60_000;
 const BATCH_SIZE = 50;
@@ -34,7 +35,8 @@ export class PaymentExpiryService {
     try {
       const expired = await this.paymentRepository.findExpired(new Date(), BATCH_SIZE);
       for (const payment of expired) {
-        const orderCode = payment.order?.orderCode ?? payment.transferContent;
+        // Nội dung chuyển khoản là mã thanh toán LB…, không phải mã đơn: đơn chưa nạp kèm thì đổi về DH… cùng chữ số.
+        const orderCode = payment.order?.orderCode ?? toOrderCode(payment.transferContent);
         try {
           await this.cancelService.cancel({
             orderCode,

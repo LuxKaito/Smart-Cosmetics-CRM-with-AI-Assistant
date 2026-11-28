@@ -5,6 +5,8 @@ import { ERROR_CODE } from '@common/constants/enum/error-code.enum';
 import { KAFKA_TOPIC } from '@common/constants/enum/kafka.enum';
 import { ORDER_STATUS, PAYMENT_STATUS } from '@common/constants/enum/order.enum';
 import {
+  PaymentCancelByCustomerTcpRequest,
+  PaymentCancelByCustomerTcpResponse,
   PaymentGetByOrderTcpRequest,
   PaymentGetByOrderTcpResponse,
   ResolveUnmatchedTransferTcpRequest,
@@ -19,20 +21,28 @@ import { runInTransaction } from '../../../common/transaction.util';
 import { SYSTEM_ACTOR } from '../../order/entities/order-status-history.entity';
 import { Order } from '../../order/entities/order.entity';
 import { OrderRepository } from '../../order/repositories/order.repository';
+import { toPaymentReceipt } from '../../order/mappers/order.mapper';
+import { OrderCancelService } from '../../order/services/order-cancel.service';
 import { OrderEventPublisher } from '../../order/services/order-event.publisher';
+import { checkPaymentCancel } from '../../order/utils/order-state.util';
 import { BankTransfer } from '../entities/bank-transfer.entity';
 import { Payment, PAYMENT_RECORD_STATUS } from '../entities/payment.entity';
 import { toBankTransferDto, toPaymentInfoDto } from '../mappers/payment.mapper';
 import { BankTransferRepository } from '../repositories/bank-transfer.repository';
 import { PaymentRepository } from '../repositories/payment.repository';
+import { checkResolveAction } from '../utils/reconcile.util';
 import {
   decideTransfer,
   extractPaymentCode,
   parseSepayDate,
   toOrderCode,
   TransferDecision,
+  transferTypeOf,
 } from '../utils/transfer-matching.util';
 import { SepayService } from './sepay.service';
+
+/** Lý do ghi vào lịch sử đơn khi khách bấm "Huỷ thanh toán" ở trang QR. */
+export const PAYMENT_CANCELLED_BY_CUSTOMER_REASON = 'Khách huỷ thanh toán chuyển khoản';
 
 /** Kết quả áp một khoản tiền vào một thanh toán, trong transaction đang mở. */
 interface AppliedTransfer {
@@ -53,6 +63,7 @@ export class PaymentService {
     private readonly orderRepository: OrderRepository,
     private readonly sepayService: SepayService,
     private readonly eventPublisher: OrderEventPublisher,
+    private readonly cancelService: OrderCancelService,
   ) {}
 
   /** Thông tin chuyển khoản của một đơn; đơn của người khác trả 404 như thể không tồn tại. */
@@ -68,12 +79,59 @@ export class PaymentService {
   }
 
   /**
+   * Khách bấm "Huỷ thanh toán" ở trang QR: huỷ đơn chuyển khoản chưa nhận đồng nào bằng saga huỷ đơn có sẵn (trả hàng,
+   * trả lượt voucher). Đơn của người khác: 404. Đơn đã huỷ (bấm lại, tác vụ hết hạn vừa huỷ): trả thông tin như thường.
+   * Điều kiện "chưa nhận đồng nào" được saga kiểm lại SAU KHI khoá đơn và thanh toán, nên tiền về đúng lúc đó không bị
+   * huỷ mất.
+   */
+  async cancelByCustomer(
+    request: PaymentCancelByCustomerTcpRequest,
+    processId?: string,
+  ): Promise<PaymentCancelByCustomerTcpResponse> {
+    const order = await this.orderRepository.findByCode(request.orderCode);
+    if (!order || order.customerCode !== request.customerCode)
+      throw rpcError(ERROR_CODE.ORDER_NOT_FOUND, HttpStatus.NOT_FOUND);
+    const payment = await this.paymentRepository.findByOrderId(order.id);
+
+    const check = checkPaymentCancel(order, payment);
+    if (check === 'PAYMENT_CANNOT_BE_CANCELLED') {
+      throw rpcError(ERROR_CODE.PAYMENT_CANNOT_BE_CANCELLED, HttpStatus.CONFLICT, {
+        orderStatus: order.orderStatus,
+        paidAmount: payment?.paidAmount ?? 0,
+      });
+    }
+    if (check === null) {
+      try {
+        await this.cancelService.cancel(
+          {
+            orderCode: order.orderCode,
+            actor: 'CUSTOMER',
+            actorId: request.customerCode,
+            ownerCustomerCode: request.customerCode,
+            reason: PAYMENT_CANCELLED_BY_CUSTOMER_REASON,
+            cause: 'CANCELLED',
+            requireNothingPaid: true,
+          },
+          processId,
+        );
+      } catch (error) {
+        // Thua một yêu cầu khác (lần bấm trước, tác vụ hết hạn) vừa huỷ xong: đơn đã huỷ thì coi như thành công.
+        const current = await this.orderRepository.findByCode(order.orderCode);
+        if (current?.orderStatus !== ORDER_STATUS.CANCELLED) throw error;
+      }
+    }
+    return this.getByOrder(request);
+  }
+
+  /**
    * Ghi nhận một bản tin "có tiền vào" của SePay, trong MỘT transaction (mục 7.7): chèn bank_transfers (duy nhất theo
    * sepay_id), khoá đơn rồi khoá thanh toán, cộng tiền, đổi trạng thái đơn, ghi lịch sử. Mọi kết cục nghiệp vụ đều
    * trả về bình thường để BFF trả `{ success: true }`; chỉ lỗi hạ tầng (mất database) mới ném ra, khi đó SePay gửi lại.
    */
   async transferReceived(request: SepayTransferReceivedTcpRequest): Promise<SepayTransferReceivedTcpResponse> {
     const { transfer, raw } = request;
+    // SePay thiếu transferType thì coi là tiền vào (cột transfer_type bắt buộc có giá trị).
+    const transferType = transferTypeOf(transfer.transferType);
     // Mã thanh toán LB… (in trên QR) dùng để tìm bản ghi thanh toán; mã đơn DH… chỉ để trả về và ghi log.
     const paymentCode = extractPaymentCode(transfer.code, transfer.content);
     const orderCode = paymentCode ? toOrderCode(paymentCode) : null;
@@ -86,7 +144,7 @@ export class PaymentService {
           accountNumber: transfer.accountNumber ?? null,
           content: transfer.content ?? null,
           code: transfer.code ?? null,
-          transferType: transfer.transferType,
+          transferType,
           transferAmount: Math.round(transfer.transferAmount),
           referenceCode: transfer.referenceCode ?? null,
           transactionDate: parseSepayDate(transfer.transactionDate),
@@ -100,7 +158,7 @@ export class PaymentService {
 
       const applied = await this.applyTransfer(
         {
-          transferType: transfer.transferType,
+          transferType,
           amount: Math.round(transfer.transferAmount),
           isReceivingAccount: this.sepayService.isReceivingAccount(transfer.accountNumber ?? transfer.subAccount),
         },
@@ -142,10 +200,13 @@ export class PaymentService {
   }
 
   /**
-   * Quản trị viên xử lý một khoản chuyển cần đối soát:
-   * - MATCH: gắn khoản tiền vào một đơn đang chờ chuyển khoản (ví dụ khách ghi sai nội dung); áp đúng quy tắc như webhook.
+   * Quản trị viên xử lý một khoản chuyển CHƯA KHỚP (reconcile.util):
+   * - MATCH: gắn khoản tiền vào một đơn đang chờ chuyển khoản (ví dụ khách ghi sai nội dung), nhận mã đơn DH… hoặc mã
+   *   thanh toán LB…; áp đúng quy tắc như webhook.
    * - IGNORE: không liên quan tới bán hàng.
-   * - REFUNDED: đã hoàn tiền tay (tiền về sau khi đơn huỷ, hoặc phần chuyển thừa).
+   * - REFUNDED: đã hoàn tiền tay (tiền về sau khi đơn huỷ, chuyển trùng, không rõ của ai).
+   * Khoản đã ghi tiền vào đơn mà thiếu / thừa thì không có thao tác ở đây (409 INVALID_TRANSFER_ACTION): phần phải hoàn
+   * được hoàn bằng nút "Đã hoàn tiền" ở chi tiết đơn, khoản vẫn MATCHED.
    */
   async resolve(request: ResolveUnmatchedTransferTcpRequest): Promise<ResolveUnmatchedTransferTcpResponse> {
     // Khoá chính là bigint: chuỗi không phải số mà đưa xuống PostgreSQL sẽ thành lỗi 500.
@@ -161,10 +222,10 @@ export class PaymentService {
       const transfer = await this.bankTransferRepository.lockById(request.id, manager);
       if (!transfer) throw rpcError(ERROR_CODE.BANK_TRANSFER_NOT_FOUND, HttpStatus.NOT_FOUND);
 
-      const needsReview =
-        transfer.status === 'UNMATCHED' || (transfer.status === 'MATCHED' && transfer.issue === 'OVERPAID');
-      if (!needsReview)
-        throw rpcError(ERROR_CODE.BANK_TRANSFER_ALREADY_RESOLVED, HttpStatus.CONFLICT, { status: transfer.status });
+      const rejected = checkResolveAction(transfer, request.action);
+      if (rejected) {
+        throw rpcError(ERROR_CODE[rejected], HttpStatus.CONFLICT, { status: transfer.status, issue: transfer.issue });
+      }
 
       if (request.action === 'IGNORE') {
         await this.bankTransferRepository.update(transfer.id, { status: 'IGNORED', ...resolution }, manager);
@@ -175,12 +236,10 @@ export class PaymentService {
         return null;
       }
 
-      // MATCH: chỉ khoản chưa khớp mới gắn lại được; khoản thừa tiền đã gắn vào đơn rồi.
-      // Quản trị viên nhập mã đơn (DH…) hoặc mã thanh toán (LB…); đều quy về mã thanh toán.
+      // MATCH: quản trị viên nhập mã đơn (DH…) hoặc mã thanh toán (LB…); đều quy về mã thanh toán.
       const paymentCode = extractPaymentCode(request.orderCode, null);
-      if (transfer.status !== 'UNMATCHED' || !paymentCode) {
-        throw rpcError(ERROR_CODE.BANK_TRANSFER_ALREADY_RESOLVED, HttpStatus.CONFLICT, { status: transfer.status });
-      }
+      if (!paymentCode)
+        throw rpcError(ERROR_CODE.ORDER_NOT_FOUND, HttpStatus.NOT_FOUND, { orderCode: request.orderCode ?? null });
       const applied = await this.applyTransfer(
         {
           transferType: transfer.transferType === 'out' ? 'out' : 'in',
@@ -204,6 +263,9 @@ export class PaymentService {
           excessAmount: applied.decision.excessAmount,
           paymentId: applied.paymentId,
           ...resolution,
+          // Gắn xong mà còn thiếu / thừa: khoản chưa xong việc (chờ khách chuyển nốt, hoặc hoàn phần thừa ở đơn).
+          // `resolvedAt` của khoản MATCHED nghĩa là "đã hoàn cùng đơn", nên để trống tới lúc đó.
+          ...(applied.decision.issue ? { resolvedAt: null } : {}),
         },
         manager,
       );
@@ -252,7 +314,10 @@ export class PaymentService {
     return { decision, paidOrderId: order.id, paymentId: payment.id };
   }
 
-  /** Đủ tiền: thanh toán PAID, đơn sang "chờ xác nhận" (Hình 6.5), ghi lịch sử. */
+  /**
+   * Đủ tiền: thanh toán PAID, đơn sang "chờ xác nhận" (Hình 6.5), ghi lịch sử. Chuyển thừa thì bật cờ cần hoàn tiền của
+   * đơn: phần thừa được hoàn bằng nút "Đã hoàn tiền" ở chi tiết đơn (khoản tiền vẫn MATCHED/OVERPAID).
+   */
   private async markPaid(
     order: Order,
     payment: Payment,
@@ -265,6 +330,7 @@ export class PaymentService {
       { paidAmount, status: PAYMENT_RECORD_STATUS.PAID, paidAt: now },
       manager,
     );
+    const excess = Math.max(paidAmount - payment.amount, 0);
     await manager.update(
       Order,
       { id: order.id },
@@ -273,22 +339,30 @@ export class PaymentService {
         paymentStatus: PAYMENT_STATUS.PAID,
         paidAt: now,
         paymentFailureReason: null,
+        ...(excess > 0 ? { refundRequired: true } : {}),
       },
     );
     await this.orderRepository.addHistory(
       order.id,
       ORDER_STATUS.PENDING_CONFIRMATION,
       SYSTEM_ACTOR,
-      'Đã nhận đủ tiền chuyển khoản',
+      excess > 0
+        ? `Đã nhận đủ tiền chuyển khoản, thừa ${excess.toLocaleString('vi-VN')}đ cần hoàn`
+        : 'Đã nhận đủ tiền chuyển khoản',
       manager,
     );
     await this.bankTransferRepository.clearUnderpaidIssues(payment.id, manager);
   }
 
-  /** Phát order-paid SAU KHI transaction đã commit. */
+  /** Phát order-paid SAU KHI transaction đã commit, kèm mã thanh toán và mã tham chiếu ngân hàng (thư "đã nhận tiền"). */
   private async publishPaid(orderId: string | null): Promise<void> {
     if (!orderId) return;
     const order = await this.orderRepository.findById(orderId);
-    if (order) this.eventPublisher.publish(KAFKA_TOPIC.ORDER_PAID, order);
+    if (!order) return;
+    const payment = await this.paymentRepository.findByOrderId(order.id);
+    const transfers = payment ? await this.bankTransferRepository.findByPaymentId(payment.id) : [];
+    this.eventPublisher.publish(KAFKA_TOPIC.ORDER_PAID, order, {
+      paymentReceipt: toPaymentReceipt(payment, transfers),
+    });
   }
 }

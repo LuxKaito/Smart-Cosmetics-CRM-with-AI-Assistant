@@ -1,8 +1,15 @@
-import { OrderResponseDto } from '@common/interfaces/gateway/order/order.dto';
+import {
+  OrderPaymentDto,
+  OrderResponseDto,
+  StaffOrderPaymentDto,
+  StaffOrderResponseDto,
+} from '@common/interfaces/gateway/order/order.dto';
 import { ShopSettingsDto } from '@common/interfaces/gateway/settings/settings.dto';
 import { OrderEvent } from '@common/interfaces/queue/events.interface';
 import { OrderInvoicePdfTcpRequest } from '@common/interfaces/tcp/contracts/pdf.contract';
-import { PAYMENT_METHOD_LABELS } from '@common/constants/enum/order.enum';
+import { PAYMENT_METHOD, PAYMENT_METHOD_LABELS } from '@common/constants/enum/order.enum';
+import { BankTransfer } from '../../payment/entities/bank-transfer.entity';
+import { Payment } from '../../payment/entities/payment.entity';
 import { Order } from '../entities/order.entity';
 import { formatShippingAddress, VISIBLE_ORDER_STATUSES } from '../utils/order-state.util';
 
@@ -48,6 +55,8 @@ export const toOrderDto = (order: Order, withHistory = false): OrderResponseDto 
   orderStatus: order.orderStatus,
   paymentFailureReason: order.paymentFailureReason,
   refundRequired: order.refundRequired,
+  refundedAt: iso(order.refundedAt),
+  refundReference: order.refundReference ?? null,
   invoiceUrl: order.invoiceFileUrl,
   handledBy: order.handledBy,
   paidAt: iso(order.paidAt),
@@ -71,10 +80,85 @@ export const toOrderDto = (order: Order, withHistory = false): OrderResponseDto 
     : {}),
 });
 
+/** Các khoản tiền đã ghi vào thanh toán, theo giờ giao dịch (khoản thiếu trước, khoản bù sau). */
+const sortTransfers = (transfers: BankTransfer[]): BankTransfer[] =>
+  [...transfers].sort(
+    (a, b) =>
+      (a.transactionDate ?? a.createdAt).getTime() - (b.transactionDate ?? b.createdAt).getTime() ||
+      Number(a.id) - Number(b.id),
+  );
+
+/** Mã thanh toán LB… chỉ có nghĩa với đơn chuyển khoản; đơn COD cũng có dòng payments nhưng không ai chuyển theo mã. */
+const transferContentOf = (payment: Payment): string | null =>
+  payment.method === PAYMENT_METHOD.SEPAY ? payment.transferContent : null;
+
+/**
+ * Khối thanh toán ở chi tiết đơn của KHÁCH: liệt kê từng trường được xem (không có id SePay, ghi chú nội bộ),
+ * không dựng từ khối của nhân viên rồi xoá bớt.
+ */
+export const toOrderPaymentDto = (payment: Payment, transfers: BankTransfer[]): OrderPaymentDto => ({
+  transferContent: transferContentOf(payment),
+  paidAmount: payment.paidAmount,
+  remaining: Math.max(payment.amount - payment.paidAmount, 0),
+  transfers: sortTransfers(transfers).map((transfer) => ({
+    referenceCode: transfer.referenceCode,
+    amount: transfer.transferAmount,
+    transactionDate: iso(transfer.transactionDate),
+  })),
+});
+
+/** Khối thanh toán ở chi tiết đơn của nhân viên. */
+export const toStaffOrderPaymentDto = (payment: Payment, transfers: BankTransfer[]): StaffOrderPaymentDto => ({
+  method: payment.method,
+  status: payment.status,
+  transferContent: transferContentOf(payment),
+  amount: payment.amount,
+  paidAmount: payment.paidAmount,
+  remaining: Math.max(payment.amount - payment.paidAmount, 0),
+  dueAt: iso(payment.dueAt),
+  transfers: sortTransfers(transfers).map((transfer) => ({
+    sepayId: transfer.sepayId,
+    referenceCode: transfer.referenceCode,
+    gateway: transfer.gateway,
+    amount: transfer.transferAmount,
+    transactionDate: iso(transfer.transactionDate),
+    status: transfer.status,
+    issue: transfer.issue,
+  })),
+});
+
+/**
+ * Đơn trên màn hình nhân viên: thêm người hoàn, ghi chú hoàn tiền, và khối thanh toán khi đã nạp (API chi tiết).
+ * @param payment undefined: không trả khối thanh toán (danh sách, kết quả thao tác); null: đơn không có bản ghi thanh toán
+ */
+export const toStaffOrderDto = (
+  order: Order,
+  withHistory = false,
+  payment?: { payment: Payment | null; transfers: BankTransfer[] },
+): StaffOrderResponseDto => ({
+  ...toOrderDto(order, withHistory),
+  refundedBy: order.refundedBy ?? null,
+  refundNote: order.refundNote ?? null,
+  ...(payment ? { payment: payment.payment ? toStaffOrderPaymentDto(payment.payment, payment.transfers) : null } : {}),
+});
+
+/** Biên nhận chuyển khoản cho thư "đã nhận thanh toán" và hoá đơn: mã thanh toán và các mã tham chiếu ngân hàng. */
+export const toPaymentReceipt = (
+  payment: Payment | null,
+  transfers: BankTransfer[],
+): { transferContent: string; bankReferences: string[] } | null => {
+  const transferContent = payment ? transferContentOf(payment) : null;
+  if (!transferContent) return null;
+  const bankReferences = sortTransfers(transfers)
+    .map((transfer) => transfer.referenceCode?.trim())
+    .filter((reference): reference is string => Boolean(reference));
+  return { transferContent, bankReferences: [...new Set(bankReferences)] };
+};
+
 /** Nội dung sự kiện Kafka của đơn (order-created, order-paid, order-confirmed, order-status-changed). */
 export const toOrderEvent = (
   order: Order,
-  extras: Pick<OrderEvent, 'invoiceFileUrl' | 'reason' | 'payment'> = {},
+  extras: Pick<OrderEvent, 'invoiceFileUrl' | 'reason' | 'payment' | 'paymentReceipt'> = {},
 ): OrderEvent => ({
   orderCode: order.orderCode,
   customerCode: order.customerCode,
@@ -98,14 +182,21 @@ export const toOrderEvent = (
   voucherCode: order.voucherCode,
   shippingAddress: formatShippingAddress(order),
   createdAt: order.createdAt.toISOString(),
+  updatedAt: order.updatedAt?.toISOString(),
+  refundedAt: iso(order.refundedAt),
   ...extras,
 });
 
 /**
  * Dữ liệu gửi pdf-generator để dựng hoá đơn (contracts/pdf.contract.ts).
  * @param shop thông tin cửa hàng của cài đặt hiện tại (pdf-generator không giữ bản nào)
+ * @param receipt mã thanh toán và mã tham chiếu ngân hàng (đơn SePay); null với COD
  */
-export const toInvoiceRequest = (order: Order, shop: ShopSettingsDto['shop']): OrderInvoicePdfTcpRequest => ({
+export const toInvoiceRequest = (
+  order: Order,
+  shop: ShopSettingsDto['shop'],
+  receipt: { transferContent: string; bankReferences: string[] } | null = null,
+): OrderInvoicePdfTcpRequest => ({
   shop: {
     name: shop.name,
     address: shop.address,
@@ -131,4 +222,6 @@ export const toInvoiceRequest = (order: Order, shop: ShopSettingsDto['shop']): O
   totalAmount: order.totalAmount,
   paymentMethod: PAYMENT_METHOD_LABELS[order.paymentMethod] ?? order.paymentMethod,
   paymentStatus: order.paymentStatus,
+  paymentCode: receipt?.transferContent ?? null,
+  bankReferences: receipt?.bankReferences ?? [],
 });

@@ -15,8 +15,12 @@ export const toPaymentCode = (orderCode: string): string =>
 export const toOrderCode = (paymentCode: string): string =>
   ORDER_CODE_PREFIX + paymentCode.slice(PAYMENT_CODE_PREFIX.length);
 
-/** Tiền tố + 6 chữ số trở lên, không dính liền chữ cái hay chữ số khác ở hai đầu. */
-const codeInText = (prefix: string) => new RegExp(`(?<![A-Z0-9])${prefix}(\\d{6,})(?!\\d)`, 'i');
+/**
+ * Tiền tố + 6 chữ số trở lên. Trước tiền tố không được là CHỮ CÁI (`XLB001430` không phải mã), nhưng được là chữ số:
+ * ngân hàng hay dán liền số tham chiếu vào nội dung (`…123456LB001430`). Sau mã không được dính thêm chữ số, nên
+ * `LB0014301` là mã bảy chữ số chứ không phải `LB001430` (sequence mã đơn có thể vượt 999999).
+ */
+const codeInText = (prefix: string) => new RegExp(`(?<![A-Z])${prefix}(\\d{6,})(?!\\d)`, 'i');
 const PAYMENT_CODE_IN_TEXT = codeInText(PAYMENT_CODE_PREFIX);
 const ORDER_CODE_IN_TEXT = codeInText(ORDER_CODE_PREFIX);
 
@@ -39,6 +43,14 @@ export const extractPaymentCode = (
   return null;
 };
 
+/** Loại giao dịch của bản tin SePay; thiếu (hoặc lạ) mà không phải `out` thì coi là tiền vào. */
+export const transferTypeOf = (value: string | null | undefined): 'in' | 'out' =>
+  String(value ?? '')
+    .trim()
+    .toLowerCase() === 'out'
+    ? 'out'
+    : 'in';
+
 /** `transactionDate` của SePay có dạng "2026-11-26 10:15:00", không kèm múi giờ: đó là giờ Việt Nam. */
 export const parseSepayDate = (value: string | null | undefined): Date | null => {
   const match = value ? /^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}:\d{2})$/.exec(value.trim()) : null;
@@ -48,11 +60,12 @@ export const parseSepayDate = (value: string | null | undefined): Date | null =>
 };
 
 export interface IncomingTransfer {
+  /** SePay thiếu trường này thì coi là tiền vào (`'in'`), xem `transferTypeOf`. */
   transferType: 'in' | 'out';
   amount: number;
   /** Tiền vào đúng tài khoản nhận của cửa hàng. */
   isReceivingAccount: boolean;
-  /** Tìm được mã DH trong bản tin. */
+  /** Tìm được mã LB hoặc DH trong bản tin. */
   hasOrderCode: boolean;
 }
 
@@ -87,8 +100,10 @@ const outcome = (status: BankTransferStatus, issue: BankTransferIssue | null): T
  */
 export const decideTransfer = (transfer: IncomingTransfer, target: PayableTarget | null): TransferDecision => {
   if (transfer.transferType !== 'in') return outcome('IGNORED', 'OUTGOING');
-  if (!transfer.isReceivingAccount) return outcome('IGNORED', 'OTHER_ACCOUNT');
-  if (!(transfer.amount > 0)) return outcome('IGNORED', null);
+  if (!(transfer.amount > 0)) return outcome('IGNORED', 'ZERO_AMOUNT');
+  // Tiền vào tài khoản khác mà có mã thanh toán: có thể là tiền của khách (cấu hình tài khoản phụ sai) nên để quản trị
+  // viên xem, không bỏ qua lặng lẽ. Không có mã thì đúng là việc của tài khoản khác.
+  if (!transfer.isReceivingAccount) return outcome(transfer.hasOrderCode ? 'UNMATCHED' : 'IGNORED', 'OTHER_ACCOUNT');
   if (!transfer.hasOrderCode) return outcome('UNMATCHED', 'NO_ORDER_CODE');
   if (!target) return outcome('UNMATCHED', 'ORDER_NOT_FOUND');
 

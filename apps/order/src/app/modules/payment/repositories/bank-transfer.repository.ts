@@ -1,11 +1,19 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Brackets, EntityManager, Repository } from 'typeorm';
+import { Brackets, EntityManager, In, IsNull, Repository } from 'typeorm';
+import { ORDER_STATUS } from '@common/constants/enum/order.enum';
 import { ReconcileListFilter } from '@common/interfaces/gateway/payment/payment.dto';
 import { BankTransfer } from '../entities/bank-transfer.entity';
 
-/** Các vấn đề vẫn cần quản trị viên xem dù khoản tiền đã gắn được vào đơn. */
-const REVIEW_ISSUES_WHEN_MATCHED = ['UNDERPAID', 'OVERPAID'];
+/** Khoản đã ghi vào đơn mà còn lệch tiền; phần phải hoàn (nếu có) được hoàn cùng đơn bằng nút "Đã hoàn tiền". */
+const MATCHED_ISSUES_REFUNDED_AT_ORDER = ['UNDERPAID', 'OVERPAID'] as const;
+
+/** Người, giờ, ghi chú xử lý một khoản chuyển. */
+export interface TransferResolution {
+  resolvedBy: string;
+  resolvedNote: string | null;
+  resolvedAt: Date;
+}
 
 @Injectable()
 export class BankTransferRepository {
@@ -45,6 +53,38 @@ export class BankTransferRepository {
     });
   }
 
+  /** Các khoản tiền đã ghi vào một thanh toán (chi tiết đơn, thư "đã nhận thanh toán", hoá đơn). */
+  findByPaymentId(paymentId: string, manager?: EntityManager): Promise<BankTransfer[]> {
+    return (manager ?? this.repository.manager).find(BankTransfer, {
+      where: { paymentId },
+      order: { createdAt: 'ASC', id: 'ASC' },
+    });
+  }
+
+  /** Thanh toán còn khoản chuyển thừa chưa hoàn (khoản vẫn MATCHED, chưa có giờ xử lý). */
+  async hasPendingExcess(paymentId: string, manager?: EntityManager): Promise<boolean> {
+    const count = await (manager ?? this.repository.manager).count(BankTransfer, {
+      where: { paymentId, status: 'MATCHED', issue: 'OVERPAID', resolvedAt: IsNull() },
+    });
+    return count > 0;
+  }
+
+  /**
+   * Đơn vừa được ghi nhận "Đã hoàn tiền": khoản thiếu / thừa của thanh toán đó coi như đã xử lý (ghi người, giờ, mã tham
+   * chiếu) nhưng VẪN MATCHED, vì tiền của chúng đã vào đơn.
+   */
+  async resolveRefundedAtOrder(
+    paymentId: string,
+    resolution: TransferResolution,
+    manager: EntityManager,
+  ): Promise<void> {
+    await manager.update(
+      BankTransfer,
+      { paymentId, status: 'MATCHED', issue: In([...MATCHED_ISSUES_REFUNDED_AT_ORDER]), resolvedAt: IsNull() },
+      resolution,
+    );
+  }
+
   /** Thanh toán đã được trả đủ: các khoản chuyển thiếu trước đó của nó không còn là vấn đề. */
   async clearUnderpaidIssues(paymentId: string, manager: EntityManager): Promise<void> {
     await manager.update(BankTransfer, { paymentId, issue: 'UNDERPAID' }, { issue: null });
@@ -61,16 +101,23 @@ export class BankTransferRepository {
       .take(limit);
 
     if (filter === 'NEEDS_REVIEW') {
+      // Khoản chuyển thiếu KHÔNG nằm ở đây: đơn còn chờ thì chờ khách chuyển nốt (AWAITING_BALANCE), đơn đã huỷ thì
+      // phần đã nhận được hoàn ở đơn. Khoản thừa nằm ở đây tới khi đơn được ghi nhận "Đã hoàn tiền".
       builder.where(
         new Brackets((where) => {
           where
             .where('t.status = :unmatched', { unmatched: 'UNMATCHED' })
-            .orWhere('t.status = :matched AND t.issue IN (:...issues)', {
+            .orWhere('t.status = :matched AND t.issue = :overpaid AND t.resolvedAt IS NULL', {
               matched: 'MATCHED',
-              issues: REVIEW_ISSUES_WHEN_MATCHED,
+              overpaid: 'OVERPAID',
             });
         }),
       );
+    } else if (filter === 'AWAITING_BALANCE') {
+      builder
+        .where('t.status = :matched', { matched: 'MATCHED' })
+        .andWhere('t.issue = :underpaid', { underpaid: 'UNDERPAID' })
+        .andWhere('o.orderStatus = :pendingPayment', { pendingPayment: ORDER_STATUS.PENDING_PAYMENT });
     } else if (filter !== 'ALL') {
       builder.where('t.status = :status', { status: filter });
     }

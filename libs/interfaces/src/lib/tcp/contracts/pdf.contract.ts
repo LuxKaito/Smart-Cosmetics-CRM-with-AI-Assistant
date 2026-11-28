@@ -26,6 +26,10 @@ export interface OrderInvoicePdfTcpRequest {
   totalAmount: number;
   paymentMethod: string;
   paymentStatus: string;
+  /** Mã thanh toán (nội dung chuyển khoản, LB…) của đơn SePay; null hoặc thiếu với COD. */
+  paymentCode?: string | null;
+  /** Mã tham chiếu ngân hàng của các khoản chuyển đã ghi vào đơn; rỗng hoặc thiếu khi chưa có. */
+  bankReferences?: string[];
 }
 
 export type OrderInvoicePdfTcpResponse = string;

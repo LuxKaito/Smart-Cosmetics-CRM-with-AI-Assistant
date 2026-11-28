@@ -48,3 +48,10 @@ export interface ResolveUnmatchedTransferTcpRequest {
   adminId: string;
 }
 export type ResolveUnmatchedTransferTcpResponse = ResolveUnmatchedTransferResponseDto;
+
+/**
+ * payment.cancel_by_customer: khách huỷ thanh toán chuyển khoản ở trang QR, tức là huỷ đơn SePay chưa nhận đồng nào.
+ * Trả thông tin thanh toán sau khi huỷ; đơn đã huỷ trước đó thì trả như vậy luôn (gọi lặp không lỗi).
+ */
+export type PaymentCancelByCustomerTcpRequest = PaymentGetByOrderTcpRequest;
+export type PaymentCancelByCustomerTcpResponse = PaymentInfoResponseDto;

@@ -19,6 +19,16 @@ import { PaginationDto } from '../product/product.dto';
 /** Mã đơn hàng: DH + 6 chữ số trở lên. */
 export const ORDER_CODE_PATTERN = /^DH\d{6,}$/i;
 
+/** Mã đơn (DH…) hoặc mã thanh toán (LB…, nội dung chuyển khoản in trên QR): cùng các chữ số. */
+export const ORDER_OR_PAYMENT_CODE_PATTERN = /^(DH|LB)\d{6,}$/i;
+
+/**
+ * Trạng thái của bản ghi thanh toán (bảng payments), khác orders.payment_status: hết hạn chuyển khoản thì ở đây là
+ * EXPIRED còn trên đơn là FAILED.
+ */
+export const PAYMENT_RECORD_STATUSES = ['PENDING', 'PAID', 'EXPIRED', 'CANCELLED'] as const;
+export type PaymentRecordStatus = (typeof PAYMENT_RECORD_STATUSES)[number];
+
 /**
  * Trạng thái của một khoản chuyển tiền SePay báo về (bảng bank_transfers):
  * MATCHED đã gắn vào một thanh toán; UNMATCHED chưa gắn được; IGNORED không liên quan (tiền ra, tài khoản khác,
@@ -39,6 +49,7 @@ export const BANK_TRANSFER_ISSUES = [
   'OVERPAID',
   'OUTGOING',
   'OTHER_ACCOUNT',
+  'ZERO_AMOUNT',
 ] as const;
 export type BankTransferIssue = (typeof BANK_TRANSFER_ISSUES)[number];
 
@@ -53,7 +64,19 @@ export const BANK_TRANSFER_ISSUE_LABELS: Record<BankTransferIssue, string> = {
   OVERPAID: 'Chuyển thừa, cần hoàn phần thừa',
   OUTGOING: 'Giao dịch tiền ra',
   OTHER_ACCOUNT: 'Tiền vào tài khoản khác tài khoản nhận của cửa hàng',
+  ZERO_AMOUNT: 'Số tiền 0',
 };
+
+/**
+ * Nhãn của khoản chuyển thiếu (MATCHED/UNDERPAID), suy ra từ trạng thái đơn lúc đọc: khoản thiếu không nằm trong
+ * "Cần xử lý" vì không có gì để làm trên khoản tiền; đơn đã huỷ thì phần đã nhận được hoàn bằng nút "Đã hoàn tiền" ở đơn.
+ */
+export const UNDERPAID_AWAITING_LABEL = 'Chờ khách chuyển nốt';
+export const UNDERPAID_ORDER_CANCELLED_LABEL = 'Đơn đã huỷ, hoàn tiền ở đơn';
+/** Khoản thiếu hoặc thừa đã được hoàn cùng đơn (nút "Đã hoàn tiền" ở đơn); khoản vẫn MATCHED. */
+export const REFUNDED_AT_ORDER_LABEL = 'Đã hoàn tiền ở đơn';
+/** Khoản thừa còn chờ hoàn: không bỏ qua được, hoàn bằng nút "Đã hoàn tiền" ở đơn. */
+export const OVERPAID_REFUND_AT_ORDER_LABEL = 'Chuyển thừa, hoàn phần thừa ở đơn';
 
 /** `GET /payments/orders/:orderCode`: thông tin để khách chuyển khoản. Frontend hỏi lại mỗi 3 giây. */
 export class PaymentInfoResponseDto {
@@ -148,9 +171,11 @@ export class SepayWebhookDto {
   @IsString()
   content?: string | null;
 
-  @ApiProperty({ enum: ['in', 'out'] })
+  @ApiPropertyOptional({ enum: ['in', 'out'], default: 'in', description: 'Thiếu thì coi là tiền vào' })
+  @IsOptional()
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim().toLowerCase() : value))
   @IsIn(['in', 'out'])
-  transferType: 'in' | 'out';
+  transferType?: 'in' | 'out';
 
   @ApiPropertyOptional()
   @IsOptional()
@@ -175,7 +200,11 @@ export class SepayWebhookDto {
 
 // ---------- Đối soát (quản trị) ----------
 
-export const RECONCILE_LIST_FILTERS = ['NEEDS_REVIEW', ...BANK_TRANSFER_STATUSES, 'ALL'] as const;
+/**
+ * NEEDS_REVIEW: khoản chưa khớp, và khoản thừa tiền chưa hoàn; AWAITING_BALANCE: khoản chuyển thiếu của đơn còn chờ
+ * khách chuyển nốt (không phải việc của quản trị viên).
+ */
+export const RECONCILE_LIST_FILTERS = ['NEEDS_REVIEW', 'AWAITING_BALANCE', ...BANK_TRANSFER_STATUSES, 'ALL'] as const;
 export type ReconcileListFilter = (typeof RECONCILE_LIST_FILTERS)[number];
 
 export class UnmatchedTransferQueryDto {
@@ -197,7 +226,9 @@ export class UnmatchedTransferQueryDto {
   @ApiPropertyOptional({
     enum: RECONCILE_LIST_FILTERS,
     default: 'NEEDS_REVIEW',
-    description: 'NEEDS_REVIEW (mặc định): khoản chưa khớp và khoản đã khớp nhưng thiếu hoặc thừa tiền',
+    description:
+      'NEEDS_REVIEW (mặc định): khoản chưa khớp và khoản thừa tiền chưa hoàn; AWAITING_BALANCE: khoản chuyển thiếu của ' +
+      'đơn còn chờ khách chuyển nốt',
   })
   @IsOptional()
   @Transform(({ value }) => (typeof value === 'string' ? value.trim().toUpperCase() : value))
@@ -242,7 +273,12 @@ export class BankTransferResponseDto {
   @ApiPropertyOptional({ enum: BANK_TRANSFER_ISSUES, nullable: true })
   issue: BankTransferIssue | null;
 
-  @ApiPropertyOptional({ nullable: true })
+  @ApiPropertyOptional({
+    nullable: true,
+    description:
+      'Nhãn lý do. Khoản chuyển thiếu, khoản thừa: suy ra từ đơn lúc đọc ("Chờ khách chuyển nốt", "Đơn đã huỷ, hoàn ' +
+      'tiền ở đơn", "Đã hoàn tiền ở đơn")',
+  })
   issueLabel: string | null;
 
   @ApiProperty({ description: 'Số tiền thừa phải hoàn (issue = OVERPAID)' })
@@ -250,6 +286,36 @@ export class BankTransferResponseDto {
 
   @ApiPropertyOptional({ nullable: true, description: 'Đơn mà khoản chuyển đã được gắn vào' })
   orderCode: string | null;
+
+  @ApiPropertyOptional({ enum: ORDER_STATUS, nullable: true, description: 'Trạng thái hiện tại của đơn đã gắn' })
+  orderStatus: ORDER_STATUS | null;
+
+  @ApiPropertyOptional({
+    nullable: true,
+    type: Boolean,
+    description: 'Đơn đã gắn đang cần hoàn tiền (hoàn bằng nút "Đã hoàn tiền" ở chi tiết đơn)',
+  })
+  orderRefundRequired: boolean | null;
+
+  @ApiProperty({
+    description:
+      'Có thao tác nào trên khoản này không: frontend bật nút "Xử lý" theo cờ này (không tự suy từ status/issue)',
+  })
+  canResolve: boolean;
+
+  @ApiProperty({
+    enum: ['MATCH', 'IGNORE', 'REFUNDED'],
+    isArray: true,
+    description: 'Thao tác hợp lệ cho khoản này; rỗng khi canResolve = false',
+  })
+  actions: ResolveAction[];
+
+  @ApiProperty({
+    description:
+      'Khoản này được hoàn bằng nút "Đã hoàn tiền" ở chi tiết đơn `orderCode` (khoản thừa chưa hoàn, khoản thiếu của ' +
+      'đơn đã huỷ): frontend hiện nút "Mở đơn" thay cho "Xử lý"',
+  })
+  refundAtOrder: boolean;
 
   @ApiPropertyOptional({ nullable: true })
   resolvedBy: string | null;
@@ -281,11 +347,14 @@ export class ResolveUnmatchedTransferDto {
   @IsIn(RESOLVE_ACTIONS)
   action: ResolveAction;
 
-  @ApiPropertyOptional({ description: 'Bắt buộc khi action = MATCH', example: 'DH001430' })
+  @ApiPropertyOptional({
+    description: 'Bắt buộc khi action = MATCH: mã đơn (DH…) hoặc mã thanh toán (LB…)',
+    example: 'DH001430',
+  })
   @ValidateIf((dto: ResolveUnmatchedTransferDto) => dto.action === 'MATCH' || dto.orderCode !== undefined)
   @Transform(({ value }) => (typeof value === 'string' ? value.trim().toUpperCase() : value))
   @IsString()
-  @Matches(ORDER_CODE_PATTERN, { message: 'orderCode phải có dạng DH000001' })
+  @Matches(ORDER_OR_PAYMENT_CODE_PATTERN, { message: 'orderCode phải có dạng DH000001 hoặc LB000001' })
   orderCode?: string;
 
   @ApiPropertyOptional()

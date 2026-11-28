@@ -75,6 +75,8 @@
       <h2>Thanh toán</h2>
       <p>Phương thức: <span class="strong"><%= paymentMethod %></span></p>
       <p>Trạng thái: <span class="pill<%= isPaid ? ' paid' : '' %>"><%= paymentStatus %></span></p>
+      <% if (paymentCode) { %><p>Mã thanh toán: <span class="strong"><%= paymentCode %></span></p><% } %>
+      <% if (bankReferences) { %><p>Mã tham chiếu ngân hàng: <span class="strong"><%= bankReferences %></span></p><% } %>
     </div>
   </div>
 

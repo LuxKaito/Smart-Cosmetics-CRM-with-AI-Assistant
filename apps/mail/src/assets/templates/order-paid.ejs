@@ -1,4 +1,10 @@
 <p style="margin:0 0 12px;">Xin chào <strong><%= order.customerName %></strong>,</p>
 <p style="margin:0 0 12px;">Chúng tôi đã nhận được khoản thanh toán <strong><%= order.totalAmount %></strong> cho đơn hàng <strong><%= order.code %></strong>. Đơn đang chờ nhân viên xác nhận và chuẩn bị hàng.</p>
+<% if (typeof receipt !== 'undefined' && receipt) { %>
+<table role="presentation" cellpadding="0" cellspacing="0" style="margin:10px 0;font-size:14px;background:#fdf3f7;border-radius:8px;">
+  <tr><td style="padding:10px 14px 2px;color:#6b5d66;">Mã thanh toán</td><td style="padding:10px 14px 2px;font-weight:700;"><%= receipt.transferContent %></td></tr>
+  <% if (receipt.bankReferences.length) { %><tr><td style="padding:2px 14px 10px;color:#6b5d66;">Mã tham chiếu ngân hàng</td><td style="padding:2px 14px 10px;font-weight:700;"><%= receipt.bankReferences.join(', ') %></td></tr><% } %>
+</table>
+<% } %>
 <%- include('order-summary') %>
 <%- include('button', { url: frontendUrl + '/account/orders/' + encodeURIComponent(order.code), label: 'Xem đơn hàng' }) %>

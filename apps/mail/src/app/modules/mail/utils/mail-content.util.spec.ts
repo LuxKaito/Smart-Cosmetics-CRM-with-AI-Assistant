@@ -173,6 +173,55 @@ describe('thư đơn hàng', () => {
     expect(html(mail)).toContain('569.000 ₫');
   });
 
+  it('order-paid: in mã thanh toán và mã tham chiếu ngân hàng khi sự kiện có biên nhận', () => {
+    const mail = buildOrderPaidMail(
+      order({
+        paymentMethod: PAYMENT_METHOD.SEPAY,
+        paymentStatus: PAYMENT_STATUS.PAID,
+        paymentReceipt: { transferContent: 'LB001430', bankReferences: ['FT26333000001', 'FT26333000002'] },
+      }),
+    );
+    const body = html(mail);
+    expect(body).toContain('Mã thanh toán');
+    expect(body).toContain('LB001430');
+    expect(body).toContain('FT26333000001, FT26333000002');
+  });
+
+  it('order-paid: sự kiện cũ không có biên nhận thì bỏ phần mã thanh toán', () => {
+    const body = html(buildOrderPaidMail(order({ paymentMethod: PAYMENT_METHOD.SEPAY })));
+    expect(body).not.toContain('Mã thanh toán');
+    const noReference = html(
+      buildOrderPaidMail(order({ paymentReceipt: { transferContent: 'LB001430', bankReferences: [] } })),
+    );
+    expect(noReference).toContain('LB001430');
+    expect(noReference).not.toContain('Mã tham chiếu ngân hàng');
+  });
+
+  it('order-status-changed: lần ghi cuối là "Đã hoàn tiền" thì không gửi lại thư trạng thái (đã huỷ, đã giao)', () => {
+    const refundedAt = '2026-11-29T03:00:00.000Z';
+    expect(
+      buildOrderStatusChangedMail(order({ status: ORDER_STATUS.CANCELLED, refundedAt, updatedAt: refundedAt })),
+    ).toBeNull();
+    // Hoàn phần chuyển thừa của đơn đã giao: không gửi lại thư "đã giao".
+    expect(
+      buildOrderStatusChangedMail(order({ status: ORDER_STATUS.DELIVERED, refundedAt, updatedAt: refundedAt })),
+    ).toBeNull();
+  });
+
+  it('order-status-changed: đơn đổi trạng thái SAU khi hoàn (hoàn phần thừa rồi mới huỷ / giao) vẫn gửi thư', () => {
+    const refundedAt = '2026-11-19T03:00:00.000Z';
+    const updatedAt = '2026-11-20T03:00:00.000Z';
+    expect(buildOrderStatusChangedMail(order({ status: ORDER_STATUS.CANCELLED, refundedAt, updatedAt }))?.subject).toBe(
+      'Đơn hàng DH001430 đã bị huỷ',
+    );
+    expect(buildOrderStatusChangedMail(order({ status: ORDER_STATUS.DELIVERED, refundedAt, updatedAt }))?.subject).toBe(
+      'Đơn hàng DH001430 đã giao thành công',
+    );
+    expect(
+      buildOrderStatusChangedMail(order({ status: ORDER_STATUS.CANCELLED, refundedAt: null, updatedAt }))?.subject,
+    ).toBe('Đơn hàng DH001430 đã bị huỷ');
+  });
+
   it('order-confirmed: kèm đường dẫn hoá đơn khi có', () => {
     const invoice = 'http://localhost:3300/api/v1/files/invoices/dh001430-abc.pdf';
     const mail = buildOrderConfirmedMail(order({ status: ORDER_STATUS.CONFIRMED, invoiceFileUrl: invoice }));

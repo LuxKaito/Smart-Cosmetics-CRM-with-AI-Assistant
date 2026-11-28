@@ -7,6 +7,7 @@ import { OrderService } from './order.service';
 // mọi phụ thuộc đều được truyền tay vào constructor.
 jest.mock('@common/saga-orchestration/saga-orchestrator', () => ({ SagaOrchestrator: class {} }));
 jest.mock('../../checkout/services/checkout.service', () => ({ CheckoutService: class {} }));
+jest.mock('../../payment/repositories/bank-transfer.repository', () => ({ BankTransferRepository: class {} }));
 jest.mock('../../payment/repositories/payment.repository', () => ({ PaymentRepository: class {} }));
 jest.mock('../../saga/services/saga-recovery.service', () => ({ SagaRecoveryService: class {} }));
 jest.mock('../repositories/order.repository', () => ({ OrderRepository: class {} }));
@@ -31,6 +32,7 @@ const setup = (paymentMethods: PAYMENT_METHOD[]) => {
     { definition: jest.fn() } as never,
     { register: jest.fn() } as never,
     checkoutService as never,
+    {} as never,
     {} as never,
     {} as never,
     {} as never,

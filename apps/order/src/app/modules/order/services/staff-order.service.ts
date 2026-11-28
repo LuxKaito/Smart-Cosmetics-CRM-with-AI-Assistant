@@ -5,15 +5,22 @@ import { DataSource } from 'typeorm';
 import { ERROR_CODE } from '@common/constants/enum/error-code.enum';
 import { KAFKA_TOPIC } from '@common/constants/enum/kafka.enum';
 import { ORDER_STATUS, PAYMENT_METHOD, PAYMENT_STATUS } from '@common/constants/enum/order.enum';
-import { STAFF_SETTABLE_STATUSES } from '@common/interfaces/gateway/order/order.dto';
+import {
+  REFUND_NOTE_MAX,
+  REFUND_REFERENCE_MAX,
+  REFUND_REFERENCE_MIN,
+  STAFF_SETTABLE_STATUSES,
+} from '@common/interfaces/gateway/order/order.dto';
 import {
   OrderDetailTcpResponse,
   OrderStatusCountsTcpRequest,
   OrderStatusCountsTcpResponse,
   StaffOrderCancelTcpRequest,
   StaffOrderConfirmTcpRequest,
+  StaffOrderDetailTcpResponse,
   StaffOrderListTcpRequest,
   StaffOrderListTcpResponse,
+  StaffOrderMarkRefundedTcpRequest,
   StaffOrderUpdateStatusTcpRequest,
 } from '@common/interfaces/tcp/order';
 import { SagaOrchestrator } from '@common/saga-orchestration/saga-orchestrator';
@@ -22,13 +29,19 @@ import { rpcError } from '@common/utils/rpc.util';
 import { runInTransaction } from '../../../common/transaction.util';
 import { vnDayRange } from '../../../common/vn-time.util';
 import { PAYMENT_RECORD_STATUS } from '../../payment/entities/payment.entity';
+import { BankTransferRepository } from '../../payment/repositories/bank-transfer.repository';
 import { PaymentRepository } from '../../payment/repositories/payment.repository';
 import { SagaRecoveryService } from '../../saga/services/saga-recovery.service';
 import { Order } from '../entities/order.entity';
-import { toOrderDto } from '../mappers/order.mapper';
+import { toOrderDto, toStaffOrderDto } from '../mappers/order.mapper';
 import { OrderRepository } from '../repositories/order.repository';
 import { OrderConfirmSaga } from '../sagas/order-confirm.saga';
-import { checkTransition, paymentStatusAfterDelivery } from '../utils/order-state.util';
+import {
+  checkMarkRefunded,
+  checkTransition,
+  paymentStatusAfterDelivery,
+  refundHistoryReason,
+} from '../utils/order-state.util';
 import { OrderCancelService } from './order-cancel.service';
 import { OrderEventPublisher } from './order-event.publisher';
 
@@ -44,6 +57,7 @@ export class StaffOrderService implements OnModuleInit {
     private readonly sagaRecovery: SagaRecoveryService,
     private readonly orderRepository: OrderRepository,
     private readonly paymentRepository: PaymentRepository,
+    private readonly bankTransferRepository: BankTransferRepository,
     private readonly cancelService: OrderCancelService,
     private readonly eventPublisher: OrderEventPublisher,
   ) {}
@@ -67,8 +81,84 @@ export class StaffOrderService implements OnModuleInit {
     };
   }
 
-  async getOne(orderCode: string): Promise<OrderDetailTcpResponse> {
-    return { order: toOrderDto(await this.requireOrder(orderCode), true) };
+  /** Chi tiết đơn kèm lịch sử, thông tin hoàn tiền và khối thanh toán (mã LB…, đã nhận / còn thiếu, các khoản tiền). */
+  async getOne(orderCode: string): Promise<StaffOrderDetailTcpResponse> {
+    const order = await this.requireOrder(orderCode);
+    const payment = await this.paymentRepository.findByOrderId(order.id);
+    const transfers = payment ? await this.bankTransferRepository.findByPaymentId(payment.id) : [];
+    return { order: toStaffOrderDto(order, true, { payment, transfers }) };
+  }
+
+  /**
+   * Nhân viên (quyền payment.reconcile) đã chuyển trả tiền ở ngân hàng và bấm "Đã hoàn tiền": trong MỘT transaction,
+   * khoá đơn, kiểm đơn đang cần hoàn, lưu mã tham chiếu lệnh chuyển, ghi chú, email nhân viên, giờ hoàn; tắt cờ; ghi
+   * order_status_history với trạng thái đơn GIỮ NGUYÊN. Khoản thiếu / thừa của đơn được ghi là đã xử lý (vẫn MATCHED).
+   * Sau khi commit phát order-status-changed (trạng thái không đổi) để ai-bridge ghi refund_required = false sang chatbot;
+   * mail thấy `refundedAt` bằng `updatedAt` (lần ghi cuối là hoàn tiền) nên không gửi lại thư trạng thái.
+   */
+  async markRefunded(request: StaffOrderMarkRefundedTcpRequest): Promise<StaffOrderDetailTcpResponse> {
+    const bankReference = String(request.bankReference ?? '').trim();
+    const note = String(request.note ?? '').trim() || null;
+    if (
+      bankReference.length < REFUND_REFERENCE_MIN ||
+      bankReference.length > REFUND_REFERENCE_MAX ||
+      (note?.length ?? 0) > REFUND_NOTE_MAX
+    ) {
+      throw rpcError(ERROR_CODE.VALIDATION_ERROR, HttpStatus.BAD_REQUEST, { field: 'bankReference' });
+    }
+
+    const orderId = await runInTransaction(this.dataSource, async (manager) => {
+      const order = await this.orderRepository.lockByCode(String(request.orderCode ?? ''), manager);
+      if (!order || order.orderStatus === ORDER_STATUS.INITIALIZING || order.orderStatus === ORDER_STATUS.ABORTED) {
+        throw rpcError(ERROR_CODE.ORDER_NOT_FOUND, HttpStatus.NOT_FOUND);
+      }
+      const payment = await this.paymentRepository.lockByOrderId(order.id, manager);
+      const hasPendingExcess = payment
+        ? await this.bankTransferRepository.hasPendingExcess(payment.id, manager)
+        : false;
+      const error = checkMarkRefunded(order, hasPendingExcess);
+      if (error) {
+        throw rpcError(ERROR_CODE[error], HttpStatus.CONFLICT, {
+          refundedAt: order.refundedAt ? order.refundedAt.toISOString() : null,
+        });
+      }
+
+      const now = new Date();
+      const staffEmail = String(request.staffEmail ?? '').trim() || request.staffId;
+      await manager.update(
+        Order,
+        { id: order.id },
+        {
+          refundRequired: false,
+          refundedAt: now,
+          refundedBy: staffEmail,
+          refundReference: bankReference,
+          refundNote: note,
+          // Cùng mốc với refundedAt: sự kiện mang hai giá trị bằng nhau, mail biết lần ghi cuối là hoàn tiền (không gửi
+          // lại thư trạng thái). TypeORM dùng giá trị này thay cho CURRENT_TIMESTAMP khi cột được đặt tường minh.
+          updatedAt: now,
+        },
+      );
+      if (payment) {
+        await this.bankTransferRepository.resolveRefundedAtOrder(
+          payment.id,
+          { resolvedBy: request.staffId, resolvedNote: refundHistoryReason(bankReference), resolvedAt: now },
+          manager,
+        );
+      }
+      await this.orderRepository.addHistory(
+        order.id,
+        order.orderStatus,
+        request.staffId,
+        refundHistoryReason(bankReference),
+        manager,
+      );
+      return order.id;
+    });
+
+    const order = (await this.orderRepository.findById(orderId)) as Order;
+    this.eventPublisher.publish(KAFKA_TOPIC.ORDER_STATUS_CHANGED, order, { reason: order.cancelReason });
+    return this.getOne(order.orderCode);
   }
 
   async getStatusCounts(request: OrderStatusCountsTcpRequest): Promise<OrderStatusCountsTcpResponse> {

@@ -27,6 +27,10 @@ export interface InvoiceViewModel {
   paymentMethod: string;
   paymentStatus: string;
   isPaid: boolean;
+  /** Mã thanh toán (LB…) của đơn chuyển khoản; rỗng thì template bỏ dòng. */
+  paymentCode: string;
+  /** Mã tham chiếu ngân hàng của các khoản đã nhận, nối bằng dấu phẩy; rỗng thì template bỏ dòng. */
+  bankReferences: string;
 }
 
 const PAYMENT_STATUS_LABELS: Record<PAYMENT_STATUS, string> = {
@@ -135,6 +139,11 @@ export const buildInvoiceViewModel = (request: OrderInvoicePdfTcpRequest): Invoi
     paymentMethod: paymentMethodLabel(request.paymentMethod),
     paymentStatus: PAYMENT_STATUS_LABELS[request.paymentStatus as PAYMENT_STATUS] ?? request.paymentStatus,
     isPaid: request.paymentStatus === PAYMENT_STATUS.PAID,
+    paymentCode: textOf(request.paymentCode),
+    bankReferences: (Array.isArray(request.bankReferences) ? request.bankReferences : [])
+      .map(textOf)
+      .filter(Boolean)
+      .join(', '),
   };
 };
 

@@ -1,10 +1,12 @@
 import { Controller, UseInterceptors } from '@nestjs/common';
-import { MessagePattern } from '@nestjs/microservices';
+import { MessagePattern, Payload } from '@nestjs/microservices';
 import { TCP_REQUEST_MESSAGE } from '@common/constants/enum/tcp-request-message.enum';
 import { RequestParams } from '@common/decorators/request-param.decorator';
 import { TcpLoggingInterceptor } from '@common/interceptors/tcp-logging.interceptor';
 import { Response } from '@common/interfaces/tcp/common/response.interface';
 import {
+  PaymentCancelByCustomerTcpRequest,
+  PaymentCancelByCustomerTcpResponse,
   PaymentGetByOrderTcpRequest,
   PaymentGetByOrderTcpResponse,
   ResolveUnmatchedTransferTcpRequest,
@@ -26,6 +28,14 @@ export class PaymentController {
     @RequestParams() request: PaymentGetByOrderTcpRequest,
   ): Promise<Response<PaymentGetByOrderTcpResponse>> {
     return Response.success(await this.paymentService.getByOrder(request));
+  }
+
+  @MessagePattern(TCP_REQUEST_MESSAGE.PAYMENT.CANCEL_BY_CUSTOMER)
+  async cancelByCustomer(
+    @RequestParams() request: PaymentCancelByCustomerTcpRequest,
+    @Payload('processId') processId?: string,
+  ): Promise<Response<PaymentCancelByCustomerTcpResponse>> {
+    return Response.success(await this.paymentService.cancelByCustomer(request, processId));
   }
 
   @MessagePattern(TCP_REQUEST_MESSAGE.PAYMENT.SEPAY_TRANSFER_RECEIVED)

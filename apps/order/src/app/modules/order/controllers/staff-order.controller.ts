@@ -10,9 +10,11 @@ import {
   OrderStatusCountsTcpResponse,
   StaffOrderCancelTcpRequest,
   StaffOrderConfirmTcpRequest,
+  StaffOrderDetailTcpResponse,
   StaffOrderGetOneTcpRequest,
   StaffOrderListTcpRequest,
   StaffOrderListTcpResponse,
+  StaffOrderMarkRefundedTcpRequest,
   StaffOrderUpdateStatusTcpRequest,
 } from '@common/interfaces/tcp/order';
 import { StaffOrderService } from '../services/staff-order.service';
@@ -28,7 +30,7 @@ export class StaffOrderController {
   }
 
   @MessagePattern(TCP_REQUEST_MESSAGE.ORDER.STAFF_GET_ONE)
-  async getOne(@RequestParams() orderCode: StaffOrderGetOneTcpRequest): Promise<Response<OrderDetailTcpResponse>> {
+  async getOne(@RequestParams() orderCode: StaffOrderGetOneTcpRequest): Promise<Response<StaffOrderDetailTcpResponse>> {
     return Response.success(await this.staffOrderService.getOne(orderCode));
   }
 
@@ -53,6 +55,13 @@ export class StaffOrderController {
     @Payload('processId') processId?: string,
   ): Promise<Response<OrderDetailTcpResponse>> {
     return Response.success(await this.staffOrderService.cancel(request, processId));
+  }
+
+  @MessagePattern(TCP_REQUEST_MESSAGE.ORDER.STAFF_MARK_REFUNDED)
+  async markRefunded(
+    @RequestParams() request: StaffOrderMarkRefundedTcpRequest,
+  ): Promise<Response<StaffOrderDetailTcpResponse>> {
+    return Response.success(await this.staffOrderService.markRefunded(request));
   }
 
   @MessagePattern(TCP_REQUEST_MESSAGE.ORDER.GET_STATUS_COUNTS)

@@ -92,9 +92,27 @@ export class Order extends BaseEntity {
   @Column({ type: 'varchar', length: 255, nullable: true })
   invoicePublicId: string | null;
 
-  /** Đơn đã nhận tiền rồi bị huỷ: phải hoàn tiền tay. */
+  /**
+   * Phải hoàn tiền tay: đơn đã nhận tiền (một phần hoặc đủ) rồi bị huỷ, hoặc khách chuyển thừa (hoàn phần thừa).
+   * Nhân viên chuyển trả ở ngân hàng rồi bấm "Đã hoàn tiền" thì cờ tắt.
+   */
   @Column({ type: 'boolean', default: false })
   refundRequired: boolean;
+
+  /** Lần gần nhất nhân viên ghi nhận "Đã hoàn tiền"; null khi chưa hoàn lần nào. */
+  @Column({ type: 'timestamptz', nullable: true })
+  refundedAt: Date | null;
+
+  /** Email của nhân viên ghi nhận hoàn tiền. */
+  @Column({ type: 'varchar', length: 255, nullable: true })
+  refundedBy: string | null;
+
+  /** Mã tham chiếu lệnh chuyển hoàn tiền của ngân hàng. */
+  @Column({ type: 'varchar', length: 64, nullable: true })
+  refundReference: string | null;
+
+  @Column({ type: 'varchar', length: 500, nullable: true })
+  refundNote: string | null;
 
   @Column({ type: 'timestamptz', nullable: true })
   paidAt: Date | null;

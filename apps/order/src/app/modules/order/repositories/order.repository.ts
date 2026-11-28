@@ -95,6 +95,9 @@ export class OrderRepository {
       builder.andWhere('o.paymentMethod = :paymentMethod', { paymentMethod: query.paymentMethod });
     if (query.paymentStatus)
       builder.andWhere('o.paymentStatus = :paymentStatus', { paymentStatus: query.paymentStatus });
+    // "Cần hoàn tiền": đơn đã nhận tiền rồi bị huỷ, hoặc khách chuyển thừa, mà nhân viên chưa ghi nhận đã hoàn.
+    if (typeof query.refundRequired === 'boolean')
+      builder.andWhere('o.refundRequired = :refundRequired', { refundRequired: query.refundRequired });
     applyRange(builder, vnDayRange(query.dateFrom, query.dateTo));
 
     const search = query.search

@@ -8,9 +8,11 @@ import { rpcError } from '@common/utils/rpc.util';
 import { runInTransaction } from '../../../common/transaction.util';
 import { InvoiceGateway } from '../../integration/services/invoice.gateway';
 import { SettingsGateway } from '../../integration/services/settings.gateway';
+import { BankTransferRepository } from '../../payment/repositories/bank-transfer.repository';
+import { PaymentRepository } from '../../payment/repositories/payment.repository';
 import { SagaInstance, SAGA_TYPE } from '../../saga/entities/saga-instance.entity';
 import { Order } from '../entities/order.entity';
-import { toInvoiceRequest } from '../mappers/order.mapper';
+import { toInvoiceRequest, toPaymentReceipt } from '../mappers/order.mapper';
 import { OrderRepository } from '../repositories/order.repository';
 import { checkTransition } from '../utils/order-state.util';
 
@@ -54,6 +56,8 @@ export class OrderConfirmSaga {
     private readonly orderRepository: OrderRepository,
     private readonly invoiceGateway: InvoiceGateway,
     private readonly settingsGateway: SettingsGateway,
+    private readonly paymentRepository: PaymentRepository,
+    private readonly bankTransferRepository: BankTransferRepository,
   ) {}
 
   definition(): SagaDefinition<OrderConfirmContext> {
@@ -80,8 +84,11 @@ export class OrderConfirmSaga {
             // Thông tin cửa hàng in trên hoá đơn lấy từ cài đặt; chưa đọc được lần nào thì SETTINGS_UNAVAILABLE, saga
             // hoàn tác và đơn vẫn "chờ xác nhận" như khi pdf-generator không trả lời.
             const { shop } = await this.settingsGateway.get(context.processId);
+            // Đơn SePay: hoá đơn in mã thanh toán và mã tham chiếu ngân hàng của các khoản đã nhận.
+            const payment = await this.paymentRepository.findByOrderId(order.id);
+            const transfers = payment ? await this.bankTransferRepository.findByPaymentId(payment.id) : [];
             const pdfBase64 = await this.invoiceGateway.createInvoicePdf(
-              toInvoiceRequest(order, shop),
+              toInvoiceRequest(order, shop, toPaymentReceipt(payment, transfers)),
               context.processId,
             );
             if (typeof pdfBase64 !== 'string' || pdfBase64.length === 0)

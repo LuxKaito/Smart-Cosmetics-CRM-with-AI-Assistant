@@ -193,9 +193,17 @@ export const buildOrderCreatedMail = (event: OrderEvent): MailMessage | null =>
       : null,
   });
 
-/** order-paid: đã nhận đủ tiền chuyển khoản. */
-export const buildOrderPaidMail = (event: OrderEvent): MailMessage | null =>
-  orderMail(event, `Đã nhận thanh toán cho đơn hàng ${event.orderCode}`, 'order-paid');
+/**
+ * order-paid: đã nhận đủ tiền chuyển khoản. Kèm mã thanh toán (LB…) và mã tham chiếu ngân hàng của các khoản đã nhận,
+ * để khách tra soát với sao kê; sự kiện cũ (chưa có `paymentReceipt`) thì thư bỏ phần này.
+ */
+export const buildOrderPaidMail = (event: OrderEvent): MailMessage | null => {
+  const receipt = event.paymentReceipt;
+  const bankReferences = (receipt?.bankReferences ?? []).map((reference) => String(reference).trim()).filter(Boolean);
+  return orderMail(event, `Đã nhận thanh toán cho đơn hàng ${event.orderCode}`, 'order-paid', {
+    receipt: receipt?.transferContent ? { transferContent: receipt.transferContent, bankReferences } : null,
+  });
+};
 
 /** order-confirmed: nhân viên đã xác nhận đơn; kèm đường dẫn hoá đơn PDF nếu có. */
 export const buildOrderConfirmedMail = (event: OrderEvent): MailMessage | null =>
@@ -230,10 +238,30 @@ const STATUS_MAILS: Partial<
   },
 };
 
+/** Hai mốc cùng một lần ghi (order đặt cùng một giá trị); chừa 1 giây cho sai lệch làm tròn. */
+const SAME_WRITE_TOLERANCE_MS = 1000;
+
+/**
+ * Lần ghi cuối của đơn là "Đã hoàn tiền" (order đặt `updatedAt` = `refundedAt`): sự kiện chỉ để ai-bridge tắt cờ hoàn
+ * tiền bên chatbot (tác vụ phát lại ban đêm cũng phát lại nó), trạng thái đơn không đổi, nên thư trạng thái (đã huỷ, đã
+ * giao...) đã gửi trước đó không gửi lại. Đơn đổi trạng thái sau khi hoàn (hoàn phần thừa rồi mới giao / huỷ) có
+ * `updatedAt` mới hơn: thư gửi bình thường.
+ */
+const isRefundOnlyUpdate = (event: OrderEvent): boolean => {
+  if (!event.refundedAt || !event.updatedAt) return false;
+  const refundedAt = new Date(event.refundedAt).getTime();
+  const updatedAt = new Date(event.updatedAt).getTime();
+  return (
+    Number.isFinite(refundedAt) &&
+    Number.isFinite(updatedAt) &&
+    Math.abs(updatedAt - refundedAt) <= SAME_WRITE_TOLERANCE_MS
+  );
+};
+
 /** order-status-changed: thư báo trạng thái cho đang giao, đã giao, đã huỷ, đã trả hàng. */
 export const buildOrderStatusChangedMail = (event: OrderEvent): MailMessage | null => {
   const content = STATUS_MAILS[event.status];
-  if (!content) return null;
+  if (!content || isRefundOnlyUpdate(event)) return null;
   const isCancelled = event.status === ORDER_STATUS.CANCELLED;
   return orderMail(event, content.subject(event.orderCode), 'order-status', {
     message: content.message(event.orderCode),

@@ -17,10 +17,11 @@ import { SagaOrchestrator } from '@common/saga-orchestration/saga-orchestrator';
 import { SAGA_STATUS } from '@common/saga-orchestration/saga.types';
 import { rpcError } from '@common/utils/rpc.util';
 import { CheckoutService } from '../../checkout/services/checkout.service';
+import { BankTransferRepository } from '../../payment/repositories/bank-transfer.repository';
 import { PaymentRepository } from '../../payment/repositories/payment.repository';
 import { SagaRecoveryService } from '../../saga/services/saga-recovery.service';
 import { Order } from '../entities/order.entity';
-import { toOrderDto } from '../mappers/order.mapper';
+import { toOrderDto, toOrderPaymentDto } from '../mappers/order.mapper';
 import { OrderRepository } from '../repositories/order.repository';
 import { OrderPlaceContext, OrderPlaceSaga } from '../sagas/order-place.saga';
 import { OrderCancelService } from './order-cancel.service';
@@ -40,6 +41,7 @@ export class OrderService implements OnModuleInit {
     private readonly checkoutService: CheckoutService,
     private readonly orderRepository: OrderRepository,
     private readonly paymentRepository: PaymentRepository,
+    private readonly bankTransferRepository: BankTransferRepository,
     private readonly cancelService: OrderCancelService,
     private readonly eventPublisher: OrderEventPublisher,
   ) {}
@@ -125,12 +127,17 @@ export class OrderService implements OnModuleInit {
     return { orders: orders.map((order) => toOrderDto(order)) };
   }
 
-  /** Khách chỉ thấy đơn của chính mình; đơn của người khác trả 404 như thể không tồn tại. */
+  /**
+   * Khách chỉ thấy đơn của chính mình; đơn của người khác trả 404 như thể không tồn tại.
+   * Kèm khối thanh toán: mã thanh toán LB…, đã nhận / còn thiếu, mã tham chiếu ngân hàng của các khoản đã nhận.
+   */
   async getOne(request: OrderGetOneTcpRequest): Promise<OrderDetailTcpResponse> {
     const order = await this.orderRepository.findByCode(request.orderCode, { withHistory: true });
     if (!order || order.customerCode !== request.customerCode)
       throw rpcError(ERROR_CODE.ORDER_NOT_FOUND, HttpStatus.NOT_FOUND);
-    return { order: toOrderDto(order, true) };
+    const payment = await this.paymentRepository.findByOrderId(order.id);
+    const transfers = payment ? await this.bankTransferRepository.findByPaymentId(payment.id) : [];
+    return { order: { ...toOrderDto(order, true), payment: payment ? toOrderPaymentDto(payment, transfers) : null } };
   }
 
   async cancelByCustomer(
