@@ -444,7 +444,7 @@ export const buildAppointmentMail = (
       // Lịch đã huỷ thì không mời thêm vào lịch hay chỉ đường nữa.
       calendarUrl: cancelled ? '' : googleCalendarUrl({ ...event, serviceName }, shop),
       mapsUrl: cancelled ? '' : (shop.mapsUrl ?? ''),
-      // Cửa hàng huỷ lịch: mời khách đặt lại (trang đặt lịch /appointments/newat-lich của frontend).
+      // Cửa hàng huỷ lịch: mời khách đặt lại (trang đặt lịch /appointments/new của frontend).
       rebookUrl: byStaff ? `${shop.frontendUrl}/appointments/new` : '',
       support: `Nếu cần hỗ trợ hoặc đổi lịch, vui lòng liên hệ ${shop.shopName}${contacts ? ` (${contacts})` : ''}.`,
       footerReason:
