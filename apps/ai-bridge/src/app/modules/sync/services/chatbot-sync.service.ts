@@ -100,7 +100,7 @@ export class ChatbotSyncService {
 
   /**
    * user-registered và customer-updated: tạo hoặc cập nhật dòng khách (chatbot cần dòng này để nhận mã khách trong token).
-   * Email của khách là email tài khoản cửa hàng; thư lịch hẹn gửi tới địa chỉ này (chatbot ghi vào notification_outbox).
+   * Email của khách là email tài khoản cửa hàng (chatbot chỉ dùng để nhận diện khách; thư do dịch vụ mail của cửa hàng gửi).
    */
   syncCustomer(
     topic: string,

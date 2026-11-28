@@ -128,11 +128,6 @@ export class BridgeConfiguration {
   @Min(1000)
   REMOTE_TIMEOUT_MS: number;
 
-  /** Chu kỳ đọc notification_outbox của chatbot và phát thư lịch hẹn sang Kafka (mặc định 5 giây). */
-  @IsNumber()
-  @Min(500)
-  OUTBOX_INTERVAL_MS: number;
-
   constructor() {
     this.KAFKA_GROUP_ID = process.env['AI_BRIDGE_KAFKA_GROUP_ID'] || KAFKA_GROUP.AI_BRIDGE;
     this.FROM_BEGINNING = process.env['AI_BRIDGE_FROM_BEGINNING'] === 'true';
@@ -147,7 +142,6 @@ export class BridgeConfiguration {
     this.RETRY_GROUP_ID = process.env['AI_BRIDGE_RETRY_GROUP_ID'] || KAFKA_GROUP.AI_BRIDGE_RETRY;
     this.FRONTEND_URL = normalizeBaseUrl(process.env['FRONTEND_URL'] || 'http://localhost:3000');
     this.REMOTE_TIMEOUT_MS = Number(process.env['AI_BRIDGE_REMOTE_TIMEOUT_MS']) || 10_000;
-    this.OUTBOX_INTERVAL_MS = Number(process.env['AI_BRIDGE_OUTBOX_INTERVAL_MS']) || 5000;
   }
 }
 

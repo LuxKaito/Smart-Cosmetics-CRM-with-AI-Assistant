@@ -66,6 +66,11 @@ export interface OrderEvent {
   status: ORDER_STATUS;
   paymentMethod: PAYMENT_METHOD;
   paymentStatus: PAYMENT_STATUS;
+  /**
+   * Đơn đã huỷ sau khi khách đã trả tiền (một phần hoặc đủ): cửa hàng phải hoàn tiền. ai-bridge ghi sang cột
+   * `orders.refund_required` của chatbot để trợ lý trả lời đúng tình trạng hoàn tiền.
+   */
+  refundRequired: boolean;
   items: OrderEventItem[];
   subtotal: number;
   /** Tổng giảm giá (sản phẩm + voucher). */
@@ -87,7 +92,7 @@ export interface OrderEvent {
 
 /**
  * appointment-notification: một thư lịch hẹn tư vấn (đặt / đổi / huỷ / nhắc). Dịch vụ booking ghi `notification_outbox`
- * cùng transaction với lịch hẹn rồi tự phát sự kiện này (outbox cũ của chatbot do ai-bridge phát, còn chạy tới Task B4);
+ * cùng transaction với lịch hẹn rồi tự phát sự kiện này (nguồn duy nhất: outbox cũ của chatbot đã gỡ ở Task B4);
  * dịch vụ `mail` gửi thư.
  */
 export interface AppointmentNotificationEvent {
@@ -114,9 +119,8 @@ export interface AppointmentNotificationEvent {
   /** Ai huỷ lịch: khách tự huỷ hay nhân viên huỷ; null khi kind khác cancelled. */
   cancelledBy: 'customer' | 'staff' | null;
   /**
-   * Outbox đã phát sự kiện. `booking`: `notification_outbox` của dịch vụ booking, mail chống trùng theo khoá
-   * `appointment-notification:booking:<outboxId>`. Không có: outbox cũ của chatbot (ai-bridge phát), khoá
-   * `appointment-notification:<outboxId>`. Hai outbox đánh số riêng nên khoá phải tách namespace.
+   * Outbox đã phát sự kiện: luôn là `booking` (`notification_outbox` của dịch vụ booking). Mail chống trùng theo khoá
+   * `appointment-notification:booking:<outboxId>` (namespace riêng, không trùng khoá của outbox chatbot cũ đã gỡ).
    */
   outboxSource?: 'booking';
 }

@@ -1,4 +1,4 @@
-import { ORDER_STATUS, PAYMENT_METHOD_LABELS } from '@common/constants/enum/order.enum';
+import { ORDER_STATUS, PAYMENT_METHOD_LABELS, PAYMENT_STATUS } from '@common/constants/enum/order.enum';
 import {
   CustomerUpdatedEvent,
   OrderEvent,
@@ -7,7 +7,7 @@ import {
 } from '@common/interfaces/queue/events.interface';
 
 // Bảng ánh xạ dữ liệu của cửa hàng sang các bảng của smart-cosmetics-chatbot (customers, products, orders, order_items).
-// Cấu trúc bảng lấy từ migration 0001–0011 của chatbot và đã đối chiếu với database đang chạy.
+// Cấu trúc bảng lấy từ migration 0001–0015 của chatbot và đã đối chiếu với database đang chạy.
 
 /** Chatbot chỉ kiểm đúng giá trị này trong mã (lịch sử mua, đồ thị, hạng thành viên); các trạng thái khác chỉ để đọc cho khách. */
 export const CHATBOT_STATUS_COMPLETED = 'Hoàn thành';
@@ -116,6 +116,14 @@ export const mergeOrderItems = (items: OrderEventItem[] | undefined): ChatbotOrd
   return [...merged.values()];
 };
 
+/**
+ * Giá trị hợp lệ của cột orders.payment_status bên chatbot (ràng buộc CHECK của migration 0015): đúng mã PAYMENT_STATUS của
+ * cửa hàng; chatbot tự đổi sang nhãn tiếng Việt khi đọc. Giá trị lạ -> null (không ghi rác).
+ */
+const PAYMENT_STATUSES = new Set<string>(Object.values(PAYMENT_STATUS));
+export const paymentStatusOf = (value: unknown): PAYMENT_STATUS | null =>
+  typeof value === 'string' && PAYMENT_STATUSES.has(value) ? (value as PAYMENT_STATUS) : null;
+
 export interface ChatbotOrderRow {
   order_id: string;
   customer_id: string;
@@ -125,6 +133,10 @@ export interface ChatbotOrderRow {
   status: string;
   channel: string;
   payment_method: string;
+  /** Mã PAYMENT_STATUS của cửa hàng; null = sự kiện không mang giá trị hợp lệ. */
+  payment_status: PAYMENT_STATUS | null;
+  /** Đơn đã huỷ sau khi khách trả tiền, cửa hàng đang phải hoàn tiền. */
+  refund_required: boolean;
   shipping_address: string | null;
   item_count: number;
   subtotal: number;
@@ -155,6 +167,8 @@ export const toChatbotOrder = (event: OrderEvent, channel: string): ChatbotOrder
     status,
     channel,
     payment_method: PAYMENT_METHOD_LABELS[event.paymentMethod] ?? String(event.paymentMethod),
+    payment_status: paymentStatusOf(event.paymentStatus),
+    refund_required: event.refundRequired === true,
     shipping_address: text(event.shippingAddress),
     item_count: items.reduce((sum, item) => sum + item.quantity, 0),
     subtotal: money(event.subtotal),

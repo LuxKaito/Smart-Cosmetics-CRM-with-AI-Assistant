@@ -83,6 +83,7 @@ export const toOrderEvent = (
   status: order.orderStatus,
   paymentMethod: order.paymentMethod,
   paymentStatus: order.paymentStatus,
+  refundRequired: order.refundRequired === true,
   items: (order.items ?? []).map((item) => ({
     productCode: item.productCode,
     name: item.nameSnapshot,

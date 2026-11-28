@@ -6,7 +6,6 @@ import { KAFKA_TOPIC } from '@common/constants/enum/kafka.enum';
 import { AppModule } from './app/app.module';
 import { ensureTopics, TopicSpec } from './app/kafka/ensure-topics';
 import { retryPartitionsOf } from './app/kafka/bridge-kafka.service';
-import { AppointmentOutboxPoller } from './app/modules/sync/services/appointment-outbox.poller';
 import { SYNC_TOPICS } from './app/modules/sync/services/chatbot-sync.service';
 import { DeadLetterReplayService } from './app/modules/sync/services/dead-letter-replay.service';
 import { KgRefreshService } from './app/modules/sync/services/kg-refresh.service';
@@ -14,8 +13,8 @@ import { RetryConsumerService } from './app/modules/sync/services/retry-consumer
 import { StoreReplayService } from './app/modules/sync/services/store-replay.service';
 
 /**
- * Các chủ đề ai-bridge cần: chủ đề SyncEventsController nghe, hàng thử lại (một phân vùng mỗi mức chờ), hàng chết, và
- * chủ đề thư lịch hẹn mà AppointmentOutboxPoller phát (producer không tự tạo chủ đề nên phải có sẵn).
+ * Các chủ đề ai-bridge cần: chủ đề SyncEventsController nghe, hàng thử lại (một phân vùng mỗi mức chờ) và hàng chết
+ * (producer không tự tạo chủ đề nên phải có sẵn). Thư lịch hẹn do dịch vụ booking tự phát (outbox riêng trong booking_db).
  */
 const bridgeTopics = (): TopicSpec[] => [
   ...SYNC_TOPICS,
@@ -24,7 +23,6 @@ const bridgeTopics = (): TopicSpec[] => [
     numPartitions: retryPartitionsOf(AppModule.CONFIGURATION.BRIDGE_CONFIG.RETRY_DELAYS_MS),
   },
   KAFKA_TOPIC.AI_BRIDGE_DEAD,
-  KAFKA_TOPIC.APPOINTMENT_NOTIFICATION,
 ];
 
 async function bootstrap() {
@@ -56,11 +54,9 @@ async function bootstrap() {
   app.enableShutdownHooks();
 
   await app.startAllMicroservices();
-  // Consumer hàng thử lại (kafkajs, nhóm riêng), việc gửi cập nhật đồ thị định kỳ và việc đọc outbox thư lịch hẹn
-  // chỉ chạy ở chế độ dịch vụ.
+  // Consumer hàng thử lại (kafkajs, nhóm riêng) và việc gửi cập nhật đồ thị định kỳ chỉ chạy ở chế độ dịch vụ.
   await app.get(RetryConsumerService).start();
   app.get(KgRefreshService).start();
-  app.get(AppointmentOutboxPoller).start();
   await app.listen(config.APP_CONFIG.PORT);
   Logger.log(`🚀 ai-bridge: http://localhost:${config.APP_CONFIG.PORT}/${config.GLOBAL_PREFIX}`);
 }

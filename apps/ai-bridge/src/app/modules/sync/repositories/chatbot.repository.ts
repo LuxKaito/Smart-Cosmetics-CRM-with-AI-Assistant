@@ -26,35 +26,6 @@ export interface OrderUpsertResult {
   aggregatesUpdated: boolean;
 }
 
-/** Một dòng `notification_outbox` của chatbot đang chờ phát (thư lịch hẹn). */
-export interface OutboxNotificationRow {
-  /** bigserial: pg trả về chuỗi, đã đổi sang số. */
-  id: number;
-  appointment_id: string;
-  kind: string;
-  /** Mọi trường của AppointmentNotificationEvent trừ outboxId (camelCase), do chatbot ghi. */
-  payload: Record<string, unknown>;
-  status: string;
-}
-
-/**
- * Một lô dòng outbox đã khoá (`FOR UPDATE SKIP LOCKED`) trong MỘT transaction đang mở. Nơi gọi phải kết thúc bằng
- * commit() hoặc rollback() (cả hai đều trả kết nối về pool; gọi lại lần hai không làm gì).
- */
-export interface OutboxBatch {
-  rows: OutboxNotificationRow[];
-  /** Đánh dấu dòng đã phát (sau khi Kafka xác nhận) và đặt email_status = 'queued' cho lịch hẹn, trong cùng transaction. */
-  markPublished(row: OutboxNotificationRow): Promise<void>;
-  commit(): Promise<void>;
-  rollback(): Promise<void>;
-}
-
-/** Bảng chưa có (42P01): chatbot chưa chạy migration tạo bảng đó. */
-export const isUndefinedTable = (error: unknown): boolean => (error as { code?: string })?.code === '42P01';
-
-/** Giới hạn độ dài lỗi ghi vào notification_outbox.last_error. */
-const LAST_ERROR_MAX = 1000;
-
 /** Ngày hôm nay theo giờ Việt Nam, dùng cho cột joined_at của khách mới. */
 const TODAY_VN = `(now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date`;
 
@@ -146,61 +117,6 @@ export class ChatbotRepository implements OnModuleDestroy {
   }
 
   /**
-   * Mở transaction và khoá tối đa `limit` dòng outbox đang chờ phát, cũ nhất trước (transactional outbox).
-   * SKIP LOCKED: hai bản ai-bridge chạy cùng lúc nhận hai lô khác nhau, không chờ nhau.
-   * Dòng `skipped` (khách không có email) do chatbot ghi sẵn và tự đặt email_status: không đọc tới.
-   * Bảng chưa có thì ném lỗi 42P01 (xem isUndefinedTable).
-   */
-  async claimPendingNotifications(limit: number): Promise<OutboxBatch> {
-    const client = await this.pool.connect();
-    let open = true;
-    const finish = async (statement: 'COMMIT' | 'ROLLBACK'): Promise<void> => {
-      if (!open) return;
-      open = false;
-      try {
-        await client.query(statement);
-      } finally {
-        client.release();
-      }
-    };
-    try {
-      await client.query('BEGIN');
-      const result = await client.query<Omit<OutboxNotificationRow, 'id'> & { id: string }>(
-        `SELECT id, appointment_id, kind, payload, status FROM notification_outbox
-         WHERE status = 'pending' ORDER BY id LIMIT $1 FOR UPDATE SKIP LOCKED`,
-        [limit],
-      );
-      return {
-        rows: result.rows.map((row) => ({ ...row, id: Number(row.id), payload: row.payload ?? {} })),
-        markPublished: async (row) => {
-          await client.query(
-            `UPDATE notification_outbox SET status = 'published', published_at = now() WHERE id = $1`,
-            [row.id],
-          );
-          await client.query(
-            `UPDATE appointments SET email_status = 'queued'
-             WHERE appointment_id = $1 AND email_status IS DISTINCT FROM 'queued'`,
-            [row.appointment_id],
-          );
-        },
-        commit: () => finish('COMMIT'),
-        rollback: () => finish('ROLLBACK').catch(() => undefined),
-      };
-    } catch (error) {
-      await finish('ROLLBACK').catch(() => undefined);
-      throw error;
-    }
-  }
-
-  /** Ghi một lần phát hỏng (transaction riêng, sau khi lô đã rollback): tăng attempts, lưu lỗi cuối. Dòng vẫn chờ phát. */
-  async recordNotificationFailure(id: number, error: string): Promise<void> {
-    await this.pool.query(
-      `UPDATE notification_outbox SET attempts = attempts + 1, last_error = $2 WHERE id = $1 AND status = 'pending'`,
-      [id, error.slice(0, LAST_ERROR_MAX)],
-    );
-  }
-
-  /**
    * Thêm sản phẩm mới hoặc cập nhật sản phẩm đã có. Khi CẬP NHẬT:
    * - luôn ghi đè: tên, giá bán, tồn kho, số đã bán, còn kinh doanh hay không;
    * - ghi đè khi sự kiện có giá trị: tên tiếng Anh, thương hiệu, xuất xứ, giá gốc, ảnh;
@@ -282,8 +198,10 @@ export class ChatbotRepository implements OnModuleDestroy {
   /**
    * Ghi một đơn trong MỘT transaction:
    * 1. Đơn chưa có: tạo dòng khách tối thiểu nếu thiếu (đơn có thể tới trước sự kiện đăng ký), rồi thêm đơn.
-   * 2. Đơn đã có: chỉ đổi cột status, và chỉ khi trạng thái mới đứng sau trạng thái đang có (sự kiện cũ không kéo lùi).
-   *    Các cột khác của đơn đã có (ngày, kênh, tiền, địa chỉ) không bao giờ bị sửa, nên đơn lịch sử giữ nguyên nghĩa.
+   * 2. Đơn đã có: đổi cột status chỉ khi trạng thái mới đứng sau trạng thái đang có (sự kiện cũ không kéo lùi). Hai cột thanh
+   *    toán (payment_status, refund_required) theo sự kiện khi trạng thái tiến lên HOẶC giữ nguyên (đã thanh toán, cờ hoàn tiền
+   *    đổi mà đơn chưa đổi trạng thái); sự kiện cũ (stale) không ghi gì. Các cột khác của đơn đã có (ngày, kênh, tiền, địa chỉ)
+   *    không bao giờ bị sửa, nên đơn lịch sử giữ nguyên nghĩa.
    * 3. Dòng hàng: chỉ THÊM dòng còn thiếu; dòng đã có giữ nguyên. Sản phẩm chưa có bên chatbot thì bỏ dòng đó.
    * 4. Khi đơn vào hoặc ra khỏi "Hoàn thành": tính lại tổng chi, số đơn, ngày mua gần nhất, hạng của khách,
    *    theo đúng công thức chatbot dùng lúc nạp dữ liệu (chỉ tính đơn "Hoàn thành").
@@ -326,8 +244,8 @@ export class ChatbotRepository implements OnModuleDestroy {
       );
       const inserted = await client.query(
         `INSERT INTO orders (order_id, customer_id, order_date, status, channel, payment_method, shipping_address,
-                             item_count, subtotal, voucher_code, discount, shipping_fee, total)
-         VALUES ($1, $2, $3::date, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+                             item_count, subtotal, voucher_code, discount, shipping_fee, total, payment_status, refund_required)
+         VALUES ($1, $2, $3::date, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
          ON CONFLICT (order_id) DO NOTHING`,
         [
           row.order_id,
@@ -343,6 +261,8 @@ export class ChatbotRepository implements OnModuleDestroy {
           row.discount,
           row.shipping_fee,
           row.total,
+          row.payment_status,
+          row.refund_required,
         ],
       );
       // Một tiến trình khác vừa chèn đơn này: để sự kiện kế tiếp (hoặc lần phát lại) xử lý phần trạng thái.
@@ -351,11 +271,20 @@ export class ChatbotRepository implements OnModuleDestroy {
     } else if (current.customer_id !== row.customer_id) {
       return { outcome: 'mismatch', ...nothing };
     } else if (current.status === row.status) {
-      outcome = 'unchanged';
+      // Cùng trạng thái nhưng thanh toán có thể đã đổi (đã nhận tiền, bật / tắt cờ hoàn tiền): chỉ ghi khi thật sự khác.
+      const paid = await client.query(
+        `UPDATE orders SET payment_status = $2, refund_required = $3
+         WHERE order_id = $1 AND (payment_status, refund_required) IS DISTINCT FROM ($2::text, $3::boolean)`,
+        [row.order_id, row.payment_status, row.refund_required],
+      );
+      outcome = (paid.rowCount ?? 0) > 0 ? 'updated' : 'unchanged';
     } else if (!shouldApplyStatus(current.status, row.status)) {
       return { outcome: 'stale', ...nothing };
     } else {
-      await client.query('UPDATE orders SET status = $2 WHERE order_id = $1', [row.order_id, row.status]);
+      await client.query(
+        'UPDATE orders SET status = $2, payment_status = $3, refund_required = $4 WHERE order_id = $1',
+        [row.order_id, row.status, row.payment_status, row.refund_required],
+      );
       outcome = 'updated';
     }
 

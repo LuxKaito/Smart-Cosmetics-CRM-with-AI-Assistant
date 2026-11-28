@@ -1,6 +1,6 @@
 // Dọn dữ liệu thử (tài khoản do e2e, ui-verify, kiểm thử tay tạo ra) ở MỌI nơi chúng để lại dấu vết:
 // Keycloak, user-access, order, catalog (giữ hàng, đánh giá), booking (lịch hẹn, outbox thư lịch hẹn),
-// chatbot (khách, lịch hẹn, đơn, hội thoại, trí nhớ) và R2 (hoá đơn).
+// chatbot (khách, đơn, phân tích da, hội thoại, trí nhớ) và R2 (hoá đơn).
 //
 // Tài khoản thử = email đuôi `@example.test` VÀ (mã khách > KH0400 hoặc không có mã) VÀ không có trong file khách mẫu
 // VÀ chỉ có role CUSTOMER. Không bao giờ đụng: khách mẫu KH0001–KH0400, tài khoản ADMIN/STAFF, tài khoản email thật.
@@ -108,23 +108,13 @@ const main = async () => {
   const invoiceIds = orderRows.map((row) => row.invoice_public_id).filter(Boolean);
 
   // ---------- chatbot ----------
-  step('chatbot: lịch hẹn, đơn, phân tích da, hội thoại, khách');
+  // Lịch hẹn không còn ở chatbot (Task B4, migration 0014): phần lịch hẹn nằm ở bước booking bên dưới.
+  step('chatbot: đơn, phân tích da, hội thoại, khách');
   const bot = botDb(botEnv.POSTGRES_URI);
   if (!bot) log('… bỏ qua: không thấy POSTGRES_URI trong .env của chatbot');
   else {
     await bot.connect();
     const photos = await inTransaction(bot, async (db) => {
-      const appointmentIds = (
-        await db.query(`SELECT appointment_id FROM appointments WHERE customer_id = ANY($1)`, [codes])
-      ).rows.map((row) => row.appointment_id);
-      const withCalendar = (
-        await db.query(`SELECT count(*)::int AS n FROM appointments WHERE customer_id = ANY($1) AND google_event_id IS NOT NULL`, [codes])
-      ).rows[0].n;
-      if (await tableExists(db, 'notification_outbox')) {
-        log(`  notification_outbox: ${await count(db, `DELETE FROM notification_outbox WHERE appointment_id = ANY($1)`, [appointmentIds])}`);
-      }
-      log(`  appointments: ${await count(db, `DELETE FROM appointments WHERE customer_id = ANY($1)`, [codes])}` +
-        (withCalendar ? ` (${withCalendar} lịch đã lên Google Calendar: xoá sự kiện trên lịch bằng tay nếu cần)` : ''));
       log(`  order_items: ${await count(db, `DELETE FROM order_items WHERE order_id IN (SELECT order_id FROM orders WHERE customer_id = ANY($1))`, [codes])}`);
       log(`  orders: ${await count(db, `DELETE FROM orders WHERE customer_id = ANY($1)`, [codes])}`);
       const skin = (await db.query(`DELETE FROM skin_analyses WHERE customer_id = ANY($1) RETURNING photos, photo_path`, [codes])).rows;

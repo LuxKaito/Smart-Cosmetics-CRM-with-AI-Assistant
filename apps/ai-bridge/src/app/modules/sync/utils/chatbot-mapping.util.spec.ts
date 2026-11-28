@@ -9,6 +9,7 @@ import {
   normalizeBaseUrl,
   orderDateOf,
   parseCodeFilter,
+  paymentStatusOf,
   productUrlOf,
   shouldApplyStatus,
   tierOf,
@@ -25,6 +26,7 @@ const order = (overrides: Partial<OrderEvent> = {}): OrderEvent => ({
   status: ORDER_STATUS.PENDING_CONFIRMATION,
   paymentMethod: PAYMENT_METHOD.COD,
   paymentStatus: PAYMENT_STATUS.UNPAID,
+  refundRequired: false,
   items: [
     { productCode: 'SP000001', name: 'Phấn Bắt Sáng', quantity: 2, unitPrice: 245000, lineTotal: 490000 },
     { productCode: 'SP000002', name: 'Son Dưỡng', quantity: 1, unitPrice: 99000, lineTotal: 99000 },
@@ -148,6 +150,8 @@ describe('toChatbotOrder', () => {
       status: 'Chờ xác nhận',
       channel: 'Website',
       payment_method: 'COD',
+      payment_status: 'UNPAID',
+      refund_required: false,
       shipping_address: '12 Lê Lợi, Quận 1, TP. Hồ Chí Minh',
       item_count: 3,
       subtotal: 589000,
@@ -171,6 +175,22 @@ describe('toChatbotOrder', () => {
     expect(toChatbotOrder(order({ paymentMethod: PAYMENT_METHOD.SEPAY }), 'Website')?.payment_method).toBe(
       'Chuyển khoản',
     );
+  });
+
+  it('mang trạng thái thanh toán và cờ hoàn tiền của sự kiện; giá trị lạ hoặc thiếu thì null / false', () => {
+    const paid = toChatbotOrder(order({ paymentStatus: PAYMENT_STATUS.PAID }), 'Website');
+    expect(paid).toMatchObject({ payment_status: 'PAID', refund_required: false });
+    const refund = toChatbotOrder(
+      order({ status: ORDER_STATUS.CANCELLED, paymentStatus: PAYMENT_STATUS.CANCELLED, refundRequired: true }),
+      'Website',
+    );
+    expect(refund).toMatchObject({ status: 'Đã huỷ', payment_status: 'CANCELLED', refund_required: true });
+    const odd = toChatbotOrder(
+      { ...order(), paymentStatus: 'REFUNDED' as PAYMENT_STATUS, refundRequired: undefined as unknown as boolean },
+      'Website',
+    );
+    expect(odd).toMatchObject({ payment_status: null, refund_required: false });
+    for (const status of Object.values(PAYMENT_STATUS)) expect(paymentStatusOf(status)).toBe(status);
   });
 
   it('trả null với trạng thái nội bộ, mã đơn hoặc mã khách sai dạng, ngày sai', () => {

@@ -10,6 +10,7 @@ import {
 import { ReviewCreateTcpRequest, ReviewListTcpRequest, ReviewViewer } from '@common/interfaces/tcp/review';
 import { rpcError } from '@common/utils/rpc.util';
 import { Product } from '../../product/entities/product.entity';
+import { ProductEventService } from '../../product/services/product-event.service';
 import { clampLimit, clampPage, toPagination } from '../../product/utils/product-query.util';
 import { Review } from '../entities/review.entity';
 import { toReviewResponse } from '../mappers/review.mapper';
@@ -34,6 +35,7 @@ export class ReviewService {
     @InjectRepository(Review) private readonly reviews: Repository<Review>,
     @InjectRepository(Product) private readonly products: Repository<Product>,
     private readonly purchaseVerifier: PurchaseVerifierService,
+    private readonly productEvents: ProductEventService,
   ) {}
 
   async getByProduct(request: ReviewListTcpRequest): Promise<ReviewListResponseDto> {
@@ -94,6 +96,8 @@ export class ReviewService {
       comment: value.comment,
       verifiedPurchase: true,
     });
+    // Sau commit: điểm trung bình và số đánh giá mới sang chatbot (ai-bridge). Không chờ, lỗi phát không làm hỏng đánh giá.
+    this.productEvents.emitUpserted([product.id]);
 
     const review = await this.reviews.findOneByOrFail({ id: reviewId });
     return { review: toReviewResponse(review), summary };

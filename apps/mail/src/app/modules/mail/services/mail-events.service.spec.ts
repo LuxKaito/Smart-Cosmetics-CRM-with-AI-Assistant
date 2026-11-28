@@ -94,7 +94,7 @@ describe('MailEventsService: người gửi, Reply-To, logo theo cài đặt c�
     const mail = sender.send.mock.calls[0][0];
     expect(mail).toMatchObject({ to: 'lan@example.test', fromName: 'LuxBerry Beauty', replyTo: 'shop@example.test' });
     expect(mail.inlineImages).toEqual([expect.objectContaining({ cid: LOGO_CID })]);
-    expect(dedup.markSent).toHaveBeenCalledWith('appointment-notification:7');
+    expect(dedup.markSent).toHaveBeenCalledWith('appointment-notification:booking:7');
   });
 
   it('sự kiện của outbox booking: khoá chống trùng appointment-notification:booking:<outboxId>', async () => {
