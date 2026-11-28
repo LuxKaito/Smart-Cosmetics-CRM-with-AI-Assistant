@@ -18,6 +18,11 @@ export enum ORDER {
   STAFF_UPDATE_STATUS = 'order.staff.update_status',
   /** Nhân viên từ chối hoặc huỷ đơn (saga ORDER_CANCEL). */
   STAFF_CANCEL = 'order.staff.cancel',
+  /**
+   * Nhân viên (`payment.reconcile`) ghi nhận đã hoàn tiền tay cho đơn có `refund_required`: lưu mã tham chiếu lệnh
+   * chuyển, ghi chú, người và giờ hoàn; tắt cờ; ghi order_status_history.
+   */
+  STAFF_MARK_REFUNDED = 'order.staff.mark_refunded',
   /** Số đơn theo nhóm trạng thái cho trang tổng quan của nhân viên. */
   GET_STATUS_COUNTS = 'order.get_status_counts',
   /** Khách đã có đơn ĐÃ GIAO chứa sản phẩm này chưa. */

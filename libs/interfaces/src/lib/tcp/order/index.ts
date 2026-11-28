@@ -2,9 +2,11 @@ import { ORDER_STATUS, PAYMENT_METHOD } from '@common/constants/enum/order.enum'
 import { CheckoutSummaryResponseDto } from '../../gateway/checkout/checkout.dto';
 import {
   CreateOrderResponseDto,
+  MarkRefundedDto,
   MyOrdersResponseDto,
   OrderDetailResponseDto,
   ShippingAddressDto,
+  StaffOrderDetailResponseDto,
   StaffOrderListQueryDto,
   StaffOrderListResponseDto,
   StaffOrderStatsDto,
@@ -73,6 +75,12 @@ export interface StaffOrderCancelTcpRequest extends StaffOrderConfirmTcpRequest 
   /** true với đường "từ chối": chỉ áp dụng cho đơn đang chờ xác nhận. */
   rejectOnly?: boolean;
 }
+
+/** `order.staff.mark_refunded`: trả chi tiết đơn của nhân viên sau khi ghi. */
+export interface StaffOrderMarkRefundedTcpRequest extends StaffOrderConfirmTcpRequest, MarkRefundedDto {}
+
+/** Chi tiết đơn của nhân viên kèm thông tin hoàn tiền (`order.staff.get_one` chuyển sang kiểu này cùng Đợt 2). */
+export type StaffOrderDetailTcpResponse = StaffOrderDetailResponseDto;
 
 export interface OrderStatusCountsTcpRequest {
   dateFrom?: string;

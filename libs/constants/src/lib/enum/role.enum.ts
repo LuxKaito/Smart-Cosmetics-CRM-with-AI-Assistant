@@ -36,6 +36,11 @@ export enum PERMISSION {
   /** Lịch hẹn tư vấn tại cửa hàng (dữ liệu nằm ở chatbot): xem theo ngày, đánh dấu đã đến / không đến. */
   APPOINTMENT_GET_ALL = 'appointment.get_all',
   APPOINTMENT_UPDATE_STATUS = 'appointment.update_status',
+  /**
+   * Lịch hẹn tư vấn của dịch vụ booking: xem theo ngày, chốt hoàn thành / không đến, đổi giờ, huỷ (bắt buộc lý do).
+   * Thay cho hai quyền trên khi BFF chuyển sang dịch vụ booking.
+   */
+  APPOINTMENT_MANAGE = 'appointment.manage',
   ORDER_CREATE = 'order.create',
   ORDER_GET_OWN = 'order.get_own',
   ORDER_CANCEL_OWN = 'order.cancel_own',
@@ -52,6 +57,7 @@ const STAFF_PERMISSIONS = [
   PERMISSION.CUSTOMER_GET_BY_ID,
   PERMISSION.APPOINTMENT_GET_ALL,
   PERMISSION.APPOINTMENT_UPDATE_STATUS,
+  PERMISSION.APPOINTMENT_MANAGE,
 ];
 
 /** Tập quyền mặc định của từng vai trò; dùng để nạp dữ liệu ban đầu cho bảng role_permissions. */

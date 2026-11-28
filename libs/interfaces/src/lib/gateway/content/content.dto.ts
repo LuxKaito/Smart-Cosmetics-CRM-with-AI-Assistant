@@ -18,11 +18,13 @@ import { PaginationDto } from '../product/product.dto';
 
 // Tên trường theo `frontend_v2/src/types/content.ts` và `services/contentService.ts`.
 
-export const POST_TYPE_VALUES = ['NEWS', 'REVIEW'] as const;
+/** POLICY: trang chính sách (đổi trả…), đọc theo slug, ví dụ `GET /content/posts/chinh-sach-doi-tra`. */
+export const POST_TYPE_VALUES = ['NEWS', 'REVIEW', 'POLICY'] as const;
 export const POST_STATUS_VALUES = ['DRAFT', 'PUBLISHED'] as const;
 /** TEXT: văn bản thuần của bài cũ; HTML: bài soạn bằng trình soạn, catalog lọc bằng sanitize-html khi ghi. */
 export const POST_CONTENT_FORMAT_VALUES = ['TEXT', 'HTML'] as const;
-export const BANNER_POSITION_VALUES = ['HERO', 'BRAND', 'PROMO'] as const;
+/** BESTSELLER: ảnh bên trái mục "Top bán chạy" của trang chủ. */
+export const BANNER_POSITION_VALUES = ['HERO', 'BRAND', 'PROMO', 'BESTSELLER'] as const;
 
 // ---------- Bài viết ----------
 
@@ -43,7 +45,10 @@ export class PostListQueryDto {
   @Max(100)
   limit?: number;
 
-  @ApiPropertyOptional({ description: 'Loại bài: NEWS (tin tức) hoặc REVIEW (bài review)', enum: POST_TYPE_VALUES })
+  @ApiPropertyOptional({
+    description: 'Loại bài: NEWS (tin tức), REVIEW (bài review) hoặc POLICY (trang chính sách)',
+    enum: POST_TYPE_VALUES,
+  })
   @IsOptional()
   @IsString()
   @MaxLength(60)

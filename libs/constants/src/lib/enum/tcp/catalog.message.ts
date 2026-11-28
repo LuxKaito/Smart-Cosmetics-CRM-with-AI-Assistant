@@ -51,10 +51,10 @@ export enum REVIEW {
 }
 
 export enum CONTENT {
-  /** Bài viết đã xuất bản, lọc theo loại (NEWS, REVIEW). */
+  /** Bài viết đã xuất bản, lọc theo loại (NEWS, REVIEW, POLICY). */
   POST_GET_LIST = 'catalog.content.post.get_list',
   POST_GET_BY_SLUG = 'catalog.content.post.get_by_slug',
-  /** Banner đang bật, lọc theo vị trí (HERO, BRAND, PROMO). */
+  /** Banner đang bật, lọc theo vị trí (HERO, BRAND, PROMO, BESTSELLER). */
   BANNER_GET_LIST = 'catalog.content.banner.get_list',
 
   // --- Quản trị nội dung (BFF admin/content)

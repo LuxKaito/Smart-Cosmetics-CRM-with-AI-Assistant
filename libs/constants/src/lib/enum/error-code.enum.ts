@@ -1,3 +1,4 @@
+import { BOOKING_ERRORS } from './error/booking.error';
 import { CATALOG_ERRORS } from './error/catalog.error';
 import { COMMON_ERRORS } from './error/common.error';
 import { MEDIA_ERRORS } from './error/media.error';
@@ -14,6 +15,7 @@ export const ERROR_MESSAGES = {
   ...ORDER_ERRORS,
   ...USER_ERRORS,
   ...MEDIA_ERRORS,
+  ...BOOKING_ERRORS,
 } as const;
 
 export type ErrorCode = keyof typeof ERROR_MESSAGES;

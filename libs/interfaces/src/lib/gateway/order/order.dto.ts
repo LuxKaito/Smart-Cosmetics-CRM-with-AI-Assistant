@@ -11,6 +11,7 @@ import {
   Max,
   MaxLength,
   Min,
+  MinLength,
   ValidateNested,
 } from 'class-validator';
 import {
@@ -397,4 +398,55 @@ export class StaffCancelOrderDto {
   @IsNotEmpty({ message: 'Vui lòng nhập lý do' })
   @MaxLength(500)
   reason: string;
+}
+
+/**
+ * Chi tiết đơn trên màn hình nhân viên: thêm thông tin hoàn tiền tay. Bốn trường là null khi đơn chưa được đánh dấu
+ * "Đã hoàn tiền" (cột refunded_at, refunded_by, refund_reference, refund_note trên orders).
+ */
+export class StaffOrderResponseDto extends OrderResponseDto {
+  @ApiPropertyOptional({ nullable: true, type: String, description: 'ISO 8601; lúc nhân viên bấm "Đã hoàn tiền"' })
+  refundedAt: string | null;
+
+  @ApiPropertyOptional({ nullable: true, type: String, description: 'users.id của nhân viên ghi nhận hoàn tiền' })
+  refundedBy: string | null;
+
+  @ApiPropertyOptional({
+    nullable: true,
+    type: String,
+    description: 'Mã tham chiếu lệnh chuyển hoàn tiền của ngân hàng',
+  })
+  refundReference: string | null;
+
+  @ApiPropertyOptional({ nullable: true, type: String })
+  refundNote: string | null;
+}
+
+export class StaffOrderDetailResponseDto {
+  @ApiProperty({ type: StaffOrderResponseDto })
+  order: StaffOrderResponseDto;
+}
+
+export const REFUND_REFERENCE_MIN = 3;
+export const REFUND_REFERENCE_MAX = 64;
+export const REFUND_NOTE_MAX = 500;
+
+/**
+ * Thân của `PATCH /staff/orders/:id/mark-refunded` (quyền payment.reconcile): chỉ cho đơn đang có `refundRequired`.
+ * Lưu mã tham chiếu và ghi chú, tắt cờ, ghi lịch sử trạng thái.
+ */
+export class MarkRefundedDto {
+  @ApiProperty({ minLength: REFUND_REFERENCE_MIN, maxLength: REFUND_REFERENCE_MAX, example: 'FT26333123456789' })
+  @Transform(trim)
+  @IsString()
+  @MinLength(REFUND_REFERENCE_MIN, { message: 'Mã tham chiếu cần ít nhất 3 ký tự' })
+  @MaxLength(REFUND_REFERENCE_MAX)
+  bankReference: string;
+
+  @ApiPropertyOptional({ maxLength: REFUND_NOTE_MAX })
+  @IsOptional()
+  @Transform(trim)
+  @IsString()
+  @MaxLength(REFUND_NOTE_MAX)
+  note?: string;
 }

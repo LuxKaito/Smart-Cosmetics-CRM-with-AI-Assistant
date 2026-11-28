@@ -1,6 +1,20 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
-import { IsBoolean, IsInt, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
+import { ArrayMaxSize, IsArray, IsBoolean, IsInt, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
+
+/** Số thương hiệu tối đa của một lần lọc nhiều thương hiệu. */
+export const PRODUCT_BRANDS_MAX = 50;
+
+/**
+ * `brands` -> mảng tên: nhận lặp tham số (`?brands=A&brands=B`, dùng được với tên có dấu phẩy) hoặc một chuỗi cách nhau
+ * bằng dấu phẩy (`?brands=A,B`). Bỏ khoảng trắng thừa, bỏ phần tử rỗng.
+ */
+export const toBrandList = ({ value }: { value: unknown }): unknown => {
+  if (value === undefined || value === null || value === '') return undefined;
+  const parts = Array.isArray(value) ? value : typeof value === 'string' ? value.split(',') : value;
+  if (!Array.isArray(parts)) return parts;
+  return parts.map((part) => (typeof part === 'string' ? part.trim() : part)).filter((part) => part !== '');
+};
 
 /** Tham số của `GET /products`. Tên trường giữ nguyên như frontend đang gửi. */
 export class ProductListQueryDto {
@@ -20,7 +34,9 @@ export class ProductListQueryDto {
   limit?: number;
 
   @ApiPropertyOptional({
-    description: 'createdAt, soldCount, price (giá bán), rating; thêm dấu - phía trước để giảm dần',
+    description:
+      'createdAt, soldCount, price (giá bán), rating, discountPercent (% giảm so với giá gốc); thêm dấu - phía trước ' +
+      'để giảm dần (-discountPercent: giảm nhiều nhất trước)',
     example: '-createdAt',
   })
   @IsOptional()
@@ -46,11 +62,26 @@ export class ProductListQueryDto {
   @MaxLength(120)
   subcategory?: string;
 
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({ description: 'Một thương hiệu, đúng tên (không phân biệt hoa thường)' })
   @IsOptional()
   @IsString()
   @MaxLength(120)
   brand?: string;
+
+  @ApiPropertyOptional({
+    type: [String],
+    maxItems: PRODUCT_BRANDS_MAX,
+    description:
+      'Nhiều thương hiệu (sản phẩm thuộc MỘT trong các thương hiệu): lặp tham số ?brands=A&brands=B hoặc ?brands=A,B. ' +
+      'Gửi kèm brand thì gộp chung.',
+  })
+  @IsOptional()
+  @Transform(toBrandList)
+  @IsArray()
+  @ArrayMaxSize(PRODUCT_BRANDS_MAX)
+  @IsString({ each: true })
+  @MaxLength(120, { each: true })
+  brands?: string[];
 
   @ApiPropertyOptional({ description: 'Tên loại da' })
   @IsOptional()
@@ -272,6 +303,15 @@ export class ProductFilterOptionDto {
   count: number;
 }
 
+/** Giá bán thấp nhất, cao nhất của các sản phẩm đang bán (đồng); cả hai là 0 khi chưa có sản phẩm nào. */
+export class PriceRangeDto {
+  @ApiProperty({ example: 25000 })
+  min: number;
+
+  @ApiProperty({ example: 3788000 })
+  max: number;
+}
+
 /** Dữ liệu bộ lọc công khai của `GET /products/filters`; chỉ có lựa chọn có ít nhất một sản phẩm đang bán. */
 export class ProductFiltersResponseDto {
   @ApiProperty({ type: [ProductFilterOptionDto], description: 'Thương hiệu, nhiều sản phẩm trước' })
@@ -279,6 +319,12 @@ export class ProductFiltersResponseDto {
 
   @ApiProperty({ type: [ProductFilterOptionDto], description: 'Loại da, theo thứ tự của bảng tra cứu' })
   skinTypes: ProductFilterOptionDto[];
+
+  @ApiProperty({
+    type: PriceRangeDto,
+    description: 'Khoảng giá thật cho thanh trượt giá (cùng cột với minPrice/maxPrice)',
+  })
+  priceRange: PriceRangeDto;
 }
 
 export class CategorySummaryResponseDto {

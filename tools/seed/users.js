@@ -35,6 +35,7 @@ const STAFF_PERMISSIONS = [
   'customer.get_by_id',
   'appointment.get_all',
   'appointment.update_status',
+  'appointment.manage',
 ];
 
 const ROLE_PERMISSIONS = {

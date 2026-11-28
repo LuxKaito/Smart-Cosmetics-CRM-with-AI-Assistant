@@ -92,7 +92,8 @@ export interface OrderEvent {
 export interface AppointmentNotificationEvent {
   /** Khoá của dòng outbox: dùng chống gửi trùng (`appointment-notification:<outboxId>`). */
   outboxId: number;
-  kind: 'confirmed' | 'rescheduled' | 'cancelled';
+  /** `reminder`: thư nhắc lịch trước giờ hẹn (cron của dịch vụ booking). */
+  kind: 'confirmed' | 'rescheduled' | 'cancelled' | 'reminder';
   /** Mã lịch hẹn, dạng LH-YYYYMMDD-NNN. */
   appointmentId: string;
   customerCode: string;
@@ -109,4 +110,6 @@ export interface AppointmentNotificationEvent {
   note: string | null;
   /** Chỉ có khi kind = cancelled. */
   cancelReason: string | null;
+  /** Ai huỷ lịch: khách tự huỷ hay nhân viên huỷ; null khi kind khác cancelled. */
+  cancelledBy: 'customer' | 'staff' | null;
 }
