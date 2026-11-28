@@ -29,6 +29,12 @@ if (existsSync(envFile)) {
   }
 }
 const require = createRequire(resolve(root, 'package.json'));
+
+// Kịch bản tự đăng ký tài khoản @example.test rồi đọc thư xác thực trong Mailpit: không chạy khi đang gửi thư thật.
+if (env.MAIL_HOST && !['localhost', '127.0.0.1', 'mailpit'].includes(env.MAIL_HOST)) {
+  console.error(`e2e cần hộp thư thử Mailpit nhưng .env đang gửi thư thật qua ${env.MAIL_HOST}. Để trống MAIL_HOST trong .env rồi chạy: docker compose -f docker-compose.local.yaml up -d --no-deps --force-recreate mail`);
+  process.exit(1);
+}
 const { Client } = require('pg');
 
 const BFF = env.SMOKE_BFF_URL || env.BFF_PUBLIC_URL || 'http://localhost:3300';

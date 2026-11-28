@@ -24,6 +24,12 @@ if (existsSync(envFile)) {
   }
 }
 const require = createRequire(import.meta.url);
+
+// Kịch bản tự đăng ký tài khoản @example.test rồi đọc thư xác thực trong Mailpit: không chạy khi đang gửi thư thật.
+if (env.MAIL_HOST && !['localhost', '127.0.0.1', 'mailpit'].includes(env.MAIL_HOST)) {
+  console.error(`Chụp màn hình cần hộp thư thử Mailpit nhưng .env đang gửi thư thật qua ${env.MAIL_HOST}. Để trống MAIL_HOST trong .env rồi chạy: docker compose -f docker-compose.local.yaml up -d --no-deps --force-recreate mail`);
+  process.exit(1);
+}
 const { chromium } = require(env.PLAYWRIGHT_CORE ?? 'C:/nvm4w/nodejs/node_modules/@playwright/mcp/node_modules/playwright-core');
 
 const FRONT = env.GUIDE_FRONTEND_URL ?? env.FRONTEND_URL ?? 'http://localhost:3000';

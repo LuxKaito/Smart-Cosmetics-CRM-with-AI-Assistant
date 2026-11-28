@@ -19,8 +19,9 @@ x-app-env: &app-env # development: TypeORM tự tạo bảng (synchronize) vì d
   KAFKA_BROKERS: kafka:19092
   # Dịch vụ gọi Keycloak qua tên container; issuer của token vẫn là KEYCLOAK_PUBLIC_URL (địa chỉ trình duyệt thấy).
   KEYCLOAK_HOST: http://keycloak:8080
-  MAIL_HOST: mailpit
-  MAIL_PORT: 1025
+  # MAIL_HOST trong .env để trống thì thư vào hộp thư thử Mailpit; điền (vd. smtp.gmail.com) thì gửi thật.
+  MAIL_HOST: ${MAIL_HOST:-mailpit}
+  MAIL_PORT: ${MAIL_PORT:-1025}
   ORDER_SERVICE_HOST: order
   CATALOG_SERVICE_HOST: catalog
   USER_ACCESS_SERVICE_HOST: user-access
