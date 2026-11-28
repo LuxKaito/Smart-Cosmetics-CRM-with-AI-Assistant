@@ -84,7 +84,7 @@ export class RetryProcessorService {
     try {
       if (CUSTOMER_TOPICS.includes(envelope.originalTopic) && isCustomerCode(payload['customerCode'])) {
         const fresh = await this.store.getCustomer(payload['customerCode']);
-        // Giữ các trường riêng của sự kiện (emailVerified của customer-updated); chỉ thay tên, email, điện thoại.
+        // Giữ các trường khác của sự kiện gốc; chỉ thay tên, email, điện thoại.
         return fresh ? { ...payload, ...fresh } : payload;
       }
       if (envelope.originalTopic === KAFKA_TOPIC.PRODUCT_UPSERTED && typeof payload['code'] === 'string') {

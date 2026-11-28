@@ -2,12 +2,14 @@ import { Controller } from '@nestjs/common';
 import { EventPattern, Payload } from '@nestjs/microservices';
 import { KAFKA_TOPIC } from '@common/constants/enum/kafka.enum';
 import {
+  AppointmentNotificationEvent,
   EmailVerificationRequestedEvent,
   OrderEvent,
   UserRegisteredEvent,
 } from '@common/interfaces/queue/events.interface';
 import { MailEventsService } from '../services/mail-events.service';
 import {
+  buildAppointmentMail,
   buildEmailVerificationMail,
   buildOrderConfirmedMail,
   buildOrderCreatedMail,
@@ -49,5 +51,11 @@ export class MailEventsController {
   @EventPattern(KAFKA_TOPIC.ORDER_STATUS_CHANGED)
   async onOrderStatusChanged(@Payload() event: OrderEvent): Promise<void> {
     await this.mailEvents.handle(KAFKA_TOPIC.ORDER_STATUS_CHANGED, event, buildOrderStatusChangedMail);
+  }
+
+  /** Thư lịch hẹn tư vấn: ai-bridge phát từ notification_outbox của chatbot. */
+  @EventPattern(KAFKA_TOPIC.APPOINTMENT_NOTIFICATION)
+  async onAppointmentNotification(@Payload() event: AppointmentNotificationEvent): Promise<void> {
+    await this.mailEvents.handle(KAFKA_TOPIC.APPOINTMENT_NOTIFICATION, event, buildAppointmentMail);
   }
 }

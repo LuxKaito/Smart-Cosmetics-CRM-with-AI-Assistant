@@ -72,7 +72,6 @@ export class CustomerService {
 
   /**
    * Một trang khách hàng ở dạng sự kiện customer-updated, cho ai-bridge chạy bù sang chatbot (Task 3.2).
-   * Không bao giờ mang cờ emailVerified: chạy bù không được làm thay đổi email nhận thông báo bên chatbot.
    */
   async getSyncPage(request: CustomerSyncPageTcpRequest): Promise<CustomerSyncPageTcpResponse> {
     const limit =

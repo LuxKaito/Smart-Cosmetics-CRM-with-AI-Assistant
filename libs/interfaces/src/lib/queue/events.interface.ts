@@ -27,13 +27,6 @@ export interface CustomerUpdatedEvent {
   email: string;
   name: string;
   phone: string | null;
-  /**
-   * Chỉ có (và luôn là true) ở lần phát ngay sau khi khách vừa bấm liên kết xác thực email thành công.
-   * Các lần phát khác (sửa hồ sơ, quản trị sửa, phát lại ban đêm) không mang trường này, kể cả khi email đã xác thực
-   * từ trước: ai-bridge dùng tín hiệu này để lấy email làm email nhận thông báo lịch hẹn của chatbot, nên tài khoản mẫu
-   * (đã xác thực sẵn, có thể mang email của người thật) không bao giờ nhận được nó.
-   */
-  emailVerified?: true;
 }
 
 /** product-upserted */

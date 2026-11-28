@@ -4,7 +4,8 @@ import { KAFKA_TOPIC } from '@common/constants/enum/kafka.enum';
 import { MailDedupService } from './mail-dedup.service';
 import { MailSenderService } from './mail-sender.service';
 import { MailTemplateService } from './mail-template.service';
-import { dedupKey, MailMessage } from '../utils/mail-content.util';
+import { ShopSettingsClient } from './shop-settings.client';
+import { dedupKey, MailContext, MailContextFallback, MailMessage, mailContextOf } from '../utils/mail-content.util';
 import { retry } from '../utils/retry.util';
 
 export type MailOutcome = 'sent' | 'duplicate' | 'skipped' | 'failed';
@@ -23,6 +24,8 @@ export class MailEventsService {
   private readonly logger = new Logger(MailEventsService.name);
   private readonly maxAttempts: number;
   private readonly retryDelayMs: number;
+  /** Tên người gửi, địa chỉ website khi chưa đọc được cài đặt cửa hàng. */
+  private readonly fallback: MailContextFallback;
   /** Khoá đang được gửi, để hai thông điệp trùng tới sát nhau không cùng lọt qua bước kiểm tra. */
   private readonly inFlight = new Set<string>();
 
@@ -30,21 +33,26 @@ export class MailEventsService {
     private readonly sender: MailSenderService,
     private readonly templates: MailTemplateService,
     private readonly dedup: MailDedupService,
+    private readonly shopSettings: ShopSettingsClient,
     configService: ConfigService,
   ) {
     this.maxAttempts = configService.get<number>('MAIL_CONFIG.MAX_ATTEMPTS') as number;
     this.retryDelayMs = configService.get<number>('MAIL_CONFIG.RETRY_DELAY_MS') as number;
+    this.fallback = {
+      shopName: configService.get<string>('MAIL_CONFIG.SENDER_NAME') as string,
+      frontendUrl: configService.get<string>('MAIL_CONFIG.FRONTEND_URL') as string,
+    };
   }
 
   /**
-   * Xử lý một sự kiện: dựng thư, bỏ qua nếu đã gửi, gửi có thử lại.
+   * Xử lý một sự kiện: đọc cài đặt cửa hàng (có cache), dựng thư, bỏ qua nếu đã gửi, gửi có thử lại.
    * KHÔNG BAO GIỜ ném lỗi: lỗi ném ra từ hàm xử lý khiến Kafka giao lại mãi cùng một thông điệp và chặn cả phân vùng.
    * Thư gửi hỏng sau khi hết số lần thử được ghi log; tác vụ phát lại ban đêm của bên phát là cơ hội gửi bù.
    */
   async handle<T extends object>(
     topic: KAFKA_TOPIC,
     payload: T,
-    build: (event: T) => MailMessage | null,
+    build: (event: T, context: MailContext) => MailMessage | null,
   ): Promise<MailOutcome> {
     let key = topic as string;
     try {
@@ -52,7 +60,9 @@ export class MailEventsService {
         this.logger.warn(`${topic}: nội dung sự kiện không phải đối tượng, bỏ qua`);
         return 'skipped';
       }
-      const mail = build(payload);
+      // Đọc trước khi dựng thư: tên cửa hàng có trong tiêu đề thư lịch hẹn. Hàm này không ném lỗi.
+      const context = mailContextOf(await this.shopSettings.get(), this.fallback);
+      const mail = build(payload, context);
       key = dedupKey(topic, payload);
       if (!mail) {
         this.logger.log(`${key}: không cần gửi thư (không có người nhận hoặc trạng thái không có thư)`);
@@ -65,8 +75,16 @@ export class MailEventsService {
 
       this.inFlight.add(key);
       try {
-        const html = this.templates.render(mail);
-        const messageId = await retry(() => this.sender.send({ to: mail.to, subject: mail.subject, html }), {
+        const html = this.templates.render(mail, context);
+        const outgoing = {
+          to: mail.to,
+          subject: mail.subject,
+          html,
+          fromName: context.shopName,
+          replyTo: context.shopEmail,
+          inlineImages: this.templates.inlineImagesOf(html),
+        };
+        const messageId = await retry(() => this.sender.send(outgoing), {
           attempts: this.maxAttempts,
           delayMs: this.retryDelayMs,
           onFailure: (error, attempt) =>

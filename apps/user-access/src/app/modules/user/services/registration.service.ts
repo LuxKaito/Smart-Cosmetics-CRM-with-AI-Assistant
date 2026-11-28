@@ -139,10 +139,9 @@ export class RegistrationService {
       await this.authorizer.bestEffort('Đánh dấu email đã xác thực ở Keycloak', () =>
         this.authorizer.updateUser({ keycloakUserId: user.keycloakUserId, emailVerified: true }, processId),
       );
-      // Chỉ nhánh "vừa xác thực xong" phát tín hiệu này (bấm lại liên kết đã dùng thì user = null, không phát):
-      // ai-bridge lấy email vừa xác thực làm email nhận thông báo lịch hẹn của chatbot nếu bên đó chưa có (D1).
-      // Phát lỗi không làm hỏng việc xác thực: KafkaService chỉ ghi log.
-      await this.userService.emitCustomerUpdated(user, true);
+      // Đồng bộ khách sang chatbot (email của tài khoản cửa hàng là email nhận thư lịch hẹn). Bấm lại liên kết đã dùng
+      // thì user = null, không phát. Phát lỗi không làm hỏng việc xác thực: KafkaService chỉ ghi log.
+      await this.userService.emitCustomerUpdated(user);
     }
     return { verified: true };
   }

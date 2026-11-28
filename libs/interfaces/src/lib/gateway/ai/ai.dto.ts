@@ -65,16 +65,6 @@ export class AiVisionBodyDto {
   image: string;
 }
 
-export class AiAccountEmailBodyDto {
-  @ApiProperty({ example: 'ten@gmail.com' })
-  email: string;
-}
-
-export class AiAccountEmailVerifyBodyDto {
-  @ApiProperty({ description: 'Mã 6 chữ số gửi tới email' })
-  code: string;
-}
-
 /** Khuôn lỗi của nhóm /ai (giống hệt chatbot): rẽ nhánh theo `code`, `message` là tiếng Việt hiển thị được cho khách. */
 export class AiErrorDto {
   @ApiProperty({ example: 'THREAD_NOT_FOUND' })

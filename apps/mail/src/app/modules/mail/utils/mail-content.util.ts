@@ -2,14 +2,16 @@ import { createHash } from 'crypto';
 import { render } from 'ejs';
 import { KAFKA_TOPIC } from '@common/constants/enum/kafka.enum';
 import { ORDER_STATUS, PAYMENT_METHOD, PAYMENT_METHOD_LABELS, PAYMENT_STATUS } from '@common/constants/enum/order.enum';
+import type { ShopSettingsDto } from '@common/interfaces/gateway/settings/settings.dto';
 import {
+  AppointmentNotificationEvent,
   EmailVerificationRequestedEvent,
   OrderEvent,
   UserRegisteredEvent,
 } from '@common/interfaces/queue/events.interface';
 
 export type MailTemplateName =
-  'verify-email' | 'welcome' | 'order-created' | 'order-paid' | 'order-confirmed' | 'order-status';
+  'verify-email' | 'welcome' | 'order-created' | 'order-paid' | 'order-confirmed' | 'order-status' | 'appointment';
 
 /** Một thư đã quyết định xong người nhận, tiêu đề, template và dữ liệu; chưa dựng HTML. */
 export interface MailMessage {
@@ -19,14 +21,88 @@ export interface MailMessage {
   data: Record<string, unknown>;
 }
 
-/** Thông tin chung của cửa hàng mà mọi template dùng. */
+/**
+ * Thông tin cửa hàng mà mọi thư dùng (người gửi, chân thư, liên kết), lấy từ cài đặt cửa hàng của catalog.
+ * Chưa đọc được cài đặt thì chỉ có tên mặc định (MAIL_SENDER_NAME) và FRONTEND_URL; các trường còn lại là null
+ * để thư bỏ hẳn phần đó chứ không in địa chỉ, hotline tự đoán.
+ */
 export interface MailContext {
+  shopName: string;
+  /** Địa chỉ website, không có dấu / cuối. */
+  frontendUrl: string;
+  shopAddress: string | null;
+  shopHotline: string | null;
+  /** Email liên hệ của cửa hàng: Reply-To của mọi thư. */
+  shopEmail: string | null;
+  /** Link Google Maps (nút "Chỉ đường"). */
+  mapsUrl: string | null;
+}
+
+/** Giá trị dùng khi chưa đọc được cài đặt: tên người gửi mặc định và FRONTEND_URL trong cấu hình của mail. */
+export interface MailContextFallback {
   shopName: string;
   frontendUrl: string;
 }
 
-const VIETNAM_OFFSET_MS = 7 * 60 * 60 * 1000;
-const pad = (value: number): string => String(value).padStart(2, '0');
+/** cid của logo đính kèm inline (thư lịch hẹn). */
+export const LOGO_CID = 'luxberry-logo';
+
+const blankToNull = (value: string | null | undefined): string | null => (value ?? '').trim() || null;
+const trimUrl = (url: string): string => url.replace(/\/+$/, '');
+
+/** Ghép cài đặt cửa hàng (có thể null) với giá trị mặc định thành thông tin dùng cho một thư. Hàm thuần. */
+export const mailContextOf = (settings: ShopSettingsDto | null, fallback: MailContextFallback): MailContext => {
+  const shop = settings?.shop;
+  return {
+    shopName: blankToNull(shop?.name) ?? fallback.shopName,
+    frontendUrl: trimUrl(blankToNull(shop?.websiteUrl) ?? fallback.frontendUrl),
+    shopAddress: blankToNull(shop?.address),
+    shopHotline: blankToNull(shop?.hotline),
+    shopEmail: blankToNull(shop?.email),
+    mapsUrl: blankToNull(shop?.mapsUrl),
+  };
+};
+
+const VIETNAM_TIME_ZONE = 'Asia/Ho_Chi_Minh';
+
+/**
+ * Định dạng ngày giờ theo giờ Việt Nam, không phụ thuộc múi giờ của máy chủ (container chạy UTC).
+ * Lấy từng phần bằng formatToParts rồi tự ghép, để thứ tự các phần không đổi theo phiên bản ICU của Node.
+ */
+const VN_DATE_TIME = new Intl.DateTimeFormat('vi-VN', {
+  timeZone: VIETNAM_TIME_ZONE,
+  weekday: 'long',
+  day: '2-digit',
+  month: '2-digit',
+  year: 'numeric',
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23',
+});
+
+interface VnDateParts {
+  /** "Thứ Hai" ... "Chủ Nhật". */
+  weekday: string;
+  day: string;
+  month: string;
+  year: string;
+  hour: string;
+  minute: string;
+}
+
+const vnPartsOf = (iso: string | null | undefined): VnDateParts | null => {
+  const date = new Date(iso ?? '');
+  if (!iso || Number.isNaN(date.getTime())) return null;
+  const parts = Object.fromEntries(VN_DATE_TIME.formatToParts(date).map((part) => [part.type, part.value]));
+  return {
+    weekday: parts['weekday'] ?? '',
+    day: parts['day'] ?? '',
+    month: parts['month'] ?? '',
+    year: parts['year'] ?? '',
+    hour: parts['hour'] ?? '',
+    minute: parts['minute'] ?? '',
+  };
+};
 
 export const formatVnd = (amount: number): string => {
   const rounded = Math.round(Number(amount) || 0);
@@ -34,13 +110,11 @@ export const formatVnd = (amount: number): string => {
   return `${rounded < 0 ? '-' : ''}${digits} ₫`;
 };
 
-/** Chuỗi ISO -> "dd/MM/yyyy HH:mm" theo giờ Việt Nam, không phụ thuộc múi giờ của máy chủ. */
+/** Chuỗi ISO -> "dd/MM/yyyy HH:mm" theo giờ Việt Nam. */
 export const formatDateTime = (iso: string): string => {
-  const time = new Date(iso).getTime();
-  if (Number.isNaN(time)) return '';
-  const local = new Date(time + VIETNAM_OFFSET_MS);
-  const date = `${pad(local.getUTCDate())}/${pad(local.getUTCMonth() + 1)}/${local.getUTCFullYear()}`;
-  return `${date} ${pad(local.getUTCHours())}:${pad(local.getUTCMinutes())}`;
+  const parts = vnPartsOf(iso);
+  if (!parts) return '';
+  return `${parts.day}/${parts.month}/${parts.year} ${parts.hour}:${parts.minute}`;
 };
 
 const paymentMethodLabel = (method: PAYMENT_METHOD): string =>
@@ -168,13 +242,176 @@ export const buildOrderStatusChangedMail = (event: OrderEvent): MailMessage | nu
   });
 };
 
+type AppointmentKind = AppointmentNotificationEvent['kind'];
+
+/** Phần khác nhau giữa ba loại thư lịch hẹn (giống mẫu thư cũ của chatbot). */
+const APPOINTMENT_KINDS: Record<
+  AppointmentKind,
+  {
+    subject: string;
+    statusLabel: string;
+    /** Màu chữ, màu nền của nhãn trạng thái; màu và ký tự của chấm tròn bên trái nhãn. */
+    pillFg: string;
+    pillBg: string;
+    dotBg: string;
+    dot: string;
+    /** Tiêu đề lớn, mỗi phần tử một dòng. */
+    headline: (shopName: string) => string[];
+    intro: string;
+    /** "Bạn nhận thư này vì vừa ..." */
+    footerReason: string;
+  }
+> = {
+  confirmed: {
+    subject: 'Xác nhận lịch hẹn',
+    statusLabel: 'Đã xác nhận lịch tư vấn',
+    pillFg: '#C2386A',
+    pillBg: '#FDE6EE',
+    dotBg: '#E0457B',
+    dot: '✓',
+    headline: (shopName) => ['Hẹn bạn tại buổi tư vấn', `chăm sóc da cùng ${shopName}`],
+    intro: 'lịch hẹn của bạn đã được ghi nhận thành công.',
+    footerReason: 'đặt lịch tư vấn',
+  },
+  rescheduled: {
+    subject: 'Lịch hẹn đã đổi',
+    statusLabel: 'Đã đổi lịch tư vấn',
+    pillFg: '#A5522F',
+    pillBg: '#FDEBDD',
+    dotBg: '#E58A4E',
+    dot: '↻',
+    headline: () => ['Lịch tư vấn của bạn đã được đổi sang giờ mới'],
+    intro: 'lịch hẹn của bạn đã được cập nhật sang thời gian mới.',
+    footerReason: 'đổi lịch tư vấn',
+  },
+  cancelled: {
+    subject: 'Đã huỷ lịch hẹn',
+    statusLabel: 'Đã huỷ lịch tư vấn',
+    pillFg: '#7A6370',
+    pillBg: '#F1E8EC',
+    dotBg: '#9C8793',
+    dot: '✕',
+    headline: () => ['Lịch tư vấn của bạn đã được huỷ'],
+    intro: 'lịch hẹn của bạn đã được huỷ theo yêu cầu.',
+    footerReason: 'huỷ lịch tư vấn',
+  },
+};
+
+/** Một dòng của bảng thông tin lịch hẹn; `struck`: gạch ngang (giờ cũ, giờ đã huỷ). */
+interface AppointmentRow {
+  label: string;
+  value: string;
+  /** Ký tự trong ô tròn bên trái: vẫn hiện khi trình đọc thư chặn ảnh. */
+  icon: string;
+  struck: boolean;
+}
+
+const dayLabelOf = (parts: VnDateParts): string => `${parts.weekday}, ${parts.day}/${parts.month}/${parts.year}`;
+const timeLabelOf = (start: VnDateParts, end: VnDateParts | null): string =>
+  `${start.hour}:${start.minute}${end ? ` – ${end.hour}:${end.minute}` : ''}`;
+
+/** Thời điểm dạng 20261206T020000Z (UTC) cho tham số `dates` của Google Calendar. */
+const calendarUtc = (iso: string): string =>
+  new Date(iso)
+    .toISOString()
+    .replace(/\.\d{3}Z$/, 'Z')
+    .replace(/[-:]/g, '');
+
+/** Link "Thêm vào Google Calendar": trang tạo sự kiện điền sẵn (action=TEMPLATE), không cần gọi API của Google. */
+export const googleCalendarUrl = (
+  event: Pick<AppointmentNotificationEvent, 'appointmentId' | 'serviceName' | 'startsAt' | 'endsAt'>,
+  context: MailContext,
+): string => {
+  const params = new URLSearchParams({
+    action: 'TEMPLATE',
+    text: `${event.serviceName} — ${context.shopName}`,
+    dates: `${calendarUtc(event.startsAt)}/${calendarUtc(event.endsAt)}`,
+    details: `${event.serviceName} tại ${context.shopName}. Mã lịch hẹn: ${event.appointmentId}.`,
+  });
+  if (context.shopAddress) params.set('location', `${context.shopName}, ${context.shopAddress}`);
+  return `https://calendar.google.com/calendar/render?${params.toString()}`;
+};
+
+/**
+ * appointment-notification: thư đặt / đổi / huỷ lịch tư vấn (mẫu `appointment`), nội dung như mẫu thư cũ của chatbot.
+ * Tiêu đề: "{Xác nhận lịch hẹn|Lịch hẹn đã đổi|Đã huỷ lịch hẹn} · HH:mm {Thứ} dd/MM · {tên cửa hàng}", theo giờ Việt Nam.
+ * Chưa đọc được cài đặt cửa hàng: bỏ dòng Địa điểm, link "Chỉ đường" và hotline chứ không tự đoán.
+ */
+export const buildAppointmentMail = (event: AppointmentNotificationEvent, shop: MailContext): MailMessage | null => {
+  const to = recipient(event.email);
+  const kind = APPOINTMENT_KINDS[event.kind];
+  const start = vnPartsOf(event.startsAt);
+  const end = vnPartsOf(event.endsAt);
+  if (!to || !kind || !start || !end || !event.appointmentId) return null;
+  const cancelled = event.kind === 'cancelled';
+  const code = event.appointmentId;
+  const serviceName = event.serviceName || 'Tư vấn chăm sóc da';
+  const dayLabel = dayLabelOf(start);
+
+  const rows: AppointmentRow[] = [
+    { label: 'Dịch vụ', value: serviceName, icon: '✿', struck: false },
+    { label: 'Ngày', value: dayLabel, icon: '▦', struck: cancelled },
+    { label: 'Giờ', value: timeLabelOf(start, end), icon: '◷', struck: cancelled },
+  ];
+  if (shop.shopAddress) {
+    rows.push({ label: 'Địa điểm', value: `${shop.shopName}, ${shop.shopAddress}`, icon: '⌂', struck: false });
+  }
+  rows.push({ label: 'Mã lịch', value: code, icon: '#', struck: false });
+  const previous = event.kind === 'rescheduled' ? vnPartsOf(event.previousStartsAt) : null;
+  if (previous) {
+    rows.push({
+      label: 'Lịch cũ',
+      value: `${dayLabelOf(previous)} · ${timeLabelOf(previous, vnPartsOf(event.previousEndsAt))}`,
+      icon: '↺',
+      struck: true,
+    });
+  }
+  if (event.note && !cancelled) rows.push({ label: 'Ghi chú', value: event.note, icon: '✎', struck: false });
+  if (cancelled && event.cancelReason) {
+    rows.push({ label: 'Lý do huỷ', value: event.cancelReason, icon: '✕', struck: false });
+  }
+
+  const contacts = [shop.shopHotline ? `gọi hotline ${shop.shopHotline}` : '', shop.shopEmail ? 'trả lời thư này' : '']
+    .filter(Boolean)
+    .join(' hoặc ');
+  const startTime = `${start.hour}:${start.minute}`;
+  return {
+    to,
+    subject: `${kind.subject} · ${startTime} ${start.weekday} ${start.day}/${start.month} · ${shop.shopName}`,
+    template: 'appointment',
+    data: {
+      cancelled,
+      logoCid: LOGO_CID,
+      statusLabel: kind.statusLabel,
+      pillFg: kind.pillFg,
+      pillBg: kind.pillBg,
+      dotBg: kind.dotBg,
+      dot: kind.dot,
+      headline: kind.headline(shop.shopName),
+      greeting: `Xin chào ${event.customerName || to}, ${kind.intro}`,
+      rows,
+      detailUrl: `${shop.frontendUrl}/appointments/${encodeURIComponent(code)}`,
+      // Lịch đã huỷ thì không mời thêm vào lịch hay chỉ đường nữa.
+      calendarUrl: cancelled ? '' : googleCalendarUrl({ ...event, serviceName }, shop),
+      mapsUrl: cancelled ? '' : (shop.mapsUrl ?? ''),
+      support: `Nếu cần hỗ trợ hoặc đổi lịch, vui lòng liên hệ ${shop.shopName}${contacts ? ` (${contacts})` : ''}.`,
+      footerReason:
+        `Bạn nhận thư này vì vừa ${kind.footerReason} bằng tài khoản ${shop.shopName} của mình (mã lịch ${code}). ` +
+        'Đây là thư giao dịch, không phải thư quảng cáo.',
+      preheader: `${serviceName} · ${dayLabel} lúc ${startTime} tại ${shop.shopName}. Mã lịch ${code}.`,
+    },
+  };
+};
+
 /**
  * Khoá chống gửi trùng, đặt theo NGHĨA của sự kiện chứ không theo vị trí trong Kafka: tác vụ phát lại ban đêm của
  * bên phát tạo thông điệp mới (offset mới) với cùng nội dung, và vẫn phải bị nhận ra là trùng.
  * Liên kết xác thực được băm để khoá không chứa token.
  */
 export const dedupKey = (topic: KAFKA_TOPIC, payload: object): string => {
-  const event = payload as Partial<OrderEvent & UserRegisteredEvent & EmailVerificationRequestedEvent>;
+  const event = payload as Partial<
+    OrderEvent & UserRegisteredEvent & EmailVerificationRequestedEvent & AppointmentNotificationEvent
+  >;
   switch (topic) {
     case KAFKA_TOPIC.USER_REGISTERED:
       return `${topic}:${event.userId}`;
@@ -182,6 +419,9 @@ export const dedupKey = (topic: KAFKA_TOPIC, payload: object): string => {
       return `${topic}:${createHash('sha256').update(`${event.email}|${event.verifyUrl}`).digest('hex').slice(0, 32)}`;
     case KAFKA_TOPIC.ORDER_STATUS_CHANGED:
       return `${topic}:${event.orderCode}:${event.status}`;
+    // Một dòng outbox của chatbot = một thư; ai-bridge phát lại cùng dòng (lỗi giữa chừng) vẫn ra cùng khoá.
+    case KAFKA_TOPIC.APPOINTMENT_NOTIFICATION:
+      return `${topic}:${event.outboxId}`;
     default:
       return `${topic}:${event.orderCode}`;
   }
@@ -201,7 +441,10 @@ export const renderMail = (templates: Record<string, string>, mail: MailMessage,
     ...mail.data,
     subject: mail.subject,
     shopName: context.shopName,
-    frontendUrl: context.frontendUrl.replace(/\/+$/, ''),
+    frontendUrl: trimUrl(context.frontendUrl),
+    shopAddress: context.shopAddress,
+    shopHotline: context.shopHotline,
+    shopEmail: context.shopEmail,
   };
   // includer: template con (nút bấm, bảng đơn hàng) lấy từ cùng bảng template, không đọc ổ đĩa.
   const options = { async: false as const, includer: (name: string) => ({ template: templateOf(name) }) };

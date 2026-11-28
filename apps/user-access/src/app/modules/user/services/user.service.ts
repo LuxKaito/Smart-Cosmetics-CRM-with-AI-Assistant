@@ -74,13 +74,8 @@ export class UserService {
     return this.toDto(user);
   }
 
-  /**
-   * Phát customer-updated để ai-bridge cập nhật dòng khách hàng bên chatbot. Chỉ khách hàng (có mã KH) mới phát.
-   * @param justVerified true CHỈ khi gọi ngay sau lúc khách vừa xác thực email thành công (RegistrationService.verifyEmail).
-   *   Không suy ra từ `user.emailVerified`: hàm này còn phục vụ sửa hồ sơ, quản trị sửa, phát lại ban đêm, và tài khoản
-   *   mẫu đã xác thực sẵn không được nhận tín hiệu này (ai-bridge dựa vào nó để đặt email nhận thông báo của chatbot).
-   */
-  async emitCustomerUpdated(user: User, justVerified = false): Promise<void> {
+  /** Phát customer-updated để ai-bridge cập nhật dòng khách hàng bên chatbot. Chỉ khách hàng (có mã KH) mới phát. */
+  async emitCustomerUpdated(user: User): Promise<void> {
     if (!user.customerCode) return;
     const event: CustomerUpdatedEvent = {
       customerCode: user.customerCode,
@@ -88,7 +83,6 @@ export class UserService {
       name: user.name,
       phone: user.phone ?? null,
     };
-    if (justVerified) event.emailVerified = true;
     await this.kafka.emit(KAFKA_TOPIC.CUSTOMER_UPDATED, event, user.customerCode);
   }
 

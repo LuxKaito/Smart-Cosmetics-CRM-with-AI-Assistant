@@ -38,26 +38,19 @@ describe('UserService.emitCustomerUpdated', () => {
     return { kafka, service };
   };
 
-  it('chỉ lần phát ngay sau khi vừa xác thực email mới mang emailVerified: true', async () => {
+  it('phát đủ thông tin khách, không kèm cờ xác thực email', async () => {
     const { kafka, service } = setup();
-    await service.emitCustomerUpdated(user(), true);
+    await service.emitCustomerUpdated(user());
     expect(kafka.emit).toHaveBeenCalledWith(
       KAFKA_TOPIC.CUSTOMER_UPDATED,
-      { customerCode: 'KH0403', email: 'lan@example.test', name: 'Lan', phone: null, emailVerified: true },
+      { customerCode: 'KH0403', email: 'lan@example.test', name: 'Lan', phone: null },
       'KH0403',
     );
   });
 
-  it('các lần phát khác không mang cờ, kể cả khi tài khoản đã xác thực từ trước (tài khoản mẫu)', async () => {
-    const { kafka, service } = setup();
-    await service.emitCustomerUpdated(user({ emailVerified: true }));
-    const [, event] = kafka.emit.mock.calls[0] as unknown as [string, Record<string, unknown>];
-    expect(event).not.toHaveProperty('emailVerified');
-  });
-
   it('tài khoản không phải khách hàng thì không phát', async () => {
     const { kafka, service } = setup();
-    await service.emitCustomerUpdated(user({ customerCode: null }), true);
+    await service.emitCustomerUpdated(user({ customerCode: null }));
     expect(kafka.emit).not.toHaveBeenCalled();
   });
 });
@@ -68,7 +61,7 @@ describe('CustomerService.getSyncPage', () => {
     return { repository, service: new CustomerService(repository as unknown as UserRepository, {} as UserService) };
   };
 
-  it('trả khách ở dạng sự kiện customer-updated, không có emailVerified; đủ trang thì có khoá trang sau', async () => {
+  it('trả khách ở dạng sự kiện customer-updated; đủ trang thì có khoá trang sau', async () => {
     const { repository, service } = setup([
       user({ id: '10', customerCode: 'KH0001', phone: '0901' }),
       user({ id: '11', customerCode: 'KH0002' }),

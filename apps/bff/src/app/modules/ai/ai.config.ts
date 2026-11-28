@@ -7,7 +7,7 @@ export const bffAiConfig = registerAs('bffAi', () => ({
   /** Địa chỉ gốc của chatbot, không kèm /api/v1. Trong mạng Docker chung là http://chatbot-api:8000. */
   chatbotUrl: (process.env['CHATBOT_URL'] || 'http://localhost:8001').replace(/\/+$/, ''),
   chatbotApiPrefix: process.env['CHATBOT_API_PREFIX'] || '/api/v1',
-  /** Giới hạn thân request của các đường không nhận ảnh (hỏi đáp, quyết định, email...). */
+  /** Giới hạn thân request của các đường không nhận ảnh (hỏi đáp, quyết định, trí nhớ...). */
   maxBodyBytes: numberOf('AI_MAX_BODY_BYTES', 256 * 1024),
   /** Giới hạn thân request của /ai/skin/* và /ai/vision/*: 1–3 ảnh base64 kèm điểm mốc khuôn mặt, tới khoảng 24 MB. */
   maxImageBodyBytes: numberOf('AI_MAX_IMAGE_BODY_BYTES', 24 * 1024 * 1024),

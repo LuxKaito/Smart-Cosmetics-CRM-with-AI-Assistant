@@ -6,7 +6,7 @@
 <title><%= subject %></title>
 </head>
 <body style="margin:0;padding:0;background:#f7f1f4;font-family:'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#2b2330;">
-<div style="display:none;max-height:0;overflow:hidden;opacity:0;"><%= subject %></div>
+<div style="display:none;max-height:0;overflow:hidden;opacity:0;"><%= locals.preheader || subject %></div>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f7f1f4;padding:24px 0;">
   <tr>
     <td align="center">
@@ -21,8 +21,12 @@
         </tr>
         <tr>
           <td style="padding:16px 28px 24px;font-size:12px;line-height:1.5;color:#8a7a84;border-top:1px solid #f0e4e9;">
-            Thư này được gửi tự động từ <%= shopName %>, vui lòng không trả lời.<br />
-            <a href="<%= frontendUrl %>" style="color:#c2386a;text-decoration:none;"><%= frontendUrl %></a>
+            <%# Thông tin cửa hàng lấy từ trang Cài đặt; chưa đọc được cài đặt thì chỉ in tên, không in địa chỉ, hotline đoán. %>
+            <strong style="color:#c2386a;"><%= shopName %></strong><br />
+            <% if (shopAddress) { %><%= shopAddress %><br /><% } %>
+            <% if (shopHotline) { %>Hotline: <%= shopHotline %><br /><% } %>
+            <a href="<%= frontendUrl %>" style="color:#c2386a;text-decoration:none;"><%= frontendUrl %></a><br />
+            Thư này được gửi tự động từ <%= shopName %>.<% if (shopEmail) { %> Cần hỗ trợ, bạn có thể trả lời thư này.<% } %>
           </td>
         </tr>
       </table>

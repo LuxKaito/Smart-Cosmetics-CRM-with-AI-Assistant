@@ -120,7 +120,7 @@ describe('bodyLimitOf', () => {
     expect(bodyLimitOf(['skin', 'analyses'], limits)).toBe(24_000_000);
     expect(bodyLimitOf(['vision', 'kind'], limits)).toBe(24_000_000);
     expect(bodyLimitOf(['chat', 'stream'], limits)).toBe(1000);
-    expect(bodyLimitOf(['account', 'email'], limits)).toBe(1000);
+    expect(bodyLimitOf(['memory'], limits)).toBe(1000);
   });
 });
 

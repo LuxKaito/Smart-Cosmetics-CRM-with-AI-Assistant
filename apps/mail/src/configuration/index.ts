@@ -11,6 +11,7 @@ class Configuration extends BaseConfiguration {
   @Type(() => AppConfiguration)
   APP_CONFIG = new AppConfiguration('MAIL_APP_PORT', 3297);
 
+  /** Địa chỉ TCP của các dịch vụ; mail chỉ gọi catalog (`CATALOG_SERVICE_HOST`, `TCP_CATALOG_SERVICE_PORT`) để đọc cài đặt cửa hàng. */
   @ValidateNested()
   @Type(() => TcpConfiguration)
   TCP_SERV = new TcpConfiguration();

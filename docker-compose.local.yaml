@@ -130,7 +130,10 @@ services:
     image: cosmetics/mail:local
     build: { context: ., target: runtime, args: { APP: mail } }
     container_name: cosmetics-mail
+    # Đọc cài đặt cửa hàng (tên người gửi, chân thư) từ catalog qua TCP: CATALOG_SERVICE_HOST trong khối x-app-env.
+    # catalog chưa chạy thì thư vẫn gửi, chỉ in tên mặc định (MAIL_SENDER_NAME).
     environment: *app-env
+    depends_on: [catalog]
 
   ai-bridge:
     <<: *app

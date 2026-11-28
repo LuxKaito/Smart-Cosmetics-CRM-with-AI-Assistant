@@ -100,9 +100,7 @@ export class ChatbotSyncService {
 
   /**
    * user-registered và customer-updated: tạo hoặc cập nhật dòng khách (chatbot cần dòng này để nhận mã khách trong token).
-   * Riêng customer-updated mang emailVerified: true (khách vừa xác thực email ở cửa hàng): đặt email đó làm email nhận
-   * thông báo lịch hẹn nếu bên chatbot đang trống (quyết định D1). Không bao giờ làm việc này từ user-registered
-   * (lúc đó email chưa xác thực) hay từ lần chạy bù.
+   * Email của khách là email tài khoản cửa hàng; thư lịch hẹn gửi tới địa chỉ này (chatbot ghi vào notification_outbox).
    */
   syncCustomer(
     topic: string,
@@ -113,22 +111,7 @@ export class ChatbotSyncService {
     const label = `${topic} ${event?.customerCode ?? '(không có mã khách)'}`;
     if (!row) return this.skip(label, 'không phải khách hàng hoặc thiếu dữ liệu');
     if (!isAllowedCode(this.onlyCodes, row.customer_id)) return this.filtered(label);
-    const justVerified =
-      topic === KAFKA_TOPIC.CUSTOMER_UPDATED &&
-      (event as CustomerUpdatedEvent).emailVerified === true &&
-      row.email !== null;
-
-    return this.run(
-      label,
-      async () => {
-        const outcome = await this.repository.upsertCustomer(row);
-        if (justVerified && (await this.repository.setNotifyEmailIfEmpty(row.customer_id, row.email as string))) {
-          this.logger.log(`${label}: đã đặt email nhận thông báo lịch hẹn theo email vừa xác thực`);
-        }
-        return outcome;
-      },
-      options,
-    );
+    return this.run(label, () => this.repository.upsertCustomer(row), options);
   }
 
   /** product-upserted. Ghi xong (có đổi) thì xếp mã vào hàng chờ cập nhật đồ thị tri thức của chatbot. */

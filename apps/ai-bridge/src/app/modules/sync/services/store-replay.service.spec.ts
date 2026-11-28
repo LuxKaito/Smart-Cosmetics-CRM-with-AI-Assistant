@@ -32,7 +32,6 @@ const setup = () => {
   const repository = {
     upsertCustomer: jest.fn(async () => 'unchanged'),
     upsertProduct: jest.fn(async () => 'updated'),
-    setNotifyEmailIfEmpty: jest.fn(),
   };
   const kg = {
     pushCodes: jest.fn(async (codes: string[]) => ({
@@ -54,7 +53,7 @@ const setup = () => {
 };
 
 describe('StoreReplayService.replayCustomers', () => {
-  it('đọc hết các trang theo khoá, ghi khách thiếu/lệch, không bao giờ đụng email nhận thông báo', async () => {
+  it('đọc hết các trang theo khoá, ghi khách thiếu/lệch', async () => {
     const { store, repository, service } = setup();
     store.getCustomerSyncPage
       .mockResolvedValueOnce({
@@ -78,7 +77,6 @@ describe('StoreReplayService.replayCustomers', () => {
       phone: '0901',
     });
     expect(stats).toMatchObject({ total: 2, inserted: 1, unchanged: 1, failed: 0 });
-    expect(repository.setNotifyEmailIfEmpty).not.toHaveBeenCalled();
   });
 
   it('lỗi dữ liệu của một khách được đếm, các khách khác vẫn chạy; database chatbot sập thì dừng cả lượt', async () => {

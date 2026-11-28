@@ -21,15 +21,20 @@ export class MailConfiguration {
   @IsString()
   PASS: string;
 
+  /**
+   * Tên người gửi khi CHƯA đọc được cài đặt cửa hàng. Bình thường tên người gửi là `shop.name` trong trang Cài đặt
+   * (catalog), nên đổi tên cửa hàng ở đó chứ không ở đây.
+   */
   @IsString()
   @IsNotEmpty()
   SENDER_NAME: string;
 
+  /** Địa chỉ người gửi: phải là tài khoản SMTP (Gmail từ chối gửi thay địa chỉ khác). Reply-To là `shop.email`. */
   @IsString()
   @IsNotEmpty()
   SENDER_EMAIL: string;
 
-  /** Địa chỉ frontend, dùng cho các liên kết trong thư. */
+  /** Địa chỉ frontend, dùng cho các liên kết trong thư khi chưa đọc được `shop.websiteUrl` từ cài đặt. */
   @IsString()
   @IsNotEmpty()
   FRONTEND_URL: string;
@@ -49,6 +54,11 @@ export class MailConfiguration {
   @Min(1000)
   DEDUP_TTL_MS: number;
 
+  /** Thời hạn chờ catalog trả cài đặt cửa hàng qua TCP (ms); quá hạn thì dùng bản đọc gần nhất. */
+  @IsNumber()
+  @Min(100)
+  SETTINGS_TIMEOUT_MS: number;
+
   /** Nhóm consumer Kafka của dịch vụ. */
   @IsString()
   @IsNotEmpty()
@@ -60,12 +70,13 @@ export class MailConfiguration {
     this.SECURE = process.env['MAIL_SECURE'] === undefined ? this.PORT === 465 : process.env['MAIL_SECURE'] === 'true';
     this.USER = process.env['MAIL_USER'] || '';
     this.PASS = process.env['MAIL_PASS'] || '';
-    this.SENDER_NAME = process.env['MAIL_SENDER_NAME'] || 'LuxBerry Beauty';
-    this.SENDER_EMAIL = process.env['MAIL_SENDER_EMAIL'] || 'no-reply@luxberry.local';
+    this.SENDER_NAME = process.env['MAIL_SENDER_NAME'] || 'Cửa hàng';
+    this.SENDER_EMAIL = process.env['MAIL_SENDER_EMAIL'] || 'no-reply@localhost';
     this.FRONTEND_URL = process.env['FRONTEND_URL'] || 'http://localhost:3000';
     this.MAX_ATTEMPTS = Number(process.env['MAIL_MAX_ATTEMPTS']) || 3;
     this.RETRY_DELAY_MS = Number(process.env['MAIL_RETRY_DELAY_MS']) || 1000;
     this.DEDUP_TTL_MS = (Number(process.env['MAIL_DEDUP_TTL_HOURS']) || 168) * 60 * 60 * 1000;
+    this.SETTINGS_TIMEOUT_MS = Number(process.env['MAIL_SETTINGS_TIMEOUT_MS']) || 3000;
     this.KAFKA_GROUP_ID = process.env['MAIL_KAFKA_GROUP_ID'] || KAFKA_GROUP.MAIL;
   }
 }

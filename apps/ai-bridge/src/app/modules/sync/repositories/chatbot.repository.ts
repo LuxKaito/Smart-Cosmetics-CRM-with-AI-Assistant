@@ -24,6 +24,35 @@ export interface OrderUpsertResult {
   aggregatesUpdated: boolean;
 }
 
+/** Một dòng `notification_outbox` của chatbot đang chờ phát (thư lịch hẹn). */
+export interface OutboxNotificationRow {
+  /** bigserial: pg trả về chuỗi, đã đổi sang số. */
+  id: number;
+  appointment_id: string;
+  kind: string;
+  /** Mọi trường của AppointmentNotificationEvent trừ outboxId (camelCase), do chatbot ghi. */
+  payload: Record<string, unknown>;
+  status: string;
+}
+
+/**
+ * Một lô dòng outbox đã khoá (`FOR UPDATE SKIP LOCKED`) trong MỘT transaction đang mở. Nơi gọi phải kết thúc bằng
+ * commit() hoặc rollback() (cả hai đều trả kết nối về pool; gọi lại lần hai không làm gì).
+ */
+export interface OutboxBatch {
+  rows: OutboxNotificationRow[];
+  /** Đánh dấu dòng đã phát (sau khi Kafka xác nhận) và đặt email_status = 'queued' cho lịch hẹn, trong cùng transaction. */
+  markPublished(row: OutboxNotificationRow): Promise<void>;
+  commit(): Promise<void>;
+  rollback(): Promise<void>;
+}
+
+/** Bảng chưa có (42P01): chatbot chưa chạy migration tạo bảng đó. */
+export const isUndefinedTable = (error: unknown): boolean => (error as { code?: string })?.code === '42P01';
+
+/** Giới hạn độ dài lỗi ghi vào notification_outbox.last_error. */
+const LAST_ERROR_MAX = 1000;
+
 /** Ngày hôm nay theo giờ Việt Nam, dùng cho cột joined_at của khách mới. */
 const TODAY_VN = `(now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date`;
 
@@ -71,7 +100,7 @@ export class ChatbotRepository implements OnModuleDestroy {
   /**
    * Thêm khách mới hoặc cập nhật tên, điện thoại, email của khách đã có.
    * - Giá trị null trong sự kiện không xoá giá trị đang có (COALESCE).
-   * - Không đụng các cột chatbot tự quản lý: giới tính, ngày sinh, địa chỉ, hạng, tổng chi, email thông báo.
+   * - Không đụng các cột chatbot tự quản lý: giới tính, ngày sinh, địa chỉ, hạng, tổng chi.
    * - phone và email là UNIQUE: nếu trùng với một khách KHÁC thì bỏ riêng trường đó, không sửa dòng của khách kia.
    */
   async upsertCustomer(row: ChatbotCustomerRow): Promise<UpsertOutcome> {
@@ -110,17 +139,58 @@ export class ChatbotRepository implements OnModuleDestroy {
   }
 
   /**
-   * Đặt email nhận thông báo lịch hẹn của chatbot khi khách vừa xác thực email ở cửa hàng (quyết định D1).
-   * CHỈ ghi khi cột đang trống: không bao giờ đè email khách đã tự đổi hay tự xác minh bên chatbot. Lặp lại không ghi gì.
-   * @returns true nếu vừa ghi
+   * Mở transaction và khoá tối đa `limit` dòng outbox đang chờ phát, cũ nhất trước (transactional outbox).
+   * SKIP LOCKED: hai bản ai-bridge chạy cùng lúc nhận hai lô khác nhau, không chờ nhau.
+   * Dòng `skipped` (khách không có email) do chatbot ghi sẵn và tự đặt email_status: không đọc tới.
+   * Bảng chưa có thì ném lỗi 42P01 (xem isUndefinedTable).
    */
-  async setNotifyEmailIfEmpty(customerId: string, email: string): Promise<boolean> {
-    const result = await this.pool.query(
-      `UPDATE customers SET notify_email = $2, notify_email_verified_at = now()
-       WHERE customer_id = $1 AND notify_email IS NULL`,
-      [customerId, email],
+  async claimPendingNotifications(limit: number): Promise<OutboxBatch> {
+    const client = await this.pool.connect();
+    let open = true;
+    const finish = async (statement: 'COMMIT' | 'ROLLBACK'): Promise<void> => {
+      if (!open) return;
+      open = false;
+      try {
+        await client.query(statement);
+      } finally {
+        client.release();
+      }
+    };
+    try {
+      await client.query('BEGIN');
+      const result = await client.query<Omit<OutboxNotificationRow, 'id'> & { id: string }>(
+        `SELECT id, appointment_id, kind, payload, status FROM notification_outbox
+         WHERE status = 'pending' ORDER BY id LIMIT $1 FOR UPDATE SKIP LOCKED`,
+        [limit],
+      );
+      return {
+        rows: result.rows.map((row) => ({ ...row, id: Number(row.id), payload: row.payload ?? {} })),
+        markPublished: async (row) => {
+          await client.query(
+            `UPDATE notification_outbox SET status = 'published', published_at = now() WHERE id = $1`,
+            [row.id],
+          );
+          await client.query(
+            `UPDATE appointments SET email_status = 'queued'
+             WHERE appointment_id = $1 AND email_status IS DISTINCT FROM 'queued'`,
+            [row.appointment_id],
+          );
+        },
+        commit: () => finish('COMMIT'),
+        rollback: () => finish('ROLLBACK').catch(() => undefined),
+      };
+    } catch (error) {
+      await finish('ROLLBACK').catch(() => undefined);
+      throw error;
+    }
+  }
+
+  /** Ghi một lần phát hỏng (transaction riêng, sau khi lô đã rollback): tăng attempts, lưu lỗi cuối. Dòng vẫn chờ phát. */
+  async recordNotificationFailure(id: number, error: string): Promise<void> {
+    await this.pool.query(
+      `UPDATE notification_outbox SET attempts = attempts + 1, last_error = $2 WHERE id = $1 AND status = 'pending'`,
+      [id, error.slice(0, LAST_ERROR_MAX)],
     );
-    return (result.rowCount ?? 0) > 0;
   }
 
   /**

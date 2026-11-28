@@ -43,7 +43,6 @@ const setup = (configOverrides: Record<string, unknown> = {}) => {
     upsertCustomer: jest.fn(async () => 'inserted'),
     upsertProduct: jest.fn(async () => 'updated'),
     upsertOrder: jest.fn(),
-    setNotifyEmailIfEmpty: jest.fn(async () => true),
   };
   const retries: RetryEnvelope[] = [];
   const deads: DeadEnvelope[] = [];
@@ -201,7 +200,7 @@ describe('Database chatbot sập rồi sống lại: sự kiện vẫn được 
     const envelope: RetryEnvelope = {
       originalTopic: 'customer-updated',
       key: 'KH0401',
-      payload: { customerCode: 'KH0401', email: 'lan@example.test', name: 'Tên cũ', phone: null, emailVerified: true },
+      payload: { customerCode: 'KH0401', email: 'lan@example.test', name: 'Tên cũ', phone: null },
       attempt: 1,
       firstFailedAt: new Date().toISOString(),
       notBefore: new Date().toISOString(),
@@ -211,8 +210,6 @@ describe('Database chatbot sập rồi sống lại: sự kiện vẫn được 
     expect(repository.upsertCustomer).toHaveBeenCalledWith(
       expect.objectContaining({ full_name: 'Nguyễn Thị Lan (mới)', phone: '0901234567' }),
     );
-    // Cờ vừa xác thực của sự kiện gốc vẫn được giữ.
-    expect(repository.setNotifyEmailIfEmpty).toHaveBeenCalledWith('KH0401', 'lan@example.test');
   });
 });
 
@@ -301,7 +298,7 @@ describe('Ngân sách thử lại trong hàm xử lý', () => {
   });
 });
 
-describe('Email nhận thông báo lịch hẹn (D1)', () => {
+describe('Khách vừa xác thực email', () => {
   const verified: CustomerUpdatedEvent = {
     customerCode: 'KH0401',
     email: 'Lan@Example.Test',
@@ -310,19 +307,15 @@ describe('Email nhận thông báo lịch hẹn (D1)', () => {
     emailVerified: true,
   };
 
-  it('chỉ customer-updated có emailVerified: true mới đặt notify_email (email viết thường)', async () => {
+  it('chỉ ghi dòng khách (email viết thường); thư lịch hẹn dùng email tài khoản, không còn email thông báo riêng', async () => {
     const { repository, sync } = setup();
-    await sync.apply(KAFKA_TOPIC.CUSTOMER_UPDATED, verified);
-    expect(repository.setNotifyEmailIfEmpty).toHaveBeenCalledWith('KH0401', 'lan@example.test');
-  });
-
-  it('không bao giờ từ user-registered, từ customer-updated thường, hay khi sự kiện không có email', async () => {
-    const { repository, sync } = setup();
-    await sync.apply(KAFKA_TOPIC.USER_REGISTERED, { ...registered, emailVerified: true } as never);
-    await sync.apply(KAFKA_TOPIC.CUSTOMER_UPDATED, { ...verified, emailVerified: undefined });
-    await sync.apply(KAFKA_TOPIC.CUSTOMER_UPDATED, { ...verified, email: '' });
-    expect(repository.upsertCustomer).toHaveBeenCalledTimes(3);
-    expect(repository.setNotifyEmailIfEmpty).not.toHaveBeenCalled();
+    await expect(sync.apply(KAFKA_TOPIC.CUSTOMER_UPDATED, verified)).resolves.toEqual({
+      kind: 'done',
+      outcome: 'inserted',
+    });
+    expect(repository.upsertCustomer).toHaveBeenCalledWith(
+      expect.objectContaining({ customer_id: 'KH0401', email: 'lan@example.test' }),
+    );
   });
 });
 

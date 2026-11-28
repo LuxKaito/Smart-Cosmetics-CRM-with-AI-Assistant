@@ -1,16 +1,15 @@
-import { Controller, Delete, Get, Param, Post, Req, Res } from '@nestjs/common';
-import { ApiBody, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { Controller, Delete, Get, Param, Req, Res } from '@nestjs/common';
+import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { Response } from 'express';
 import { Authorization } from '@common/decorators/authorizer.decorator';
 import { OptionalUserData } from '@common/decorators/user-data.decorator';
-import { AiThrottle } from '@common/guards/throttle.decorator';
 import { AuthorizedUser } from '@common/interfaces/common/authorized-user.interface';
-import { AiAccountEmailBodyDto, AiAccountEmailVerifyBodyDto } from '@common/interfaces/gateway/ai/ai.dto';
 import { AiRequest } from '../middlewares/ai-body-passthrough.middleware';
 import { AiProxyService } from '../services/ai-proxy.service';
 
 /**
- * Phần của chatbot gắn với tài khoản khách: danh tính, trí nhớ, lịch tư vấn, email nhận thông báo.
+ * Phần của chatbot gắn với tài khoản khách: danh tính, trí nhớ, lịch tư vấn.
+ * Thư lịch hẹn gửi tới email tài khoản cửa hàng (dịch vụ mail), nên không còn đường xác thực email riêng của chatbot.
  * Các đường này cần khách đã đăng nhập; với khách vãng lai chính chatbot trả 401 LOGIN_REQUIRED theo khuôn của nó,
  * nên BFF để route ở chế độ đăng nhập tuỳ chọn thay vì tự chặn bằng một dạng lỗi khác.
  */
@@ -68,44 +67,5 @@ export class AiAccountController {
     @OptionalUserData() user: AuthorizedUser | null,
   ) {
     return this.proxy.forward(request, response, user, { segments: ['appointments', appointmentId] });
-  }
-
-  @Get('account/email')
-  @ApiOperation({ summary: 'Email nhận thông báo lịch hẹn: địa chỉ đã xác thực và địa chỉ đang chờ mã' })
-  getEmail(@Req() request: AiRequest, @Res() response: Response, @OptionalUserData() user: AuthorizedUser | null) {
-    return this.proxy.forward(request, response, user, { segments: ['account', 'email'] });
-  }
-
-  @Post('account/email')
-  @AiThrottle()
-  @ApiOperation({ summary: 'Gửi mã xác thực 6 chữ số tới một địa chỉ email' })
-  @ApiBody({ type: AiAccountEmailBodyDto })
-  setEmail(@Req() request: AiRequest, @Res() response: Response, @OptionalUserData() user: AuthorizedUser | null) {
-    return this.proxy.forward(request, response, user, { segments: ['account', 'email'] });
-  }
-
-  @Post('account/email/verify')
-  @AiThrottle()
-  @ApiOperation({ summary: 'Xác nhận địa chỉ đang chờ bằng mã đã nhận' })
-  @ApiBody({ type: AiAccountEmailVerifyBodyDto })
-  verifyEmail(@Req() request: AiRequest, @Res() response: Response, @OptionalUserData() user: AuthorizedUser | null) {
-    return this.proxy.forward(request, response, user, { segments: ['account', 'email', 'verify'] });
-  }
-
-  // Khai báo trước 'account/email' (DELETE) cho dễ đọc; hai đường khác độ dài nên không tranh nhau.
-  @Delete('account/email/pending')
-  @ApiOperation({ summary: 'Huỷ mã xác thực đang chờ' })
-  cancelPendingEmail(
-    @Req() request: AiRequest,
-    @Res() response: Response,
-    @OptionalUserData() user: AuthorizedUser | null,
-  ) {
-    return this.proxy.forward(request, response, user, { segments: ['account', 'email', 'pending'] });
-  }
-
-  @Delete('account/email')
-  @ApiOperation({ summary: 'Gỡ địa chỉ email đã xác thực' })
-  removeEmail(@Req() request: AiRequest, @Res() response: Response, @OptionalUserData() user: AuthorizedUser | null) {
-    return this.proxy.forward(request, response, user, { segments: ['account', 'email'] });
   }
 }
