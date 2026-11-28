@@ -1,0 +1,19 @@
+# Không đưa vào build context: thư viện, kết quả build, bí mật, tài liệu và dữ liệu chạy thử.
+node_modules
+dist
+tmp
+out-tsc
+coverage
+.nx
+.git
+.husky
+.vscode
+.env
+.env.*
+!.env.example
+docs
+var
+*.log
+Dockerfile
+docker-compose*.yaml
+docker

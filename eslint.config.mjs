@@ -26,12 +26,11 @@ export default [
                         "^.*/eslint(\\.base)?\\.config\\.[cm]?[jt]s$"
                     ],
                     depConstraints: [
-                        {
-                            sourceTag: "*",
-                            onlyDependOnLibsWithTags: [
-                                "*"
-                            ]
-                        }
+                        // Ứng dụng chỉ dùng thư viện; không ứng dụng nào import mã của ứng dụng khác,
+                        // nên entity nằm trong app là của riêng dịch vụ đó.
+                        { sourceTag: "type:app", onlyDependOnLibsWithTags: ["type:lib"] },
+                        { sourceTag: "type:lib", onlyDependOnLibsWithTags: ["type:lib"] },
+                        { sourceTag: "type:e2e", onlyDependOnLibsWithTags: ["type:lib"] }
                     ]
                 }
             ]

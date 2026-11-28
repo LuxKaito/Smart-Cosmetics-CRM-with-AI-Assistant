@@ -45,3 +45,16 @@ Thumbs.db
 .claude/worktrees
 .claude/settings.local.json
 
+docker/**/docker_data
+# Tệp tạm của Playwright MCP (ảnh chụp trang, log console): không commit
+.playwright-mcp/
+
+# Cấu hình dùng chung cho backend, chatbot, frontend (có khoá bí mật); mẫu: .env.shared.example
+.env.shared
+
+# Tài liệu hướng dẫn: ảnh xem trước và bản HTML trung gian do tools/docs sinh ra (PDF và ảnh giao diện thì commit)
+docs/huong-dan/xem-truoc/
+docs/huong-dan/huong-dan-he-thong.html
+
+# Tệp media lưu tạm khi chạy trên máy (LuxBerry lưu tệp trên Cloudflare R2)
+var/

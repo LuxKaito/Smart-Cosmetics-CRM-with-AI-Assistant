@@ -2,23 +2,17 @@
   "name": "cosmetics-e2e",
   "$schema": "../../node_modules/nx/schemas/project-schema.json",
   "projectType": "application",
-  "implicitDependencies": [
-    "cosmetics"
-  ],
+  "implicitDependencies": ["order"],
   "targets": {
     "e2e": {
       "executor": "@nx/jest:jest",
-      "outputs": [
-        "{workspaceRoot}/coverage/{e2eProjectRoot}"
-      ],
-      "dependsOn": [
-        "cosmetics:build",
-        "cosmetics:serve"
-      ],
+      "outputs": ["{workspaceRoot}/coverage/{e2eProjectRoot}"],
+      "dependsOn": ["order:build", "order:serve"],
       "options": {
         "jestConfig": "apps/cosmetics-e2e/jest.config.cts",
         "passWithNoTests": true
       }
     }
-  }
+  },
+  "tags": ["type:e2e"]
 }
