@@ -444,8 +444,8 @@ export const buildAppointmentMail = (
       // Lịch đã huỷ thì không mời thêm vào lịch hay chỉ đường nữa.
       calendarUrl: cancelled ? '' : googleCalendarUrl({ ...event, serviceName }, shop),
       mapsUrl: cancelled ? '' : (shop.mapsUrl ?? ''),
-      // Cửa hàng huỷ lịch: mời khách đặt lại (trang đặt lịch /dat-lich của frontend).
-      rebookUrl: byStaff ? `${shop.frontendUrl}/dat-lich` : '',
+      // Cửa hàng huỷ lịch: mời khách đặt lại (trang đặt lịch /appointments/newat-lich của frontend).
+      rebookUrl: byStaff ? `${shop.frontendUrl}/appointments/new` : '',
       support: `Nếu cần hỗ trợ hoặc đổi lịch, vui lòng liên hệ ${shop.shopName}${contacts ? ` (${contacts})` : ''}.`,
       footerReason:
         `Bạn nhận thư này vì ${footerReason} bằng tài khoản ${shop.shopName} của mình (mã lịch ${code}). ` +
@@ -471,10 +471,11 @@ export const dedupKey = (topic: KAFKA_TOPIC, payload: object): string => {
       return `${topic}:${createHash('sha256').update(`${event.email}|${event.verifyUrl}`).digest('hex').slice(0, 32)}`;
     case KAFKA_TOPIC.ORDER_STATUS_CHANGED:
       return `${topic}:${event.orderCode}:${event.status}`;
-    // Một dòng outbox = một thư; phát lại cùng dòng (lỗi giữa chừng) vẫn ra cùng khoá. Outbox của booking đánh số lại từ 1
-    // nên có namespace riêng (`:booking:`), không trùng khoá cũ `appointment-notification:<id>` của outbox chatbot.
+    // Một dòng outbox = một thư; phát lại cùng dòng (lỗi giữa chừng) vẫn ra cùng khoá. Nguồn phát duy nhất là outbox của
+    // booking (đánh số lại từ 1), nên khoá luôn có namespace `:booking:` — không trùng khoá cũ `appointment-notification:<id>`
+    // của outbox chatbot đã gỡ (Task B4) còn nằm trong Redis tới hết TTL.
     case KAFKA_TOPIC.APPOINTMENT_NOTIFICATION:
-      return event.outboxSource === 'booking' ? `${topic}:booking:${event.outboxId}` : `${topic}:${event.outboxId}`;
+      return `${topic}:booking:${event.outboxId}`;
     default:
       return `${topic}:${event.orderCode}`;
   }

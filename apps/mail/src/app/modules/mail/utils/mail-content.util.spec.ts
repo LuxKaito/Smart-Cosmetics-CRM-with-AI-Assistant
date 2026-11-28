@@ -53,6 +53,7 @@ const order = (overrides: Partial<OrderEvent> = {}): OrderEvent => ({
   status: ORDER_STATUS.PENDING_CONFIRMATION,
   paymentMethod: PAYMENT_METHOD.COD,
   paymentStatus: PAYMENT_STATUS.UNPAID,
+  refundRequired: false,
   items: [
     { productCode: 'SP000001', name: 'Phấn Bắt Sáng Cheeryep', quantity: 2, unitPrice: 245000, lineTotal: 490000 },
     { productCode: 'SP000002', name: 'Son Dưỡng Môi <Hồng>', quantity: 1, unitPrice: 99000, lineTotal: 99000 },
@@ -400,18 +401,16 @@ describe('thư lịch hẹn tư vấn', () => {
   });
 
   it('dedupKey theo dòng outbox: phát lại cùng dòng là trùng, mỗi dòng là một thư', () => {
-    expect(dedupKey(KAFKA_TOPIC.APPOINTMENT_NOTIFICATION, appointment())).toBe('appointment-notification:42');
-    expect(dedupKey(KAFKA_TOPIC.APPOINTMENT_NOTIFICATION, appointment({ outboxId: 43 }))).toBe(
-      'appointment-notification:43',
+    const booking = appointment({ outboxSource: 'booking' });
+    expect(dedupKey(KAFKA_TOPIC.APPOINTMENT_NOTIFICATION, booking)).toBe('appointment-notification:booking:42');
+    expect(dedupKey(KAFKA_TOPIC.APPOINTMENT_NOTIFICATION, appointment({ outboxSource: 'booking', outboxId: 43 }))).toBe(
+      'appointment-notification:booking:43',
     );
   });
 
-  it('dedupKey của outbox booking có namespace riêng: cùng số với outbox chatbot cũ vẫn là thư khác', () => {
-    const booking = appointment({ outboxSource: 'booking' });
-    expect(dedupKey(KAFKA_TOPIC.APPOINTMENT_NOTIFICATION, booking)).toBe('appointment-notification:booking:42');
-    expect(dedupKey(KAFKA_TOPIC.APPOINTMENT_NOTIFICATION, booking)).not.toBe(
-      dedupKey(KAFKA_TOPIC.APPOINTMENT_NOTIFICATION, appointment()),
-    );
+  it('dedupKey luôn có namespace booking, không bao giờ là khoá cũ của outbox chatbot (đã gỡ)', () => {
+    expect(dedupKey(KAFKA_TOPIC.APPOINTMENT_NOTIFICATION, appointment())).toBe('appointment-notification:booking:42');
+    expect(dedupKey(KAFKA_TOPIC.APPOINTMENT_NOTIFICATION, appointment())).not.toBe('appointment-notification:42');
   });
 
   describe('reminder: thư nhắc lịch', () => {
@@ -472,7 +471,7 @@ describe('thư lịch hẹn tư vấn', () => {
         'mời bạn đặt lại lịch vào thời gian phù hợp',
         'Lý do huỷ',
         'Đặt lịch hẹn mới',
-        'href="http://localhost:3000/dat-lich"',
+        'href="http://localhost:3000/appointments/new"',
       ].forEach((text) => expect(body).toContain(text));
       expect(body).toMatch(/line-through;">09:00 – 09:30</);
       expect(body).not.toContain('theo yêu cầu');
@@ -485,7 +484,7 @@ describe('thư lịch hẹn tư vấn', () => {
       );
       expect(body).toContain('đã được huỷ theo yêu cầu');
       expect(body).not.toContain('Đặt lịch hẹn mới');
-      expect(body).not.toContain('/dat-lich');
+      expect(body).not.toContain('/appointments/new');
     });
   });
 });
