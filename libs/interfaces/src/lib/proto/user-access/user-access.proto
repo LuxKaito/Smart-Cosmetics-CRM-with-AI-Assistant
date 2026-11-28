@@ -1,0 +1,34 @@
+syntax = "proto3";
+
+// Hợp đồng gRPC mà user-access cung cấp cho authorizer. Kiểu TypeScript tương ứng: libs/interfaces/src/lib/grpc/user-access.
+package GRPC_USER_ACCESS_SERVICE;
+
+service UserAccessService {
+  // Hồ sơ rút gọn, vai trò và quyền của người dùng theo id tài khoản Keycloak (claim "sub" của token).
+  rpc getByKeycloakId (GetByKeycloakIdRequest) returns (AuthUserResponse);
+}
+
+message GetByKeycloakIdRequest {
+  string keycloakUserId = 1;
+  string processId = 2;
+}
+
+message AuthUser {
+  string id = 1;
+  string keycloakUserId = 2;
+  // Chuỗi rỗng với tài khoản quản trị và nhân viên.
+  string customerCode = 3;
+  string email = 4;
+  string name = 5;
+  repeated string roles = 6;
+  repeated string permissions = 7;
+  bool isBlocked = 8;
+  bool emailVerified = 9;
+}
+
+message AuthUserResponse {
+  // "OK" hoặc mã lỗi (USER_NOT_FOUND).
+  string code = 1;
+  AuthUser data = 2;
+  string error = 3;
+}

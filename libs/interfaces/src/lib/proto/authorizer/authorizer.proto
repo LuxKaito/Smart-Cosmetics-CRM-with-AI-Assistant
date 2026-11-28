@@ -1,0 +1,45 @@
+syntax = "proto3";
+
+// Hợp đồng gRPC mà authorizer cung cấp cho Guard của BFF. Kiểu TypeScript tương ứng: libs/interfaces/src/lib/grpc/authorizer.
+// File tự chứa đủ message (không import proto khác) để bên nạp không phải cấu hình thư mục include.
+package GRPC_AUTHORIZER_SERVICE;
+
+service AuthorizerService {
+  // Kiểm chữ ký, issuer, hạn dùng của access token rồi trả người dùng cùng vai trò và quyền.
+  rpc verifyUserToken (VerifyUserTokenRequest) returns (VerifyUserTokenResponse);
+}
+
+message VerifyUserTokenRequest {
+  string token = 1;
+  string processId = 2;
+}
+
+message AuthorizedUser {
+  string id = 1;
+  string keycloakUserId = 2;
+  // Chuỗi rỗng với tài khoản quản trị và nhân viên.
+  string customerCode = 3;
+  string email = 4;
+  string name = 5;
+  // admin | staff | customer
+  string role = 6;
+  repeated string roles = 7;
+  repeated string permissions = 8;
+  bool isBlocked = 9;
+  bool emailVerified = 10;
+}
+
+message VerifyUserTokenResult {
+  bool valid = 1;
+  // Lý do khi valid = false: INVALID_TOKEN, USER_NOT_FOUND.
+  string reason = 2;
+  AuthorizedUser user = 3;
+  // Thời điểm token hết hạn, giây kể từ epoch.
+  int64 expiresAt = 4;
+}
+
+message VerifyUserTokenResponse {
+  string code = 1;
+  VerifyUserTokenResult data = 2;
+  string error = 3;
+}

@@ -1,0 +1,293 @@
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { Transform, Type } from 'class-transformer';
+import { IsBoolean, IsInt, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
+
+/** Tham số của `GET /products`. Tên trường giữ nguyên như frontend đang gửi. */
+export class ProductListQueryDto {
+  @ApiPropertyOptional({ default: 1, minimum: 1 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  page?: number;
+
+  @ApiPropertyOptional({ default: 20, minimum: 1, maximum: 100 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(100)
+  limit?: number;
+
+  @ApiPropertyOptional({
+    description: 'createdAt, soldCount, price (giá bán), rating; thêm dấu - phía trước để giảm dần',
+    example: '-createdAt',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  sort?: string;
+
+  @ApiPropertyOptional({ description: 'Từ khoá, tìm không phân biệt dấu' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  search?: string;
+
+  @ApiPropertyOptional({ description: 'Tên danh mục cấp 1 hoặc cấp 2' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  category?: string;
+
+  @ApiPropertyOptional({ description: 'Tên danh mục cấp 3 hoặc cấp 4' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  subcategory?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  brand?: string;
+
+  @ApiPropertyOptional({ description: 'Tên loại da' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  skin_type?: string;
+
+  @ApiPropertyOptional({ minimum: 0 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  minPrice?: number;
+
+  @ApiPropertyOptional({ minimum: 0 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  maxPrice?: number;
+
+  @ApiPropertyOptional({ description: 'true: chỉ lấy sản phẩm còn hàng' })
+  @IsOptional()
+  @Transform(({ value }) =>
+    value === 'true' || value === true ? true : value === 'false' || value === false ? false : value,
+  )
+  @IsBoolean()
+  inStock?: boolean;
+}
+
+/** Biến thể của sản phẩm (dung tích, màu…). Tên trường theo `ProductVariant` trong `frontend_v2/src/types/product.ts`. */
+export class ProductVariantResponseDto {
+  @ApiProperty({ description: 'Mã sản phẩm, ví dụ SP000001' })
+  product_id: string;
+
+  @ApiProperty({ description: 'Khoá chính của biến thể, dạng chuỗi' })
+  variant_id: string;
+
+  @ApiProperty({ example: 'SH01 Treasure Pond / 6g' })
+  variant_title: string;
+
+  @ApiPropertyOptional({
+    nullable: true,
+    description: 'Phần thứ nhất của tên biến thể (các phần cách nhau bằng " / ")',
+  })
+  option1: string | null;
+
+  @ApiPropertyOptional({ nullable: true })
+  option2: string | null;
+
+  @ApiPropertyOptional({ nullable: true })
+  option3: string | null;
+
+  @ApiProperty({ description: 'Giá bán của biến thể; biến thể không có giá riêng thì là giá của sản phẩm' })
+  sale_price: number;
+
+  @ApiPropertyOptional({ nullable: true, description: 'Giá gốc; null khi không cao hơn giá bán' })
+  original_price: number | null;
+
+  @ApiProperty({ description: 'Còn hàng theo số lượng của biến thể' })
+  available: boolean;
+
+  @ApiProperty({
+    description: 'Số lượng của biến thể trong dữ liệu đã nạp. Việc giữ tồn kho khi đặt hàng tính theo sản phẩm.',
+  })
+  inventory_quantity: number;
+
+  @ApiPropertyOptional({ nullable: true })
+  sku: string | null;
+
+  @ApiPropertyOptional({ nullable: true })
+  image_url: string | null;
+}
+
+/** Sản phẩm trả cho frontend. Tên trường theo `frontend_v2/src/types/product.ts`. */
+export class ProductResponseDto {
+  @ApiProperty({ description: 'Mã sản phẩm, ví dụ SP000001' })
+  _id: string;
+
+  @ApiProperty()
+  name: string;
+
+  @ApiProperty()
+  product_name_vn: string;
+
+  @ApiPropertyOptional({ nullable: true })
+  product_name_en: string | null;
+
+  @ApiProperty()
+  slug: string;
+
+  @ApiPropertyOptional({ nullable: true })
+  sku: string | null;
+
+  @ApiPropertyOptional({ nullable: true })
+  brand: string | null;
+
+  @ApiProperty({ description: 'Giá bán, đơn vị đồng' })
+  sale_price: number;
+
+  @ApiPropertyOptional({ nullable: true, description: 'Giá gốc; null khi không cao hơn giá bán' })
+  original_price: number | null;
+
+  @ApiProperty()
+  discount_percent: number;
+
+  @ApiPropertyOptional({ nullable: true })
+  image_url: string | null;
+
+  @ApiProperty({ type: [String] })
+  images: string[];
+
+  @ApiPropertyOptional({ description: 'Danh mục cấp 2' })
+  category?: string;
+
+  @ApiPropertyOptional({ description: 'Danh mục cấp 3' })
+  subcategory?: string;
+
+  @ApiProperty({ type: [String], description: 'Tên các cấp danh mục, từ cấp 1' })
+  categories: string[];
+
+  @ApiPropertyOptional()
+  category_level_1?: string;
+
+  @ApiPropertyOptional()
+  category_level_2?: string;
+
+  @ApiPropertyOptional()
+  category_level_3?: string;
+
+  @ApiPropertyOptional()
+  category_level_4?: string;
+
+  @ApiPropertyOptional({ description: 'Loại sản phẩm = danh mục cấp 4; form quản trị đọc và gửi lại trường này' })
+  product_type?: string;
+
+  @ApiPropertyOptional({ nullable: true })
+  benefits: string | null;
+
+  @ApiPropertyOptional({ nullable: true })
+  description: string | null;
+
+  @ApiPropertyOptional({ nullable: true })
+  shortDescription: string | null;
+
+  @ApiPropertyOptional({ nullable: true })
+  ingredients: string | null;
+
+  @ApiPropertyOptional({ nullable: true })
+  usage_instructions: string | null;
+
+  @ApiPropertyOptional({ nullable: true })
+  usageInstructions: string | null;
+
+  @ApiPropertyOptional({ nullable: true })
+  skin_type: string | null;
+
+  @ApiPropertyOptional({ nullable: true })
+  volume: string | null;
+
+  @ApiPropertyOptional({ nullable: true })
+  origin: string | null;
+
+  @ApiProperty()
+  rating: number;
+
+  @ApiProperty()
+  review_count: number;
+
+  @ApiProperty()
+  stock: number;
+
+  @ApiProperty()
+  soldCount: number;
+
+  @ApiProperty()
+  isActive: boolean;
+
+  @ApiPropertyOptional({
+    type: [ProductVariantResponseDto],
+    description: 'Chỉ có ở API chi tiết sản phẩm; rỗng khi sản phẩm không có biến thể',
+  })
+  variants?: ProductVariantResponseDto[];
+}
+
+export class PaginationDto {
+  @ApiProperty()
+  page: number;
+
+  @ApiProperty()
+  limit: number;
+
+  @ApiProperty()
+  total: number;
+
+  @ApiProperty()
+  pages: number;
+}
+
+export class ProductListResponseDto {
+  @ApiProperty({ type: [ProductResponseDto] })
+  items: ProductResponseDto[];
+
+  @ApiProperty({ type: PaginationDto })
+  pagination: PaginationDto;
+}
+
+export class ProductDetailResponseDto {
+  @ApiProperty({ type: ProductResponseDto })
+  product: ProductResponseDto;
+}
+
+/** Một lựa chọn của bộ lọc kèm số sản phẩm đang bán khớp lựa chọn đó. */
+export class ProductFilterOptionDto {
+  @ApiProperty({ example: 'La Roche-Posay' })
+  name: string;
+
+  @ApiProperty({ minimum: 1, description: 'Số sản phẩm đang bán' })
+  count: number;
+}
+
+/** Dữ liệu bộ lọc công khai của `GET /products/filters`; chỉ có lựa chọn có ít nhất một sản phẩm đang bán. */
+export class ProductFiltersResponseDto {
+  @ApiProperty({ type: [ProductFilterOptionDto], description: 'Thương hiệu, nhiều sản phẩm trước' })
+  brands: ProductFilterOptionDto[];
+
+  @ApiProperty({ type: [ProductFilterOptionDto], description: 'Loại da, theo thứ tự của bảng tra cứu' })
+  skinTypes: ProductFilterOptionDto[];
+}
+
+export class CategorySummaryResponseDto {
+  @ApiProperty({ type: [String], description: 'Tên danh mục cấp 2' })
+  categories: string[];
+
+  @ApiProperty({ type: [String], description: 'Tên danh mục cấp 3' })
+  subcategories: string[];
+
+  @ApiProperty({ description: 'Danh mục cấp 2 → các danh mục cấp 3 bên dưới' })
+  subcategoriesByCategory: Record<string, string[]>;
+}
