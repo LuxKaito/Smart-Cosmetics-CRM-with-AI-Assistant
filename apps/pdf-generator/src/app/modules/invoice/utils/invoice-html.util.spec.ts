@@ -6,7 +6,6 @@ import {
   formatDateTime,
   formatVnd,
   renderInvoiceHtml,
-  ShopInfo,
   validateInvoiceRequest,
 } from './invoice-html.util';
 
@@ -15,15 +14,17 @@ const TEMPLATE = readFileSync(
   'utf8',
 );
 
-const SHOP: ShopInfo = {
-  name: 'LuxBerry Beauty',
-  address: '252 Phạm Văn Chiêu, Gò Vấp, TP. Hồ Chí Minh',
-  phone: '1900 0000',
-  email: 'cskh@luxberry.local',
-  website: 'http://localhost:3000',
+// Thông tin cửa hàng thử, cố ý khác cài đặt thật: pdf-generator phải in đúng thứ order gửi kèm.
+const SHOP: OrderInvoicePdfTcpRequest['shop'] = {
+  name: 'Cửa hàng Thử Nghiệm',
+  address: '99 Đường Thử Nghiệm, Phường Mẫu, TP. Hồ Chí Minh',
+  hotline: '1900 0000',
+  email: 'cskh@example.test',
+  websiteUrl: 'http://localhost:3000',
 };
 
 const request = (overrides: Partial<OrderInvoicePdfTcpRequest> = {}): OrderInvoicePdfTcpRequest => ({
+  shop: SHOP,
   orderCode: 'DH001430',
   createdAt: '2026-11-26T17:30:00.000Z',
   customerName: 'Nguyễn Thị Thuỳ Dương',
@@ -89,11 +90,16 @@ describe('validateInvoiceRequest', () => {
     );
     expect(errors).toEqual(expect.arrayContaining(['items[0].name', 'items[0].quantity', 'items[0].unitPrice']));
   });
+
+  it('báo thiếu thông tin cửa hàng (order phải gửi kèm, pdf-generator không giữ bản nào)', () => {
+    expect(validateInvoiceRequest(request({ shop: undefined as never }))).toEqual(['shop']);
+    expect(validateInvoiceRequest(request({ shop: { ...SHOP, name: '' } }))).toEqual(['shop']);
+  });
 });
 
 describe('buildInvoiceViewModel', () => {
   it('đánh số dòng, định dạng tiền và ngày', () => {
-    const view = buildInvoiceViewModel(request(), SHOP);
+    const view = buildInvoiceViewModel(request());
     expect(view.orderCode).toBe('DH001430');
     expect(view.createdAt).toBe('27/11/2026 00:30');
     expect(view.items).toEqual([
@@ -117,14 +123,14 @@ describe('buildInvoiceViewModel', () => {
   });
 
   it('chỉ liệt kê các khoản giảm giá khác 0, ghi dưới dạng số âm', () => {
-    const view = buildInvoiceViewModel(request({ itemDiscount: 20000 }), SHOP);
+    const view = buildInvoiceViewModel(request({ itemDiscount: 20000 }));
     expect(view.summary).toEqual([
       { label: 'Tạm tính', value: '879.000 ₫' },
       { label: 'Giảm giá sản phẩm', value: '-20.000 ₫' },
       { label: 'Giảm giá voucher', value: '-50.000 ₫' },
       { label: 'Phí vận chuyển', value: '30.000 ₫' },
     ]);
-    const noDiscount = buildInvoiceViewModel(request({ voucherDiscount: 0, shippingFee: 0 }), SHOP);
+    const noDiscount = buildInvoiceViewModel(request({ voucherDiscount: 0, shippingFee: 0 }));
     expect(noDiscount.summary).toEqual([
       { label: 'Tạm tính', value: '879.000 ₫' },
       { label: 'Phí vận chuyển', value: 'Miễn phí' },
@@ -132,29 +138,35 @@ describe('buildInvoiceViewModel', () => {
   });
 
   it('đổi mã phương thức và trạng thái thanh toán sang tiếng Việt, giữ nguyên giá trị lạ', () => {
-    expect(buildInvoiceViewModel(request(), SHOP)).toMatchObject({
+    expect(buildInvoiceViewModel(request())).toMatchObject({
       paymentMethod: 'Chuyển khoản',
       paymentStatus: 'Đã thanh toán',
       isPaid: true,
     });
-    expect(buildInvoiceViewModel(request({ paymentMethod: 'COD', paymentStatus: 'UNPAID' }), SHOP)).toMatchObject({
+    expect(buildInvoiceViewModel(request({ paymentMethod: 'COD', paymentStatus: 'UNPAID' }))).toMatchObject({
       paymentMethod: 'Thanh toán khi nhận hàng (COD)',
       paymentStatus: 'Chưa thanh toán',
       isPaid: false,
     });
-    expect(buildInvoiceViewModel(request({ paymentMethod: 'Ví MoMo', paymentStatus: 'XYZ' }), SHOP)).toMatchObject({
+    expect(buildInvoiceViewModel(request({ paymentMethod: 'Ví MoMo', paymentStatus: 'XYZ' }))).toMatchObject({
       paymentMethod: 'Ví MoMo',
       paymentStatus: 'XYZ',
     });
   });
 
   it('để trống email khi khách không có email', () => {
-    expect(buildInvoiceViewModel(request({ customerEmail: null }), SHOP).customerEmail).toBe('');
+    expect(buildInvoiceViewModel(request({ customerEmail: null })).customerEmail).toBe('');
+  });
+
+  it('thông tin cửa hàng lấy từ request; trường thiếu thành chuỗi rỗng', () => {
+    expect(buildInvoiceViewModel(request()).shop).toEqual(SHOP);
+    const partial = buildInvoiceViewModel(request({ shop: { name: 'Cửa hàng Thử' } as never }));
+    expect(partial.shop).toEqual({ name: 'Cửa hàng Thử', address: '', hotline: '', email: '', websiteUrl: '' });
   });
 });
 
 describe('renderInvoiceHtml', () => {
-  const html = renderInvoiceHtml(TEMPLATE, request(), SHOP);
+  const html = renderInvoiceHtml(TEMPLATE, request());
 
   it('là một trang HTML tiếng Việt khai UTF-8', () => {
     expect(html).toMatch(/^<!DOCTYPE html>/i);
@@ -167,7 +179,24 @@ describe('renderInvoiceHtml', () => {
     expect(html).toContain('Nguyễn Thị Thuỳ Dương');
     expect(html).toContain('12 Lê Lợi, Phường Bến Nghé, Quận 1, TP. Hồ Chí Minh');
     expect(html).toContain('Sữa Rửa Mặt Dịu Nhẹ Cho Da Nhạy Cảm 150ml');
-    expect(html).toContain('252 Phạm Văn Chiêu, Gò Vấp, TP. Hồ Chí Minh');
+  });
+
+  it('in thông tin cửa hàng do order gửi kèm', () => {
+    expect(html).toContain('Cửa hàng Thử Nghiệm');
+    expect(html).toContain('99 Đường Thử Nghiệm, Phường Mẫu, TP. Hồ Chí Minh');
+    expect(html).toContain('Điện thoại: 1900 0000');
+    expect(html).toContain('Email: cskh@example.test');
+    expect(html).toContain('http://localhost:3000');
+  });
+
+  it('cửa hàng thiếu hotline, email, website thì bỏ các dòng đó', () => {
+    const bare = renderInvoiceHtml(TEMPLATE, request({ shop: { ...SHOP, hotline: '', email: '', websiteUrl: '' } }));
+    // Phần khách hàng cũng có dòng "Email:", "Điện thoại:", nên chỉ xét phần đầu hoá đơn (thông tin cửa hàng).
+    const header = bare.slice(bare.indexOf('class="header"'), bare.indexOf('HOÁ ĐƠN BÁN HÀNG'));
+    expect(header).toContain('Cửa hàng Thử Nghiệm');
+    expect(header).not.toContain('Điện thoại:');
+    expect(header).not.toContain('Email:');
+    expect(header).not.toContain('http://localhost:3000');
   });
 
   it('có mã đơn, ngày, từng khoản tiền và tổng', () => {
@@ -188,7 +217,6 @@ describe('renderInvoiceHtml', () => {
         shipping: { fullName: 'A & B', phone: '0901', address: '<img src=x onerror=alert(1)>' },
         items: [{ name: '<b>Son</b> "đỏ"', quantity: 1, unitPrice: 1000, lineTotal: 1000 }],
       }),
-      SHOP,
     );
     expect(unsafe).not.toContain('<script>alert');
     expect(unsafe).not.toContain('<img src=x');
@@ -210,7 +238,7 @@ describe('renderInvoiceHtml', () => {
       unitPrice: 10000,
       lineTotal: 10000,
     }));
-    const long = renderInvoiceHtml(TEMPLATE, request({ items, subtotal: 600000 }), SHOP);
+    const long = renderInvoiceHtml(TEMPLATE, request({ items, subtotal: 600000 }));
     expect(long).toContain('Sản phẩm số 1<');
     expect(long).toContain('Sản phẩm số 60<');
     expect((long.match(/<tr class="item"/g) ?? []).length).toBe(60);

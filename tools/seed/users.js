@@ -57,6 +57,7 @@ const ROLE_PERMISSIONS = {
     'media.upload',
     'statistics.view',
     'payment.reconcile',
+    'settings.manage',
     ...STAFF_PERMISSIONS,
   ],
   STAFF: STAFF_PERMISSIONS,

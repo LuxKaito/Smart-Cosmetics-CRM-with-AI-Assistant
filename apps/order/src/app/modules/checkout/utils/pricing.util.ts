@@ -1,13 +1,16 @@
+import { ShopSettingsDto } from '@common/interfaces/gateway/settings/settings.dto';
 import { removeDiacritics } from '@common/utils/string.util';
 
-/** Quy tắc phí giao hàng, mục 6.5 của tài liệu thiết kế. */
-export const SHIPPING_RULES = {
-  INNER_HCM_FEE: 30_000,
-  NATIONWIDE_FEE: 50_000,
-  /** Miễn phí khi tiền hàng (sau giảm giá sản phẩm, trước voucher) đạt mức này. */
-  FREE_SHIPPING_THRESHOLD: 500_000,
-  INNER_HCM_DAYS: [1, 2] as const,
-  NATIONWIDE_DAYS: [3, 5] as const,
+/**
+ * Phí giao hàng và ngưỡng miễn phí lấy từ cài đặt cửa hàng (catalog, trang Cài đặt của admin), mục 6.5 của thiết kế.
+ * Miễn phí khi tiền hàng (sau giảm giá sản phẩm, trước voucher) đạt `freeShippingThreshold`.
+ */
+export type ShippingRules = ShopSettingsDto['shipping'];
+
+/** Số ngày giao dự kiến theo vùng; chưa đưa lên trang Cài đặt nên vẫn là hằng. */
+export const DELIVERY_DAYS = {
+  INNER_HCM: [1, 2] as const,
+  NATIONWIDE: [3, 5] as const,
 } as const;
 
 export type ShippingZone = 'inner_hcm' | 'nationwide';
@@ -112,15 +115,17 @@ const vnDateAfter = (now: Date, days: number): string =>
 
 const shortDate = (isoDate: string): string => `${isoDate.slice(8, 10)}/${isoDate.slice(5, 7)}`;
 
+/** @param rules phí giao hàng của cài đặt cửa hàng đọc lúc tính tiền */
 export const calculateShipping = (
   province: string | null | undefined,
   merchandiseTotal: number,
+  rules: ShippingRules,
   now: Date,
 ): ShippingQuote => {
   const inner = isHcmProvince(province);
-  const [minDays, maxDays] = inner ? SHIPPING_RULES.INNER_HCM_DAYS : SHIPPING_RULES.NATIONWIDE_DAYS;
-  const feeBeforeDiscount = inner ? SHIPPING_RULES.INNER_HCM_FEE : SHIPPING_RULES.NATIONWIDE_FEE;
-  const freeShippingApplied = merchandiseTotal >= SHIPPING_RULES.FREE_SHIPPING_THRESHOLD;
+  const [minDays, maxDays] = inner ? DELIVERY_DAYS.INNER_HCM : DELIVERY_DAYS.NATIONWIDE;
+  const feeBeforeDiscount = inner ? rules.innerHcmFee : rules.nationwideFee;
+  const freeShippingApplied = merchandiseTotal >= rules.freeShippingThreshold;
   const from = vnDateAfter(now, minDays);
   const to = vnDateAfter(now, maxDays);
 
@@ -131,7 +136,7 @@ export const calculateShipping = (
     fee: freeShippingApplied ? 0 : feeBeforeDiscount,
     feeBeforeDiscount,
     freeShippingApplied,
-    freeShippingThreshold: SHIPPING_RULES.FREE_SHIPPING_THRESHOLD,
+    freeShippingThreshold: rules.freeShippingThreshold,
     estimatedDeliveryMinDays: minDays,
     estimatedDeliveryMaxDays: maxDays,
     estimatedDeliveryDate: to,

@@ -77,7 +77,8 @@ export class StaffOrderService implements OnModuleInit {
 
   /**
    * Xác nhận đơn bằng saga ORDER_CONFIRM. Lỗi nghiệp vụ (sai trạng thái, đang có người xác nhận) trả nguyên;
-   * pdf-generator hoặc media không trả lời thì saga đã hoàn tác và trả INVOICE_GENERATION_FAILED (503): đơn vẫn chờ xác nhận.
+   * pdf-generator hoặc media không trả lời (hoặc chưa đọc được cài đặt cửa hàng để in hoá đơn) thì saga đã hoàn tác và
+   * trả INVOICE_GENERATION_FAILED (503): đơn vẫn chờ xác nhận.
    */
   async confirm(request: StaffOrderConfirmTcpRequest, processId?: string): Promise<OrderDetailTcpResponse> {
     const result = await this.orchestrator.execute(this.confirmSaga.definition(), {

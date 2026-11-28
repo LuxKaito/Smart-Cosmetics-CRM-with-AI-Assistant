@@ -9,12 +9,14 @@ export interface ReceivingAccount {
   accountName: string;
 }
 
-/** Thông tin chuyển khoản SePay: tài khoản nhận, ảnh QR, hạn thanh toán. Đọc các biến `PAYMENT_*`. */
+/**
+ * Thông tin chuyển khoản SePay: tài khoản nhận (biến `PAYMENT_*`), ảnh QR, hạn thanh toán. Thời gian giữ đơn lấy từ
+ * cài đặt cửa hàng lúc tạo đơn (`payment.holdMinutes`), không nằm trong biến môi trường.
+ */
 @Injectable()
 export class SepayService implements OnModuleInit {
   private readonly logger = new Logger(SepayService.name);
   readonly account: ReceivingAccount;
-  readonly holdMinutes: number;
 
   constructor(configService: ConfigService) {
     this.account = {
@@ -23,7 +25,6 @@ export class SepayService implements OnModuleInit {
       accountNumber: configService.get<string>('PAYMENT_CONFIG.ACCOUNT_NUMBER') ?? '',
       accountName: configService.get<string>('PAYMENT_CONFIG.ACCOUNT_NAME') ?? '',
     };
-    this.holdMinutes = configService.get<number>('PAYMENT_CONFIG.HOLD_MINUTES') ?? 30;
   }
 
   onModuleInit(): void {
@@ -44,8 +45,9 @@ export class SepayService implements OnModuleInit {
     });
   }
 
-  dueAt(from: Date): Date {
-    return paymentDueAt(from, this.holdMinutes);
+  /** @param holdMinutes thời gian giữ đơn của cài đặt cửa hàng đọc lúc tính tiền */
+  dueAt(from: Date, holdMinutes: number): Date {
+    return paymentDueAt(from, holdMinutes);
   }
 
   /**

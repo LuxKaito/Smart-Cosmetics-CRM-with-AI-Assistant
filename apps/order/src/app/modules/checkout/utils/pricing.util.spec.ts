@@ -1,4 +1,4 @@
-import { calculateShipping, calculateTotal, isHcmProvince, priceLines, SHIPPING_RULES } from './pricing.util';
+import { calculateShipping, calculateTotal, isHcmProvince, priceLines, ShippingRules } from './pricing.util';
 
 const line = (overrides: Partial<Parameters<typeof priceLines>[0][number]> = {}) => ({
   productCode: 'SP000001',
@@ -60,16 +60,18 @@ describe('isHcmProvince', () => {
 describe('calculateShipping', () => {
   // 10:00 ngày 26/11/2026 giờ Việt Nam.
   const now = new Date('2026-11-26T03:00:00.000Z');
+  // Cố ý khác giá trị khởi tạo của catalog: phí phải lấy từ cài đặt truyền vào, không từ hằng nào trong order.
+  const rules: ShippingRules = { innerHcmFee: 25_000, nationwideFee: 45_000, freeShippingThreshold: 400_000 };
 
-  it('30.000đ trong TP. Hồ Chí Minh, giao 1–2 ngày', () => {
-    const shipping = calculateShipping('TP. Hồ Chí Minh', 200_000, now);
+  it('phí nội thành theo cài đặt trong TP. Hồ Chí Minh, giao 1–2 ngày', () => {
+    const shipping = calculateShipping('TP. Hồ Chí Minh', 200_000, rules, now);
 
     expect(shipping).toMatchObject({
       zone: 'inner_hcm',
-      fee: 30_000,
-      feeBeforeDiscount: 30_000,
+      fee: 25_000,
+      feeBeforeDiscount: 25_000,
       freeShippingApplied: false,
-      freeShippingThreshold: SHIPPING_RULES.FREE_SHIPPING_THRESHOLD,
+      freeShippingThreshold: 400_000,
       estimatedDeliveryMinDays: 1,
       estimatedDeliveryMaxDays: 2,
       estimatedDeliveryDate: '2026-11-28',
@@ -77,27 +79,36 @@ describe('calculateShipping', () => {
     });
   });
 
-  it('50.000đ nơi khác và khi chưa biết tỉnh, giao 3–5 ngày', () => {
-    expect(calculateShipping('Hà Nội', 200_000, now)).toMatchObject({
+  it('phí toàn quốc theo cài đặt ở nơi khác và khi chưa biết tỉnh, giao 3–5 ngày', () => {
+    expect(calculateShipping('Hà Nội', 200_000, rules, now)).toMatchObject({
       zone: 'nationwide',
-      fee: 50_000,
+      fee: 45_000,
       estimatedDeliveryMaxDays: 5,
     });
-    expect(calculateShipping(undefined, 200_000, now)).toMatchObject({ zone: 'nationwide', fee: 50_000 });
+    expect(calculateShipping(undefined, 200_000, rules, now)).toMatchObject({ zone: 'nationwide', fee: 45_000 });
   });
 
-  it('miễn phí khi tiền hàng từ 500.000đ, vẫn cho biết phí gốc', () => {
-    expect(calculateShipping('Hà Nội', 500_000, now)).toMatchObject({
+  it('miễn phí khi tiền hàng đạt ngưỡng của cài đặt, vẫn cho biết phí gốc', () => {
+    expect(calculateShipping('Hà Nội', 400_000, rules, now)).toMatchObject({
       fee: 0,
-      feeBeforeDiscount: 50_000,
+      feeBeforeDiscount: 45_000,
       freeShippingApplied: true,
     });
-    expect(calculateShipping('Hà Nội', 499_999, now)).toMatchObject({ fee: 50_000, freeShippingApplied: false });
+    expect(calculateShipping('Hà Nội', 399_999, rules, now)).toMatchObject({ fee: 45_000, freeShippingApplied: false });
+  });
+
+  it('đổi cài đặt thì kết quả đổi theo', () => {
+    const changed: ShippingRules = { innerHcmFee: 0, nationwideFee: 60_000, freeShippingThreshold: 1_000_000 };
+    expect(calculateShipping('Hà Nội', 400_000, changed, now)).toMatchObject({
+      fee: 60_000,
+      freeShippingApplied: false,
+    });
+    expect(calculateShipping('TP HCM', 100_000, changed, now)).toMatchObject({ fee: 0, feeBeforeDiscount: 0 });
   });
 
   it('ngày giao tính theo giờ Việt Nam, không theo UTC', () => {
     // 23:30 ngày 26/11 giờ UTC đã là 06:30 ngày 27/11 ở Việt Nam.
-    const shipping = calculateShipping('Hà Nội', 100_000, new Date('2026-11-26T23:30:00.000Z'));
+    const shipping = calculateShipping('Hà Nội', 100_000, rules, new Date('2026-11-26T23:30:00.000Z'));
 
     expect(shipping.estimatedDeliveryWindow).toEqual({ from: '2026-11-30', to: '2026-12-02' });
   });
@@ -105,7 +116,7 @@ describe('calculateShipping', () => {
 
 describe('calculateTotal', () => {
   it('tiền hàng + phí giao hàng − voucher', () => {
-    expect(calculateTotal(210_000, 30_000, 20_000)).toBe(220_000);
+    expect(calculateTotal(210_000, 25_000, 20_000)).toBe(215_000);
   });
 
   it('không nhỏ hơn 0', () => {

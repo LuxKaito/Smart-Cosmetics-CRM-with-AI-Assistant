@@ -6,6 +6,7 @@ import { KafkaModule } from '@common/kafka/kafka.module';
 import { ContentModule } from './modules/content/content.module';
 import { ProductModule } from './modules/product/product.module';
 import { ReviewModule } from './modules/review/review.module';
+import { SettingsModule } from './modules/settings/settings.module';
 import { StockModule } from './modules/stock/stock.module';
 import { CONFIGURATION, ConfigurationType } from '../configuration';
 
@@ -19,6 +20,7 @@ import { CONFIGURATION, ConfigurationType } from '../configuration';
     StockModule,
     ReviewModule,
     ContentModule,
+    SettingsModule,
   ],
 })
 export class AppModule {

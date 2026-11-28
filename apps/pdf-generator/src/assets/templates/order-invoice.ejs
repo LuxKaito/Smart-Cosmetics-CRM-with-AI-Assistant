@@ -47,10 +47,10 @@
     <div>
       <div class="shop-name"><%= shop.name %></div>
       <% if (shop.address) { %><div class="shop-line"><%= shop.address %></div><% } %>
-      <% if (shop.phone || shop.email) { %>
-      <div class="shop-line"><% if (shop.phone) { %>Điện thoại: <%= shop.phone %><% } %><% if (shop.phone && shop.email) { %> · <% } %><% if (shop.email) { %>Email: <%= shop.email %><% } %></div>
+      <% if (shop.hotline || shop.email) { %>
+      <div class="shop-line"><% if (shop.hotline) { %>Điện thoại: <%= shop.hotline %><% } %><% if (shop.hotline && shop.email) { %> · <% } %><% if (shop.email) { %>Email: <%= shop.email %><% } %></div>
       <% } %>
-      <% if (shop.website) { %><div class="shop-line"><%= shop.website %></div><% } %>
+      <% if (shop.websiteUrl) { %><div class="shop-line"><%= shop.websiteUrl %></div><% } %>
     </div>
     <div class="title">
       <h1>HOÁ ĐƠN BÁN HÀNG</h1>

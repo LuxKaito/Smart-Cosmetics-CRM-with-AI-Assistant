@@ -7,6 +7,7 @@ import { SAGA_STATUS, SagaDefinition } from '@common/saga-orchestration/saga.typ
 import { rpcError } from '@common/utils/rpc.util';
 import { runInTransaction } from '../../../common/transaction.util';
 import { InvoiceGateway } from '../../integration/services/invoice.gateway';
+import { SettingsGateway } from '../../integration/services/settings.gateway';
 import { SagaInstance, SAGA_TYPE } from '../../saga/entities/saga-instance.entity';
 import { Order } from '../entities/order.entity';
 import { toInvoiceRequest } from '../mappers/order.mapper';
@@ -52,6 +53,7 @@ export class OrderConfirmSaga {
     @InjectDataSource() private readonly dataSource: DataSource,
     private readonly orderRepository: OrderRepository,
     private readonly invoiceGateway: InvoiceGateway,
+    private readonly settingsGateway: SettingsGateway,
   ) {}
 
   definition(): SagaDefinition<OrderConfirmContext> {
@@ -75,7 +77,13 @@ export class OrderConfirmSaga {
           name: ORDER_CONFIRM_STEPS.GENERATE_INVOICE,
           execute: async (context) => {
             const order = (await this.orderRepository.findById(context.orderId as string)) as Order;
-            const pdfBase64 = await this.invoiceGateway.createInvoicePdf(toInvoiceRequest(order), context.processId);
+            // Thông tin cửa hàng in trên hoá đơn lấy từ cài đặt; chưa đọc được lần nào thì SETTINGS_UNAVAILABLE, saga
+            // hoàn tác và đơn vẫn "chờ xác nhận" như khi pdf-generator không trả lời.
+            const { shop } = await this.settingsGateway.get(context.processId);
+            const pdfBase64 = await this.invoiceGateway.createInvoicePdf(
+              toInvoiceRequest(order, shop),
+              context.processId,
+            );
             if (typeof pdfBase64 !== 'string' || pdfBase64.length === 0)
               throw new Error('pdf-generator trả về hoá đơn rỗng');
             return { pdfBase64 };

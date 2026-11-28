@@ -1,6 +1,9 @@
 import { IsNumber, IsString, Min } from 'class-validator';
 
-/** Cấu hình in PDF và thông tin cửa hàng in trên hoá đơn. */
+/**
+ * Cấu hình in PDF. Thông tin cửa hàng in trên hoá đơn không nằm ở đây: order gửi kèm mỗi yêu cầu (`shop`), lấy từ
+ * cài đặt cửa hàng của catalog.
+ */
 export class PdfConfiguration {
   /**
    * Đường dẫn Chrome/Chromium/Edge cho puppeteer-core (gói không tự tải trình duyệt).
@@ -19,29 +22,9 @@ export class PdfConfiguration {
   @Min(1)
   MAX_CONCURRENCY: number;
 
-  @IsString()
-  SHOP_NAME: string;
-
-  @IsString()
-  SHOP_ADDRESS: string;
-
-  @IsString()
-  SHOP_PHONE: string;
-
-  @IsString()
-  SHOP_EMAIL: string;
-
-  @IsString()
-  SHOP_WEBSITE: string;
-
   constructor() {
     this.EXECUTABLE_PATH = process.env['PUPPETEER_EXECUTABLE_PATH'] || '';
     this.RENDER_TIMEOUT_MS = Number(process.env['PDF_RENDER_TIMEOUT_MS']) || 30000;
     this.MAX_CONCURRENCY = Number(process.env['PDF_MAX_CONCURRENCY']) || 2;
-    this.SHOP_NAME = process.env['SHOP_NAME'] || process.env['MAIL_SENDER_NAME'] || 'LuxBerry Beauty';
-    this.SHOP_ADDRESS = process.env['SHOP_ADDRESS'] || '252 Phạm Văn Chiêu, Gò Vấp, TP. Hồ Chí Minh';
-    this.SHOP_PHONE = process.env['SHOP_PHONE'] || '';
-    this.SHOP_EMAIL = process.env['SHOP_EMAIL'] || '';
-    this.SHOP_WEBSITE = process.env['FRONTEND_URL'] || '';
   }
 }

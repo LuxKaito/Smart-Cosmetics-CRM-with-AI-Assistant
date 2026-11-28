@@ -1,4 +1,5 @@
 import { OrderResponseDto } from '@common/interfaces/gateway/order/order.dto';
+import { ShopSettingsDto } from '@common/interfaces/gateway/settings/settings.dto';
 import { OrderEvent } from '@common/interfaces/queue/events.interface';
 import { OrderInvoicePdfTcpRequest } from '@common/interfaces/tcp/contracts/pdf.contract';
 import { PAYMENT_METHOD_LABELS } from '@common/constants/enum/order.enum';
@@ -99,8 +100,18 @@ export const toOrderEvent = (
   ...extras,
 });
 
-/** Dữ liệu gửi pdf-generator để dựng hoá đơn (contracts/pdf.contract.ts). */
-export const toInvoiceRequest = (order: Order): OrderInvoicePdfTcpRequest => ({
+/**
+ * Dữ liệu gửi pdf-generator để dựng hoá đơn (contracts/pdf.contract.ts).
+ * @param shop thông tin cửa hàng của cài đặt hiện tại (pdf-generator không giữ bản nào)
+ */
+export const toInvoiceRequest = (order: Order, shop: ShopSettingsDto['shop']): OrderInvoicePdfTcpRequest => ({
+  shop: {
+    name: shop.name,
+    address: shop.address,
+    hotline: shop.hotline,
+    email: shop.email,
+    websiteUrl: shop.websiteUrl,
+  },
   orderCode: order.orderCode,
   createdAt: order.createdAt.toISOString(),
   customerName: order.customerName,

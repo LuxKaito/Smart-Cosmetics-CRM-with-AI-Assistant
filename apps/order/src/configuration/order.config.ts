@@ -35,7 +35,10 @@ export class OrderConfiguration {
   }
 }
 
-/** Tài khoản nhận tiền và thời gian giữ đơn chờ chuyển khoản (mục 9 của tài liệu thiết kế). */
+/**
+ * Tài khoản nhận tiền chuyển khoản (mục 9 của tài liệu thiết kế). Thời gian giữ đơn chờ chuyển khoản nằm ở cài đặt
+ * cửa hàng (`payment.holdMinutes`, trang Cài đặt của admin), không ở đây.
+ */
 export class PaymentConfiguration {
   /** Mã ngân hàng theo danh sách của SePay/VietQR, ví dụ MBBank. */
   @IsString()
@@ -51,16 +54,10 @@ export class PaymentConfiguration {
   @IsString()
   ACCOUNT_NAME: string;
 
-  /** Số phút giữ đơn chờ chuyển khoản trước khi tự huỷ. */
-  @IsInt()
-  @Min(1)
-  HOLD_MINUTES: number;
-
   constructor() {
     this.BANK_CODE = process.env['PAYMENT_BANK_CODE'] || 'MBBank';
     this.BANK_NAME = process.env['PAYMENT_BANK_NAME'] || 'MB Bank';
     this.ACCOUNT_NUMBER = (process.env['PAYMENT_ACCOUNT_NUMBER'] || '').trim();
     this.ACCOUNT_NAME = (process.env['PAYMENT_ACCOUNT_NAME'] || '').trim();
-    this.HOLD_MINUTES = positiveInt(process.env['PAYMENT_HOLD_MINUTES'], 30);
   }
 }

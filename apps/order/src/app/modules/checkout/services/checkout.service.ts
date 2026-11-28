@@ -7,6 +7,7 @@ import { rpcError } from '@common/utils/rpc.util';
 import { Cart } from '../../cart/entities/cart.entity';
 import { CartService } from '../../cart/services/cart.service';
 import { CatalogGateway } from '../../integration/services/catalog.gateway';
+import { SettingsGateway } from '../../integration/services/settings.gateway';
 import { EvaluatedVoucher, VoucherService } from '../../voucher/services/voucher.service';
 import {
   calculateShipping,
@@ -28,6 +29,11 @@ export interface CheckoutCalculation {
   voucherDiscount: number;
   shipping: ShippingQuote;
   total: number;
+  /**
+   * Thời gian giữ đơn chờ chuyển khoản (phút) của cài đặt đọc cùng lúc với phí giao hàng; saga đặt hàng dùng số này
+   * tính hạn thanh toán SePay, nên không phải gọi catalog trong transaction.
+   */
+  holdMinutes: number;
 }
 
 @Injectable()
@@ -35,6 +41,7 @@ export class CheckoutService {
   constructor(
     private readonly cartService: CartService,
     private readonly catalogGateway: CatalogGateway,
+    private readonly settingsGateway: SettingsGateway,
     private readonly voucherService: VoucherService,
   ) {}
 
@@ -59,7 +66,8 @@ export class CheckoutService {
 
   /**
    * Tính lại toàn bộ tiền ở phía máy chủ (mục 6.5 của thiết kế): giá và tồn kho lấy từ catalog ngay lúc này,
-   * không dùng số liệu trình duyệt gửi lên và không dùng giá đã chụp trong giỏ.
+   * không dùng số liệu trình duyệt gửi lên và không dùng giá đã chụp trong giỏ. Phí giao hàng và thời gian giữ đơn lấy
+   * từ cài đặt cửa hàng; chưa đọc được cài đặt lần nào thì báo SETTINGS_UNAVAILABLE (503), không tự đoán số.
    */
   async calculate(
     customerCode: string,
@@ -68,6 +76,8 @@ export class CheckoutService {
   ): Promise<CheckoutCalculation> {
     const cart = await this.cartService.findCustomerCart(customerCode);
     if (!cart || cart.items.length === 0) throw rpcError(ERROR_CODE.CART_EMPTY, HttpStatus.BAD_REQUEST);
+
+    const settings = await this.settingsGateway.get(processId);
 
     const products = await this.catalogGateway.getProducts(
       cart.items.map((item) => item.productCode),
@@ -104,7 +114,7 @@ export class CheckoutService {
     const wallet = await this.voucherService.evaluateWallet(customerCode, priced.merchandiseTotal);
     const applied = input.voucherCode?.trim() ? this.voucherService.pickFromWallet(wallet, input.voucherCode) : null;
     const voucherDiscount = applied?.evaluation.discountAmount ?? 0;
-    const shipping = calculateShipping(input.province, priced.merchandiseTotal, new Date());
+    const shipping = calculateShipping(input.province, priced.merchandiseTotal, settings.shipping, new Date());
 
     return {
       cart,
@@ -114,6 +124,7 @@ export class CheckoutService {
       voucherDiscount,
       shipping,
       total: calculateTotal(priced.merchandiseTotal, shipping.fee, voucherDiscount),
+      holdMinutes: settings.payment.holdMinutes,
     };
   }
 }

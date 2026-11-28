@@ -39,4 +39,7 @@ export const ORDER_ERRORS = {
   SEPAY_INVALID_SIGNATURE: 'Chữ ký webhook SePay không hợp lệ.',
   SEPAY_REQUEST_EXPIRED: 'Bản tin webhook SePay đã quá hạn.',
   SEPAY_INVALID_PAYLOAD: 'Bản tin webhook SePay sai định dạng.',
+
+  // --- Cài đặt cửa hàng (đọc từ catalog)
+  SETTINGS_UNAVAILABLE: 'Chưa đọc được cài đặt cửa hàng (phí giao hàng, thời gian giữ đơn), vui lòng thử lại sau.',
 } as const;

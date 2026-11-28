@@ -209,7 +209,7 @@ export class OrderPlaceSaga {
         // Nội dung chuyển khoản là mã thanh toán LB… (cùng chữ số với mã đơn), xem transfer-matching.util.
         transferContent: toPaymentCode(orderCode),
         qrUrl: isTransfer ? this.sepayService.qrUrl(calculation.total, toPaymentCode(orderCode)) : null,
-        dueAt: isTransfer ? this.sepayService.dueAt(now) : null,
+        dueAt: isTransfer ? this.sepayService.dueAt(now, calculation.holdMinutes) : null,
       });
 
       await this.orderRepository.addHistory(order.id, ORDER_STATUS.INITIALIZING, context.customerCode, null, manager);

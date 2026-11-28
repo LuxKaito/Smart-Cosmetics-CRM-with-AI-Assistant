@@ -14,7 +14,7 @@ class Configuration extends BaseConfiguration {
   @Type(() => TcpConfiguration)
   TCP_SERV = new TcpConfiguration();
 
-  /** Trình duyệt dùng để in và thông tin cửa hàng trên hoá đơn. */
+  /** Trình duyệt dùng để in hoá đơn. */
   @ValidateNested()
   @Type(() => PdfConfiguration)
   PDF_CONFIG = new PdfConfiguration();

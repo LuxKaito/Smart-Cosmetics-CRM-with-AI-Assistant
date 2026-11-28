@@ -1,3 +1,5 @@
+import { InvoiceShopInfo } from '../settings';
+
 // Hợp đồng TCP của pdf-generator.
 
 export interface OrderInvoiceItem {
@@ -9,6 +11,8 @@ export interface OrderInvoiceItem {
 
 /** pdf_generator.create_order_invoice_pdf: trả chuỗi base64 của file PDF. */
 export interface OrderInvoicePdfTcpRequest {
+  /** Thông tin cửa hàng in ở đầu hoá đơn; order đọc từ cài đặt cửa hàng (catalog) lúc dựng hoá đơn. */
+  shop: InvoiceShopInfo;
   orderCode: string;
   createdAt: string;
   customerName: string;

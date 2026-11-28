@@ -1,15 +1,7 @@
 import { render } from 'ejs';
 import { PAYMENT_METHOD, PAYMENT_METHOD_LABELS, PAYMENT_STATUS } from '@common/constants/enum/order.enum';
 import { OrderInvoicePdfTcpRequest } from '@common/interfaces/tcp/pdf';
-
-/** Thông tin cửa hàng in ở đầu hoá đơn. */
-export interface ShopInfo {
-  name: string;
-  address: string;
-  phone: string;
-  email: string;
-  website: string;
-}
+import { InvoiceShopInfo } from '@common/interfaces/tcp/settings';
 
 export interface InvoiceItemView {
   index: number;
@@ -21,7 +13,8 @@ export interface InvoiceItemView {
 
 /** Dữ liệu đã định dạng sẵn cho template; template chỉ in, không tính toán. */
 export interface InvoiceViewModel {
-  shop: ShopInfo;
+  /** Thông tin cửa hàng in ở đầu hoá đơn; trường trống thì template bỏ dòng đó. */
+  shop: InvoiceShopInfo;
   orderCode: string;
   createdAt: string;
   customerName: string;
@@ -76,6 +69,7 @@ const isText = (value: unknown): value is string => typeof value === 'string' &&
 export const validateInvoiceRequest = (request: OrderInvoicePdfTcpRequest): string[] => {
   const errors: string[] = [];
   if (!request || typeof request !== 'object') return ['request'];
+  if (!request.shop || typeof request.shop !== 'object' || !isText(request.shop.name)) errors.push('shop');
   if (!isText(request.orderCode)) errors.push('orderCode');
   if (!isText(request.createdAt) || Number.isNaN(new Date(request.createdAt).getTime())) errors.push('createdAt');
   if (!isText(request.customerName)) errors.push('customerName');
@@ -98,7 +92,10 @@ export const validateInvoiceRequest = (request: OrderInvoicePdfTcpRequest): stri
   return errors;
 };
 
-export const buildInvoiceViewModel = (request: OrderInvoicePdfTcpRequest, shop: ShopInfo): InvoiceViewModel => {
+/** Chuỗi của cửa hàng; thiếu hoặc sai kiểu thì rỗng để template bỏ dòng đó, không in chữ "undefined". */
+const textOf = (value: unknown): string => (typeof value === 'string' ? value.trim() : '');
+
+export const buildInvoiceViewModel = (request: OrderInvoicePdfTcpRequest): InvoiceViewModel => {
   const summary = [{ label: 'Tạm tính', value: formatVnd(request.subtotal) }];
   if (request.itemDiscount > 0) summary.push({ label: 'Giảm giá sản phẩm', value: formatVnd(-request.itemDiscount) });
   if (request.voucherDiscount > 0)
@@ -109,7 +106,13 @@ export const buildInvoiceViewModel = (request: OrderInvoicePdfTcpRequest, shop: 
   });
 
   return {
-    shop,
+    shop: {
+      name: textOf(request.shop?.name),
+      address: textOf(request.shop?.address),
+      hotline: textOf(request.shop?.hotline),
+      email: textOf(request.shop?.email),
+      websiteUrl: textOf(request.shop?.websiteUrl),
+    },
     orderCode: request.orderCode,
     createdAt: formatDateTime(request.createdAt),
     customerName: request.customerName,
@@ -140,5 +143,5 @@ export const buildInvoiceViewModel = (request: OrderInvoicePdfTcpRequest, shop: 
  * nên chạy giống nhau trong test và trong bản đã đóng gói.
  * Template dùng `<%= %>` cho mọi dữ liệu, tức là EJS mã hoá ký tự HTML của tên khách, địa chỉ, tên sản phẩm.
  */
-export const renderInvoiceHtml = (template: string, request: OrderInvoicePdfTcpRequest, shop: ShopInfo): string =>
-  render(template, buildInvoiceViewModel(request, shop), { async: false });
+export const renderInvoiceHtml = (template: string, request: OrderInvoicePdfTcpRequest): string =>
+  render(template, buildInvoiceViewModel(request), { async: false });

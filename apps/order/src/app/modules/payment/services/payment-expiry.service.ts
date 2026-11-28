@@ -11,7 +11,8 @@ const BATCH_SIZE = 50;
 export const PAYMENT_EXPIRED_CANCEL_REASON = 'Quá hạn thanh toán chuyển khoản';
 
 /**
- * Tác vụ định kỳ huỷ các đơn SEPAY quá hạn chuyển khoản (`PAYMENT_HOLD_MINUTES`, mặc định 30 phút) bằng saga huỷ đơn:
+ * Tác vụ định kỳ huỷ các đơn SEPAY quá hạn chuyển khoản (hạn lưu ở payments.due_at, tính từ `payment.holdMinutes` của
+ * cài đặt cửa hàng lúc tạo đơn) bằng saga huỷ đơn:
  * đơn CANCELLED, thanh toán FAILED với lý do hết hạn, trả lượt voucher, trả tồn kho (mục 6.6).
  * Saga tự kiểm lại sau khi khoá dòng: nếu tiền vừa về thì bước huỷ từ chối (ORDER_NOT_PAYABLE) và đơn được giữ.
  */
