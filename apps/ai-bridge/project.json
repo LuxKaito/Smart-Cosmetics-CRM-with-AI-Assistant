@@ -1,0 +1,125 @@
+{
+  "name": "ai-bridge",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "apps/ai-bridge/src",
+  "projectType": "application",
+  "tags": ["type:app"],
+  "targets": {
+    "build": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "webpack-cli build",
+        "env": {
+          "NODE_ENV": "production"
+        },
+        "cwd": "apps/ai-bridge"
+      },
+      "configurations": {
+        "development": {
+          "env": {
+            "NODE_ENV": "development"
+          }
+        }
+      }
+    },
+    "prune-lockfile": {
+      "dependsOn": ["build"],
+      "cache": true,
+      "executor": "@nx/js:prune-lockfile",
+      "outputs": [
+        "{workspaceRoot}/dist/apps/ai-bridge/package.json",
+        "{workspaceRoot}/dist/apps/ai-bridge/package-lock.json"
+      ],
+      "options": {
+        "buildTarget": "build"
+      }
+    },
+    "copy-workspace-modules": {
+      "dependsOn": ["build"],
+      "cache": true,
+      "outputs": ["{workspaceRoot}/dist/apps/ai-bridge/workspace_modules"],
+      "executor": "@nx/js:copy-workspace-modules",
+      "options": {
+        "buildTarget": "build"
+      }
+    },
+    "prune": {
+      "dependsOn": ["prune-lockfile", "copy-workspace-modules"],
+      "executor": "nx:noop"
+    },
+    "serve": {
+      "continuous": true,
+      "executor": "@nx/js:node",
+      "defaultConfiguration": "development",
+      "dependsOn": ["build"],
+      "options": {
+        "buildTarget": "ai-bridge:build",
+        "runBuildTargetDependencies": false
+      },
+      "configurations": {
+        "development": {
+          "buildTarget": "ai-bridge:build:development"
+        },
+        "production": {
+          "buildTarget": "ai-bridge:build:production"
+        }
+      }
+    },
+    "replay-customers": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "metadata": {
+        "description": "Chạy bù khách hàng từ user-access sang chatbot (cũng chạy tự động 02:30). Mặc định chạy trong container cosmetics-ai-bridge; --configuration=local chạy bản build trên máy (cần nx build ai-bridge, các dịch vụ chạy bằng nx serve)."
+      },
+      "defaultConfiguration": "docker",
+      "options": {
+        "command": "docker exec cosmetics-ai-bridge node main.js replay-customers"
+      },
+      "configurations": {
+        "docker": {},
+        "local": {
+          "command": "node dist/apps/ai-bridge/main.js replay-customers"
+        }
+      }
+    },
+    "resync-products": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "metadata": {
+        "description": "Ghi lại toàn bộ sản phẩm từ catalog sang chatbot (link cửa hàng) và gửi mọi mã qua đường cập nhật đồ thị của chatbot."
+      },
+      "defaultConfiguration": "docker",
+      "options": {
+        "command": "docker exec cosmetics-ai-bridge node main.js resync-products"
+      },
+      "configurations": {
+        "docker": {},
+        "local": {
+          "command": "node dist/apps/ai-bridge/main.js resync-products"
+        }
+      }
+    },
+    "replay-dead": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "metadata": {
+        "description": "Phát lại các sự kiện trong ai-bridge.dead vào đúng chủ đề gốc (mỗi sự kiện một lần)."
+      },
+      "defaultConfiguration": "docker",
+      "options": {
+        "command": "docker exec cosmetics-ai-bridge node main.js replay-dead"
+      },
+      "configurations": {
+        "docker": {},
+        "local": {
+          "command": "node dist/apps/ai-bridge/main.js replay-dead"
+        }
+      }
+    },
+    "test": {
+      "options": {
+        "passWithNoTests": true
+      }
+    }
+  }
+}
