@@ -1,0 +1,8 @@
+<p style="margin:0 0 12px;">Xin chào <strong><%= order.customerName %></strong>,</p>
+<p style="margin:0 0 12px;">Đơn hàng <strong><%= order.code %></strong> đã được xác nhận và đang được chuẩn bị để giao cho đơn vị vận chuyển.</p>
+<% if (invoiceUrl) { %>
+<p style="margin:0 0 4px;">Hoá đơn của đơn hàng:</p>
+<%- include('button', { url: invoiceUrl, label: 'Tải hoá đơn (PDF)' }) %>
+<% } %>
+<%- include('order-summary') %>
+<%- include('button', { url: frontendUrl + '/account/orders/' + encodeURIComponent(order.code), label: 'Xem đơn hàng' }) %>

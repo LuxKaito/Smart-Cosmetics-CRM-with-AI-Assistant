@@ -1,0 +1,15 @@
+<p style="margin:0 0 12px;">Xin chào <strong><%= order.customerName %></strong>,</p>
+<p style="margin:0 0 12px;"><%= shopName %> đã nhận được đơn hàng <strong><%= order.code %></strong> của bạn.</p>
+<% if (payment) { %>
+<p style="margin:0 0 8px;">Đơn sẽ được xử lý ngay khi chúng tôi nhận được khoản chuyển khoản. Vui lòng chuyển <strong>đúng số tiền và đúng nội dung</strong> trước <strong><%= payment.dueAt %></strong>; quá hạn đơn sẽ tự huỷ.</p>
+<table role="presentation" cellpadding="0" cellspacing="0" style="margin:10px 0;font-size:14px;background:#fdf3f7;border-radius:8px;">
+  <tr><td style="padding:10px 14px 2px;color:#6b5d66;">Số tiền</td><td style="padding:10px 14px 2px;font-weight:700;"><%= payment.amount %></td></tr>
+  <tr><td style="padding:2px 14px 10px;color:#6b5d66;">Nội dung chuyển khoản</td><td style="padding:2px 14px 10px;font-weight:700;"><%= payment.transferContent %></td></tr>
+</table>
+<% if (payment.qrUrl) { %><p style="margin:0 0 6px;"><img src="<%= payment.qrUrl %>" alt="Mã QR chuyển khoản" width="220" style="width:220px;max-width:100%;border:1px solid #f0e4e9;border-radius:8px;" /></p><% } %>
+<%- include('button', { url: frontendUrl + '/checkout/payment?orderId=' + encodeURIComponent(order.code), label: 'Mở trang thanh toán' }) %>
+<% } else { %>
+<p style="margin:0 0 12px;">Đơn đang chờ nhân viên xác nhận. Chúng tôi sẽ gửi thư cho bạn ngay khi đơn được xác nhận.</p>
+<% } %>
+<%- include('order-summary') %>
+<%- include('button', { url: frontendUrl + '/account/orders/' + encodeURIComponent(order.code), label: 'Xem đơn hàng' }) %>

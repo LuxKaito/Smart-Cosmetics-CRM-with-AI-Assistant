@@ -1,0 +1,10 @@
+<p style="margin:0 0 12px;">Xin chào <strong><%= name %></strong>,</p>
+<% if (isResend) { %>
+<p style="margin:0 0 12px;">Bạn vừa yêu cầu gửi lại thư xác thực cho tài khoản <%= shopName %>. Bấm nút bên dưới để xác thực địa chỉ email này.</p>
+<% } else { %>
+<p style="margin:0 0 12px;">Cảm ơn bạn đã đăng ký tài khoản tại <%= shopName %>. Bấm nút bên dưới để xác thực địa chỉ email và kích hoạt tài khoản.</p>
+<% } %>
+<%- include('button', { url: verifyUrl, label: 'Xác thực email' }) %>
+<p style="margin:0 0 12px;">Liên kết có hiệu lực trong <strong>60 phút</strong>. Nếu nút không bấm được, hãy sao chép đường dẫn sau vào trình duyệt:</p>
+<p style="margin:0 0 12px;word-break:break-all;font-size:13px;color:#6b5d66;"><%= verifyUrl %></p>
+<p style="margin:0 0 12px;color:#6b5d66;">Nếu bạn không đăng ký tài khoản, hãy bỏ qua thư này.</p>

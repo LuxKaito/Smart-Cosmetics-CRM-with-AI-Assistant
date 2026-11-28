@@ -1,0 +1,6 @@
+<p style="margin:0 0 12px;">Xin chào <strong><%= order.customerName %></strong>,</p>
+<p style="margin:0 0 12px;"><%= message %></p>
+<% if (reason) { %><p style="margin:0 0 12px;">Lý do: <strong><%= reason %></strong></p><% } %>
+<% if (refundNote) { %><p style="margin:0 0 12px;">Đơn này đã được thanh toán. Bộ phận chăm sóc khách hàng sẽ liên hệ để hoàn tiền cho bạn trong thời gian sớm nhất.</p><% } %>
+<%- include('order-summary') %>
+<%- include('button', { url: frontendUrl + '/account/orders/' + encodeURIComponent(order.code), label: 'Xem đơn hàng' }) %>
