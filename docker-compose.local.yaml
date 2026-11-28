@@ -1,0 +1,162 @@
+name: cosmetics-apps
+
+# Chín ứng dụng NestJS của backend chạy trong Docker.
+# Chạy SAU hạ tầng:  docker compose -f docker-compose.provider.yaml up -d
+# Rồi:               docker compose -f docker-compose.local.yaml up -d --build
+# Giá trị bí mật lấy từ .env; khối x-app-env chỉ đổi ĐỊA CHỈ từ "localhost" (khi chạy nx serve trên máy)
+# sang tên container trong mạng cosmetics-net.
+
+x-app-env: &app-env # development: TypeORM tự tạo bảng (synchronize) vì dự án chưa có migration.
+  NODE_ENV: development
+  CATALOG_DB_HOST: postgres
+  CATALOG_DB_PORT: 5432
+  ORDER_DB_HOST: postgres
+  ORDER_DB_PORT: 5432
+  USER_ACCESS_DB_HOST: postgres
+  USER_ACCESS_DB_PORT: 5432
+  REDIS_HOST: redis
+  REDIS_PORT: 6379
+  KAFKA_BROKERS: kafka:19092
+  # Dịch vụ gọi Keycloak qua tên container; issuer của token vẫn là KEYCLOAK_PUBLIC_URL (địa chỉ trình duyệt thấy).
+  KEYCLOAK_HOST: http://keycloak:8080
+  MAIL_HOST: mailpit
+  MAIL_PORT: 1025
+  ORDER_SERVICE_HOST: order
+  CATALOG_SERVICE_HOST: catalog
+  USER_ACCESS_SERVICE_HOST: user-access
+  AUTHORIZER_SERVICE_HOST: authorizer
+  PDF_GENERATOR_SERVICE_HOST: pdf-generator
+  MEDIA_SERVICE_HOST: media
+  # Chatbot_V4 chạy bằng compose riêng; bff và ai-bridge gọi nó qua mạng cosmetics-chatbot-link (khối x-chatbot-link).
+  CHATBOT_URL: http://chatbot-api:8000
+  CHATBOT_DB_HOST: chatbot-postgres
+  CHATBOT_DB_PORT: 5432
+  # Trần heap V8 khoảng 75% giới hạn bộ nhớ của container (khối x-app), để V8 dọn rác trước khi nhân Linux tắt tiến trình
+  # vì vượt giới hạn. Không đặt thì V8 tự lấy theo RAM của cả máy Docker (khoảng 2 GB). Đặt ở đây chứ không ở .env để
+  # không ảnh hưởng nx serve, lệnh nạp dữ liệu và công cụ chạy trên máy.
+  NODE_OPTIONS: --max-old-space-size=192
+
+x-app: &app
+  restart: unless-stopped
+  env_file: .env
+  networks: [cosmetics]
+  # Đo lúc chạy toàn bộ tools/smoke/e2e.mjs: mỗi dịch vụ dùng 40–80 MB, cao nhất khoảng 130 MB.
+  # Dịch vụ cần nhiều hơn (bff, media, pdf-generator) tự khai deploy và NODE_OPTIONS riêng.
+  deploy:
+    resources:
+      limits:
+        memory: 256M
+
+services:
+  bff:
+    <<: *app
+    image: cosmetics/bff:local
+    build: { context: ., target: runtime, args: { APP: bff } }
+    container_name: cosmetics-bff
+    # Thêm mạng nối với chatbot để gọi chatbot-api:8000.
+    networks: [cosmetics, chatbot-link]
+    environment:
+      <<: *app-env
+      NODE_OPTIONS: --max-old-space-size=288
+    # Giữ trong bộ nhớ ảnh tải lên (tối đa 5 MB) và ảnh gửi sang chatbot (tối đa 24 MB) trong lúc chuyển tiếp.
+    deploy:
+      resources:
+        limits:
+          memory: 384M
+    ports:
+      - '127.0.0.1:${PORT:-3300}:3300'
+    depends_on: [authorizer, user-access, catalog, order, media]
+
+  authorizer:
+    <<: *app
+    image: cosmetics/authorizer:local
+    build: { context: ., target: runtime, args: { APP: authorizer } }
+    container_name: cosmetics-authorizer
+    environment: *app-env
+    depends_on: [user-access]
+
+  user-access:
+    <<: *app
+    image: cosmetics/user-access:local
+    build: { context: ., target: runtime, args: { APP: user-access } }
+    container_name: cosmetics-user-access
+    environment: *app-env
+
+  catalog:
+    <<: *app
+    image: cosmetics/catalog:local
+    build: { context: ., target: runtime, args: { APP: catalog } }
+    container_name: cosmetics-catalog
+    environment: *app-env
+
+  order:
+    <<: *app
+    image: cosmetics/order:local
+    build: { context: ., target: runtime, args: { APP: order } }
+    container_name: cosmetics-order
+    environment: *app-env
+    depends_on: [catalog]
+
+  media:
+    <<: *app
+    image: cosmetics/media:local
+    build: { context: ., target: runtime, args: { APP: media } }
+    container_name: cosmetics-media
+    environment:
+      <<: *app-env
+      NODE_OPTIONS: --max-old-space-size=288
+    # Nhận tệp qua TCP (hoá đơn PDF, ảnh tối đa 5 MB), giữ trong bộ nhớ rồi lưu lên Cloudflare R2 (R2_* trong .env);
+    # không ghi tệp vào ổ đĩa hay volume.
+    deploy:
+      resources:
+        limits:
+          memory: 384M
+
+  pdf-generator:
+    <<: *app
+    image: cosmetics/pdf-generator:local
+    build: { context: ., target: runtime-chromium, args: { APP: pdf-generator } }
+    container_name: cosmetics-pdf-generator
+    environment: *app-env
+    # Chromium chạy ngoài heap Node nhưng trong cùng giới hạn này; đo được khoảng 500 MB lúc in hoá đơn.
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+
+  mail:
+    <<: *app
+    image: cosmetics/mail:local
+    build: { context: ., target: runtime, args: { APP: mail } }
+    container_name: cosmetics-mail
+    environment: *app-env
+
+  ai-bridge:
+    <<: *app
+    image: cosmetics/ai-bridge:local
+    build: { context: ., target: runtime, args: { APP: ai-bridge } }
+    container_name: cosmetics-ai-bridge
+    # Thêm mạng nối với chatbot để ghi vào chatbot-postgres:5432.
+    networks: [cosmetics, chatbot-link]
+    environment: *app-env
+
+  # Đường HTTPS công khai tới BFF để SePay gọi webhook khi chưa deploy (Cloudflare quick tunnel, không cần tài khoản).
+  # Chỉ chạy khi bật profile:  npm run docker:tunnel   rồi xem địa chỉ:  npm run docker:tunnel:url
+  # Địa chỉ *.trycloudflare.com đổi mỗi lần container khởi động lại: khi đó sửa lại URL webhook trên my.sepay.vn.
+  tunnel:
+    image: cloudflare/cloudflared:latest
+    container_name: cosmetics-tunnel
+    profiles: [tunnel]
+    restart: unless-stopped
+    command: ['tunnel', '--no-autoupdate', '--url', 'http://bff:3300']
+    depends_on: [bff]
+    networks: [cosmetics]
+
+networks:
+  cosmetics:
+    name: cosmetics-net
+    external: true
+  # Mạng riêng giữa bff, ai-bridge và api, postgres của Chatbot_V4 (khai cùng tên trong compose của chatbot; compose
+  # nào chạy trước thì tạo). Tách khỏi cosmetics-net vì hai bên đều có dịch vụ tên postgres và redis.
+  chatbot-link:
+    name: cosmetics-chatbot-link

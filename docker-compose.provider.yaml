@@ -1,0 +1,155 @@
+name: cosmetics-provider
+
+# Hạ tầng dùng chung của backend. Giá trị lấy từ file .env ở thư mục gốc (xem .env.example).
+# Các container nằm trên mạng cosmetics-net để compose của ứng dụng (docker-compose.local.yaml) nối vào.
+services:
+  postgres:
+    image: postgres:18
+    container_name: cosmetics-postgres
+    restart: unless-stopped
+    ports:
+      # Cổng 5432 và 5433 trên máy phát triển đã có PostgreSQL khác dùng.
+      - '127.0.0.1:${POSTGRES_PORT:-5434}:5432'
+    environment:
+      POSTGRES_USER: ${POSTGRES_SUPERUSER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_SUPERUSER_PASSWORD:?Thiếu POSTGRES_SUPERUSER_PASSWORD trong .env}
+      CATALOG_DB_NAME: ${CATALOG_DB_NAME:-catalog_db}
+      CATALOG_DB_USERNAME: ${CATALOG_DB_USERNAME:-catalog}
+      CATALOG_DB_PASSWORD: ${CATALOG_DB_PASSWORD:?Thiếu CATALOG_DB_PASSWORD trong .env}
+      ORDER_DB_NAME: ${ORDER_DB_NAME:-order_db}
+      ORDER_DB_USERNAME: ${ORDER_DB_USERNAME:-order_svc}
+      ORDER_DB_PASSWORD: ${ORDER_DB_PASSWORD:?Thiếu ORDER_DB_PASSWORD trong .env}
+      USER_ACCESS_DB_NAME: ${USER_ACCESS_DB_NAME:-user_access_db}
+      USER_ACCESS_DB_USERNAME: ${USER_ACCESS_DB_USERNAME:-user_access}
+      USER_ACCESS_DB_PASSWORD: ${USER_ACCESS_DB_PASSWORD:?Thiếu USER_ACCESS_DB_PASSWORD trong .env}
+      KEYCLOAK_DB_NAME: ${KEYCLOAK_DB_NAME:-keycloak_db}
+      KEYCLOAK_DB_USERNAME: ${KEYCLOAK_DB_USERNAME:-keycloak}
+      KEYCLOAK_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:?Thiếu KEYCLOAK_DB_PASSWORD trong .env}
+    volumes:
+      - postgres_data:/var/lib/postgresql
+      - ./docker/postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U ${POSTGRES_SUPERUSER:-postgres} -d postgres']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    networks: [cosmetics]
+
+  redis:
+    image: redis:8
+    container_name: cosmetics-redis
+    restart: unless-stopped
+    ports:
+      # Cổng 6379 trên máy đã do Redis của chatbot dùng.
+      - '127.0.0.1:${REDIS_PORT:-6380}:6379'
+    command: ['redis-server', '--requirepass', '${REDIS_PASSWORD:?Thiếu REDIS_PASSWORD trong .env}']
+    healthcheck:
+      test: ['CMD-SHELL', 'redis-cli -a "$$REDIS_PASSWORD" --no-auth-warning ping | grep -q PONG']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+    networks: [cosmetics]
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:25.0.0
+    container_name: cosmetics-keycloak
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - '127.0.0.1:${KEYCLOAK_PORT:-8180}:8080'
+    environment:
+      KEYCLOAK_ADMIN: ${KEYCLOAK_ADMIN:-admin}
+      KEYCLOAK_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?Thiếu KEYCLOAK_ADMIN_PASSWORD trong .env}
+      # Keycloak lưu dữ liệu ở database riêng trong PostgreSQL thay cho database tệp của start-dev.
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://postgres:5432/${KEYCLOAK_DB_NAME:-keycloak_db}
+      KC_DB_USERNAME: ${KEYCLOAK_DB_USERNAME:-keycloak}
+      KC_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD}
+      KC_HEALTH_ENABLED: 'true'
+      # Issuer của token luôn là địa chỉ trình duyệt thấy, dù dịch vụ gọi Keycloak qua tên container (keycloak:8080).
+      KC_HOSTNAME: ${KEYCLOAK_PUBLIC_URL:-http://localhost:8180}
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: 'true'
+      # Các giá trị dưới được thay vào file realm khi import (xem docker/keycloak/import).
+      KEYCLOAK_CLIENT_ID: ${KEYCLOAK_CLIENT_ID:-cosmetics-bff}
+      KEYCLOAK_CLIENT_SECRET: ${KEYCLOAK_CLIENT_SECRET:?Thiếu KEYCLOAK_CLIENT_SECRET trong .env}
+      FRONTEND_URL: ${FRONTEND_URL:-http://localhost:3000}
+      BFF_PUBLIC_URL: ${BFF_PUBLIC_URL:-http://localhost:3300}
+    command: ['start-dev', '--import-realm']
+    volumes:
+      - ./docker/keycloak/import:/opt/keycloak/data/import:ro
+    # Trong container, Keycloak tính heap theo giới hạn bộ nhớ (tối đa 70%, khởi đầu 50%). Không đặt giới hạn thì heap
+    # được phép lớn tới 70% RAM của cả máy Docker. Tài liệu Keycloak ("Running Keycloak in a container"): luôn đặt
+    # giới hạn, tối thiểu khoảng 750 MB; 1 GB cho heap tối đa khoảng 700 MB, cộng khoảng 300 MB ngoài heap.
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+    networks: [cosmetics]
+
+  kafka:
+    image: apache/kafka:3.9.0
+    container_name: cosmetics-kafka
+    restart: unless-stopped
+    ports:
+      - '127.0.0.1:${KAFKA_PORT:-9092}:9092'
+    environment:
+      # Một node chạy cả vai trò broker lẫn controller (KRaft, không cần ZooKeeper).
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      # INTERNAL cho các container trong mạng, EXTERNAL cho ứng dụng chạy trên máy (nx serve).
+      KAFKA_LISTENERS: INTERNAL://:19092,EXTERNAL://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka:19092,EXTERNAL://localhost:${KAFKA_PORT:-9092}
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: INTERNAL:PLAINTEXT,EXTERNAL:PLAINTEXT,CONTROLLER:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: 'true'
+      # Heap của broker. Không đặt thì kafka-server-start.sh dùng cứng -Xms1G -Xmx1G; một broker với vài topic nhỏ
+      # chỉ cần chừng này. Biến này là tuỳ chọn JVM, image không chuyển nó thành cấu hình broker.
+      KAFKA_HEAP_OPTS: '-Xms256m -Xmx512m'
+    volumes:
+      - kafka_data:/var/lib/kafka/data
+    # Heap 512 MB + bộ nhớ ngoài heap của JVM + page cache của log (Kafka đọc ghi log qua page cache, được tính vào
+    # giới hạn nhưng nhân Linux thu hồi được khi cần).
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+    healthcheck:
+      # Công cụ dòng lệnh cũng là một JVM và thừa hưởng KAFKA_HEAP_OPTS của container; cho nó heap nhỏ riêng
+      # để mỗi lần kiểm tra (10 giây một lần) không chiếm thêm tới 512 MB trong cùng giới hạn.
+      test:
+        [
+          'CMD-SHELL',
+          'KAFKA_HEAP_OPTS=-Xmx64m /opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:19092 > /dev/null 2>&1',
+        ]
+      interval: 10s
+      timeout: 10s
+      retries: 20
+    networks: [cosmetics]
+
+  # Hộp thư thử: mọi email hệ thống gửi đi đều nằm ở http://localhost:8025, không ra Internet.
+  mailpit:
+    image: axllent/mailpit:latest
+    container_name: cosmetics-mailpit
+    restart: unless-stopped
+    ports:
+      - '127.0.0.1:${MAILPIT_SMTP_PORT:-1025}:1025'
+      - '127.0.0.1:${MAILPIT_UI_PORT:-8025}:8025'
+    networks: [cosmetics]
+
+networks:
+  cosmetics:
+    name: cosmetics-net
+
+volumes:
+  postgres_data:
+  kafka_data:
