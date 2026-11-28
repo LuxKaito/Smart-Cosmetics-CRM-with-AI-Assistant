@@ -4,7 +4,7 @@
 
 **Goal:** Luồng tiền chuyển khoản của LuxBerry có đầu có cuối: mọi khoản tiền về đều có chỗ (khớp đơn / chờ / cần hoàn / đã hoàn / bỏ qua), mọi khoản phải hoàn có mã và có người hoàn, nhân viên và khách nhìn thấy đủ mã để tra soát với ngân hàng.
 
-**Architecture:** Giữ nguyên thiết kế đang tốt (HMAC + API key ở BFF, chống ghi trùng theo `sepay_id` trong transaction, khoá đơn trước thanh toán sau, mã DH/LB sinh từ sequence, không mở lại đơn đã huỷ). Thêm bảng `refunds` trong order_db, liên kết `bank_transfers.order_id`, gia hạn giữ hàng một lần khi khách đã chuyển một phần hoặc báo đã chuyển, mở rộng API đối soát và chi tiết đơn.
+**Architecture:** Giữ nguyên thiết kế đang tốt (HMAC + API key ở BFF, chống ghi trùng theo `sepay_id` trong transaction, khoá đơn trước thanh toán sau, mã DH/LB sinh từ sequence, không mở lại đơn đã huỷ). Thêm bảng `refunds` trong order_db, liên kết `bank_transfers.order_id`, gia hạn giữ hàng một lần khi khách đã chuyển một phần, mở rộng API đối soát và chi tiết đơn.
 
 **Tech Stack:** NestJS 11 (TCP, TypeORM synchronize), Next.js 15 + React Query, PostgreSQL.
 
@@ -47,8 +47,8 @@
    - khớp đơn đã đủ tiền → UNMATCHED/`ORDER_ALREADY_PAID` + `order_id` + `refund` REQUIRED toàn bộ khoản.
    - khớp đơn đã huỷ / hết hạn → UNMATCHED/`ORDER_CANCELLED|ORDER_EXPIRED` + `order_id` + `refund` REQUIRED toàn bộ khoản.
 3. Hết hạn giữ hàng (job):
-   - chưa nhận đồng nào và khách không báo đã chuyển → huỷ như hiện nay.
-   - đã nhận một phần HOẶC khách đã bấm "Tôi đã chuyển khoản" → gia hạn MỘT lần: dời `payments.due_at` thêm `holdMinutes`, ghi `payments.hold_extended_at`, ghi lịch sử đơn. Quyết định gia hạn / huỷ nằm TRONG saga huỷ (dưới khoá đơn → thanh toán, cùng thứ tự với webhook), job chỉ chọn đơn quá hạn.
+   - chưa nhận đồng nào → huỷ như hiện nay.
+   - đã nhận một phần → gia hạn MỘT lần: dời `payments.due_at` thêm `holdMinutes`, ghi `payments.hold_extended_at`, ghi lịch sử đơn. Quyết định gia hạn / huỷ nằm TRONG saga huỷ (dưới khoá đơn → thanh toán, cùng thứ tự với webhook), job chỉ chọn đơn quá hạn.
    - hết lần gia hạn mà vẫn thiếu → huỷ đơn (trả hàng) + `refund` REQUIRED bằng số đã nhận; các `bank_transfers` của đơn chuyển issue `ORDER_CANCELLED` (cần hoàn).
 4. Huỷ đơn đã thanh toán (khách/nhân viên) → `refund` REQUIRED bằng số đã nhận (thay cho chỉ bật `refund_required`).
 5. Nhân viên hoàn tiền: chuyển tiền ở ngân hàng → trên LuxBerry bấm "Đã hoàn" nhập mã tham chiếu lệnh chuyển + ghi chú → `refund` DONE; khoản tiền liên quan: UNMATCHED → RESOLVED, MATCHED giữ MATCHED; `orders.refund_required = false` khi không còn refund REQUIRED nào; ghi lịch sử đơn; email báo khách đã hoàn (mẫu `refund-completed`).
@@ -73,16 +73,16 @@ Chỉ bắt đầu sau khi đợt "cài đặt + email chung + chatbot" đã ki�
 
 **Files:** `apps/order/src/app/modules/payment/**` (entity `refund.entity.ts`, `refund-code` theo mẫu `order-code.service.ts`, `transfer-matching.util.ts` + spec, `payment.service.ts`, `payment-expiry.service.ts`, `bank-transfer.repository.ts`, mapper), `order/sagas/order-cancel.saga.ts`, `order/utils/order-state.util.ts`, `order` mappers (chi tiết đơn), `libs/interfaces/src/lib/gateway/payment/**`, `libs/interfaces/src/lib/tcp/**` (payment), `libs/constants` (TCP message, error code), `apps/bff` controller thanh toán/đối soát/đơn.
 
-- [ ] `refunds(id, code HT…, order_id, bank_transfer_id null, amount, reason OVERPAID|LATE_PAYMENT|DUPLICATE|ORDER_CANCELLED|UNKNOWN_TRANSFER, status REQUIRED|DONE|CANCELLED, bank_reference, note, created_by, refunded_by, refunded_at, created_at, updated_at)`; `bank_transfers.order_id` (null); `payments.claimed_at`, `payments.hold_extended_at` (null).
+- [ ] `refunds(id, code HT…, order_id, bank_transfer_id null, amount, reason OVERPAID|LATE_PAYMENT|DUPLICATE|ORDER_CANCELLED|UNKNOWN_TRANSFER, status REQUIRED|DONE|CANCELLED, bank_reference, note, created_by, refunded_by, refunded_at, created_at, updated_at)`; `bank_transfers.order_id` (null); `payments.hold_extended_at` (null).
 - [ ] Khớp tiền theo "Luồng nghiệp vụ" bước 2 (bỏ lookbehind trước `LB`/`DH`, chỉ giữ ranh giới sau `(?!\d)`; `transferType` mặc định `in` khi thiếu).
 - [ ] Hết hạn theo bước 3; huỷ đơn đã nhận tiền theo bước 4 (saga huỷ tạo refund + cập nhật `bank_transfers`). Job dùng `orderCode` thật, không dùng mã LB làm mã đơn.
 - [ ] Hành động đối soát theo bước 6–7: `MATCH {orderCode: DH|LB}`, `REFUND`, `IGNORE {reason bắt buộc}`, `KEEP_EXCESS {reason}`; hoàn tất refund `{bankReference, note}`. Mỗi hành động ghi `order_status_history` (nếu có đơn) với `changed_by` và lý do.
 - [ ] `GET admin/payments/transfers?view=action|unmatched|refund|matched|resolved|ignored|all&issue&q&from&to&page&limit` (q: nội dung, mã tham chiếu, id SePay, mã DH/LB) + `GET …/summary` (đếm theo view); mỗi dòng kèm `order {code, status, customerName}` nếu có, `refund {code, status, amount}` nếu có, `resolvedBy/At`.
 - [ ] `GET admin/payments/refunds?status` + `POST admin/payments/refunds/:code/complete`.
-- [ ] `POST payments/orders/:code/claim` (chỉ chủ đơn, đơn SePay còn chờ, gọi lặp không đổi `claimed_at`).
-- [ ] Chi tiết đơn (khách + nhân viên) trả `payment {method, status, transferContent, amount, paidAmount, remaining, dueAt, claimedAt, holdExtendedAt, transfers[{sepayId, referenceCode, amount, transactionDate, status, issue}], refunds[{code, amount, reason, status, bankReference, refundedAt}]}` (khách: không có sepayId, note nội bộ).
+- [ ] `POST payments/orders/:code/cancel` (chỉ chủ đơn, đơn SePay chưa nhận đồng nào): "Huỷ thanh toán" = huỷ đơn, trả hàng (dùng saga huỷ có sẵn).
+- [ ] Chi tiết đơn (khách + nhân viên) trả `payment {method, status, transferContent, amount, paidAmount, remaining, dueAt, holdExtendedAt, transfers[{sepayId, referenceCode, amount, transactionDate, status, issue}], refunds[{code, amount, reason, status, bankReference, refundedAt}]}` (khách: không có sepayId, note nội bộ).
 - [ ] Email: `order-paid` in mã thanh toán + mã tham chiếu; mẫu mới `refund-completed` (sự kiện Kafka `refund-completed` khai trong `libs/constants`, payload trong `events.interface.ts`). Hoá đơn PDF in mã thanh toán + mã tham chiếu.
-- [ ] Unit test: khớp tiền (mọi nhánh bước 2, chuỗi dán liền chữ số), hết hạn (gia hạn 1 lần, huỷ + refund), hành động đối soát (UNDERPAID không còn kẹt, OVERPAID không bỏ qua được), refund code, claim.
+- [ ] Unit test: khớp tiền (mọi nhánh bước 2, chuỗi dán liền chữ số), hết hạn (gia hạn 1 lần, huỷ + refund), hành động đối soát (UNDERPAID không còn kẹt, OVERPAID không bỏ qua được), refund code, huỷ thanh toán.
 
 ## Task S2: Frontend — đối soát, hoàn tiền, khối thanh toán (frontend_v2)
 
@@ -90,9 +90,9 @@ Chỉ bắt đầu sau khi đợt "cài đặt + email chung + chatbot" đã ki�
 
 - [ ] Trang Đối soát: tab theo `view` có số đếm (summary), lọc lý do, khoảng ngày, ô tìm; cột: thời gian, số tiền, nội dung, mã tham chiếu (nút chép), id SePay, đơn liên quan (mã + nhãn trạng thái + tên khách, link), lý do có số, người xử lý; thao tác theo lý do (Gắn vào đơn có ô tìm đơn đang chờ / Hoàn tiền / Bỏ qua bắt buộc lý do / Giữ tiền thừa / Mở đơn).
 - [ ] Tab/khối "Cần hoàn": danh sách refund REQUIRED, hộp "Đã hoàn" nhập mã tham chiếu lệnh chuyển + ghi chú.
-- [ ] Chi tiết đơn nhân viên: khối Thanh toán (mã thanh toán, đã nhận / còn thiếu, hạn giữ hàng, đã gia hạn, cảnh báo "Khách báo đã chuyển lúc …", danh sách khoản tiền, danh sách hoàn tiền + nút "Đã hoàn").
+- [ ] Chi tiết đơn nhân viên: khối Thanh toán (mã thanh toán, đã nhận / còn thiếu, hạn giữ hàng, đã gia hạn, danh sách khoản tiền, danh sách hoàn tiền + nút "Đã hoàn").
 - [ ] Chi tiết đơn khách: mã thanh toán, đã nhận / còn thiếu, mã tham chiếu, trạng thái hoàn tiền (mã HT, số tiền, đã hoàn lúc, mã tham chiếu lệnh hoàn).
-- [ ] Trang QR: nút "Tôi đã chuyển khoản" (gọi claim, sau đó hiện "Đã ghi nhận, cửa hàng sẽ kiểm tra"; vẫn poll trạng thái như hiện nay).
+- [ ] Trang QR (theo cách các trang TMĐT lớn làm: xác nhận tự động, KHÔNG có nút "Tôi đã chuyển khoản"): mã đơn, số tiền, mã thanh toán (nút chép), QR, đồng hồ đếm ngược tới `dueAt`, dòng "Đang chờ thanh toán — trang tự cập nhật khi tiền về" (poll như hiện nay), nút "Huỷ thanh toán" (xác nhận rồi gọi cancel), dòng "Đã chuyển mà sau 5 phút chưa cập nhật: gọi hotline kèm mã đơn" (hotline lấy từ Cài đặt); chuyển thiếu thì hiện đã nhận / còn thiếu và QR theo số còn thiếu.
 - [ ] Cập nhật PAGE_MAP / COMPONENT_MAP / CHANGE_LOG.
 
 ## Task S3: Kiểm thử tích hợp

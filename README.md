@@ -69,8 +69,29 @@ Cửa hàng là nguồn gốc của khách, sản phẩm, đơn; chatbot giữ b
 - Sản phẩm admin thêm, sửa giá, đổi tồn kho: vài giây sau đồ thị và vector của chatbot được cập nhật theo (ai-bridge gọi `POST /api/v1/internal/kg/products` của chatbot bằng token dịch vụ `role: service`). Link sản phẩm bên chatbot là `${FRONTEND_URL}/products/SP…`.
 - Chạy bù hằng đêm (giờ Việt Nam): đơn đổi trong 25 giờ lúc 02:15, khách đổi trong 25 giờ lúc 02:30, đối chiếu toàn bộ khách lúc 02:45.
 - Lệnh tay: `npx nx run ai-bridge:replay-customers` (đối chiếu toàn bộ khách), `npx nx run ai-bridge:resync-products` (ghi lại toàn bộ sản phẩm và đẩy sang đồ thị). Mặc định chạy bên trong container `cosmetics-ai-bridge`; khi chạy bằng `nx serve` thêm `--configuration=local`.
-- Email lịch hẹn: khách đăng ký và xác minh email ở cửa hàng thì email đó thành email nhận lịch hẹn của chatbot. Tài khoản mẫu không được gán (có thể mang email của người thật).
+- Email lịch hẹn: chatbot ghi `notification_outbox` cùng transaction với lịch hẹn (đặt / đổi / huỷ); ai-bridge đọc outbox mỗi 5 giây (`AI_BRIDGE_OUTBOX_INTERVAL_MS`), phát Kafka `appointment-notification`, dịch vụ `mail` gửi tới email tài khoản cửa hàng của khách. Chatbot không tự gửi email.
 - Khi deploy: nếu đặt `CHATBOT_JWT_ISSUER` / `CHATBOT_JWT_AUDIENCE` ở cửa hàng thì phải đặt cùng giá trị `JWT_ISSUER` / `JWT_AUDIENCE` trong `.env` của chatbot, nếu không mọi token bị từ chối.
+
+## Cài đặt cửa hàng
+
+Thông tin cửa hàng (tên, địa chỉ, hotline, email, giờ mở cửa, link bản đồ), phí giao hàng, ngưỡng miễn phí giao, thời gian giữ đơn chờ chuyển khoản và giờ nhận lịch tư vấn do admin sửa ở **/admin/settings** (quyền `settings.manage`). Nguồn duy nhất là bảng `shop_settings` của catalog; các bên đọc:
+
+| Bên đọc                            | Cách đọc                       | Cache                                 | Khi chưa đọc được                         |
+| ---------------------------------- | ------------------------------ | ------------------------------------- | ----------------------------------------- |
+| frontend                           | `GET /api/v1/shop` (công khai) | 60 giây (HTTP) + 5 phút (React Query) | ẩn dòng thông tin, không hiện số cũ       |
+| order (phí ship, giữ đơn, hoá đơn) | TCP `catalog.settings.get`     | 60 giây                               | checkout báo `SETTINGS_UNAVAILABLE` (503) |
+| mail (người gửi, chân thư)         | TCP `catalog.settings.get`     | 60 giây                               | chỉ in tên người gửi                      |
+| chatbot (trả lời, nhận lịch)       | `GET {SHOP_API_URL}/shop`      | 5 phút                                | từ chối đặt lịch, báo chưa có thông tin   |
+
+Giá trị khởi tạo (lần đầu catalog chạy) chỉ nằm ở `apps/catalog/src/app/modules/settings/utils/settings-defaults.ts`. Khoá bí mật (SMTP, R2, JWT, SePay, Google) không có trên trang Cài đặt: vẫn ở `.env`.
+
+## Email
+
+Mọi email của LuxBerry (xác thực tài khoản, đơn hàng, lịch hẹn tư vấn) do dịch vụ `mail` gửi: Kafka → mẫu EJS (`apps/mail/src/assets/templates`) → nodemailer. Người gửi `"<tên cửa hàng>" <MAIL_SENDER_EMAIL>`, Reply-To là email cửa hàng trong Cài đặt. `MAIL_HOST` để trống thì thư vào Mailpit (http://localhost:8025); gửi thật qua Gmail: `MAIL_HOST=smtp.gmail.com`, `MAIL_PORT=587`, `MAIL_USER` = `MAIL_SENDER_EMAIL`, `MAIL_PASS` = app password.
+
+## Dọn dữ liệu thử
+
+`npm run data:cleanup-test` (chạy thử, chỉ in số lượng) rồi `npm run data:cleanup-test -- --apply`: xoá tài khoản thử (`@example.test`, mã > KH0400, chỉ role CUSTOMER) và mọi dấu vết của chúng ở cửa hàng, chatbot, R2; trả lại tồn kho của đơn thử. Không đụng khách mẫu KH0001–KH0400, tài khoản ADMIN/STAFF.
 
 ## Thử nhanh
 
