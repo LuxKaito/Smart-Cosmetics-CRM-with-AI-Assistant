@@ -9,7 +9,7 @@ export class AuthConfiguration {
   @IsNumber()
   REVOCATION_TTL: number;
 
-  /** Khoá bí mật dùng chung với Chatbot_V4 (JWT_SECRET của chatbot); để trống thì không ký được token chatbot. */
+  /** Khoá bí mật dùng chung với smart-cosmetics-chatbot (JWT_SECRET của chatbot); để trống thì không ký được token chatbot. */
   @IsString()
   CHATBOT_JWT_SECRET: string;
 

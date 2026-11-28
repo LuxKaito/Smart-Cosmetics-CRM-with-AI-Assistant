@@ -2,7 +2,7 @@
  * Nạp dữ liệu ban đầu cho user_access_db và Keycloak:
  *   - vai trò, quyền và bảng role_permissions;
  *   - một quản trị viên (SEED_ADMIN_EMAIL / SEED_ADMIN_PASSWORD) và một nhân viên (SEED_STAFF_EMAIL / SEED_STAFF_PASSWORD);
- *   - 400 khách hàng từ `${SEED_DIR}/customers.json` của Chatbot_V4, GIỮ NGUYÊN mã KH0001…KH0400 để hai hệ thống dùng
+ *   - 400 khách hàng từ `${SEED_DIR}/customers.json` của smart-cosmetics-chatbot, GIỮ NGUYÊN mã KH0001…KH0400 để hai hệ thống dùng
  *     chung mã khách; tài khoản Keycloak của họ có mật khẩu SEED_CUSTOMER_PASSWORD và email đã xác thực;
  *   - đẩy sequence customer_code_seq lên sau mã lớn nhất, nên khách đăng ký mới nhận mã từ KH0401.
  *
@@ -18,7 +18,7 @@ const path = require('node:path');
 const { Client } = require('pg');
 
 const ROOT = path.resolve(__dirname, '..', '..');
-const DEFAULT_SEED_DIR = path.resolve(ROOT, '..', 'Chatbot_V4', 'data', 'seed');
+const DEFAULT_SEED_DIR = path.resolve(ROOT, '..', 'smart-cosmetics-chatbot', 'data', 'seed');
 const CUSTOMER_CODE_SEQUENCE = 'customer_code_seq';
 const KEYCLOAK_CONCURRENCY = 8;
 const DB_CHUNK = 100;

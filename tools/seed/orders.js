@@ -1,5 +1,5 @@
 /**
- * Nạp 1429 đơn hàng lịch sử từ `${SEED_DIR}/orders.json` của Chatbot_V4 vào order_db, để backend và chatbot có cùng dữ liệu:
+ * Nạp 1429 đơn hàng lịch sử từ `${SEED_DIR}/orders.json` của smart-cosmetics-chatbot vào order_db, để backend và chatbot có cùng dữ liệu:
  *   - GIỮ NGUYÊN mã đơn DH000001…DH001429, mã khách KH…, mã SP…, số tiền, ngày đặt;
  *   - trạng thái và phương thức đổi theo bảng của bản hướng dẫn chung (Hoàn thành = DELIVERED, Ví MoMo = MOMO…);
  *   - mỗi đơn có order_items, một bản ghi payments và một dòng order_status_history;
@@ -18,7 +18,7 @@ const path = require('node:path');
 const { Client } = require('pg');
 
 const ROOT = path.resolve(__dirname, '..', '..');
-const DEFAULT_SEED_DIR = path.resolve(ROOT, '..', 'Chatbot_V4', 'data', 'seed');
+const DEFAULT_SEED_DIR = path.resolve(ROOT, '..', 'smart-cosmetics-chatbot', 'data', 'seed');
 /** Trùng tên với apps/order/src/app/modules/order/services/order-code.service.ts. */
 const ORDER_CODE_SEQUENCE = 'order_code_seq';
 const FIRST_GENERATED_NUMBER = 1430;

@@ -6,7 +6,7 @@ import {
   ProductUpsertedEvent,
 } from '@common/interfaces/queue/events.interface';
 
-// Bảng ánh xạ dữ liệu của cửa hàng sang các bảng của Chatbot_V4 (customers, products, orders, order_items).
+// Bảng ánh xạ dữ liệu của cửa hàng sang các bảng của smart-cosmetics-chatbot (customers, products, orders, order_items).
 // Cấu trúc bảng lấy từ migration 0001–0011 của chatbot và đã đối chiếu với database đang chạy.
 
 /** Chatbot chỉ kiểm đúng giá trị này trong mã (lịch sử mua, đồ thị, hạng thành viên); các trạng thái khác chỉ để đọc cho khách. */

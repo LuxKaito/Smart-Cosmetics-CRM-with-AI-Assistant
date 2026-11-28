@@ -18,7 +18,7 @@ Backend của cửa hàng mỹ phẩm LuxBerry: NestJS 11 microservices trong Nx
 
 Hạ tầng (`docker-compose.provider.yaml`): PostgreSQL 5434 (mỗi dịch vụ một database), Redis 6380, Keycloak 8180, Kafka 9092, Mailpit 8025 (hộp thư thử). Bảng cổng đầy đủ và lệnh tắt/bật khi trùng cổng với project khác: `docs/quy-uoc-dat-ten.md`, mục Cổng. Windows có thể giữ dải cổng 3307–3706 (`netsh int ipv4 show excludedportrange protocol=tcp`), nên cổng TCP nội bộ nằm ở 4401–4406.
 
-Ba repository chạy chung mạng Docker `cosmetics-net`: backend (repo này), frontend (`Smart-Cosmetics-Frontend/frontend_v2`), chatbot (`Chatbot_V4`).
+Ba repository chạy chung mạng Docker `cosmetics-net`: backend (repo này), frontend (`Smart-Cosmetics-Frontend/frontend_v2`), chatbot (`smart-cosmetics-chatbot`).
 
 Chatbot là một dịch vụ AI nằm sau BFF, không có giao diện và tài khoản riêng: khách chat bằng tài khoản cửa hàng (BFF xin token chatbot theo mã khách KH…), giao diện chat nằm trong frontend_v2. bff và ai-bridge nối với `api`, `postgres` của chatbot qua mạng riêng `cosmetics-chatbot-link` (tên `chatbot-api:8000`, `chatbot-postgres:5432`); không dùng chung `cosmetics-net` vì hai bên đều có dịch vụ tên `postgres` và `redis`. Trong `.env` của chatbot đặt `APP_ENV=production` (đóng các đường đăng nhập thử) và `BOOKING_NOTIFY_MODE=dry_run` khi phát triển: thư lịch hẹn của chatbot đi qua Gmail ra Internet thật, còn tài khoản mẫu mang email dạng gmail/yahoo.
 
@@ -44,7 +44,7 @@ npx nx run catalog:seed-content   # bài viết, banner
 
 Các lệnh nạp chạy lại nhiều lần không sinh trùng và không phát sự kiện Kafka (chatbot đã có sẵn các dòng này).
 
-Frontend: trong `Smart-Cosmetics-Frontend/frontend_v2` chạy `docker compose up -d --build`, mở http://localhost:3000. Chatbot: trong `Chatbot_V4` chạy `docker compose up -d` (API ở `localhost:8000` để thử trên máy; giao diện thử nghiệm cũ `web` nằm trong profile `standalone`, mặc định không chạy).
+Frontend: trong `Smart-Cosmetics-Frontend/frontend_v2` chạy `docker compose up -d --build`, mở http://localhost:3000. Chatbot: trong `smart-cosmetics-chatbot` chạy `docker compose up -d` (API ở `localhost:8000` để thử trên máy; giao diện thử nghiệm cũ `web` nằm trong profile `standalone`, mặc định không chạy).
 
 Một lệnh cho cả cửa hàng (hạ tầng → chatbot → 9 ứng dụng → frontend, chờ từng phần sẵn sàng): `npm run docker:start:everything` (thêm `-- --build` để build lại image backend và frontend từ code hiện tại), dừng: `npm run docker:stop:everything` (chỉ dừng, không xoá dữ liệu). Ba repo nằm cạnh nhau; để chỗ khác thì đặt `CHATBOT_DIR`, `FRONTEND_DIR`.
 

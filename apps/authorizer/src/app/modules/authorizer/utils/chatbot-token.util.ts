@@ -9,7 +9,7 @@ import {
 const SAFE_ID = /^[A-Za-z0-9_-]{1,128}$/;
 
 /**
- * Giá trị `sub` của token chatbot (Chatbot_V4/docs/api.md, "Token contract"): mã khách hàng với người đã đăng nhập,
+ * Giá trị `sub` của token chatbot (smart-cosmetics-chatbot/docs/api.md, "Token contract"): mã khách hàng với người đã đăng nhập,
  * `guest:<mã phiên>` với khách vãng lai. Chatbot coi mọi `sub` không bắt đầu bằng `guest` là mã khách hàng.
  */
 export const chatbotSubject = (request: CreateChatbotTokenTcpRequest): string | null => {

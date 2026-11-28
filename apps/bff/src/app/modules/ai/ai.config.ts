@@ -2,7 +2,7 @@ import { registerAs } from '@nestjs/config';
 
 const numberOf = (key: string, fallback: number): number => Number(process.env[key]) || fallback;
 
-/** Cấu hình riêng của module ai ở BFF (chuyển tiếp sang Chatbot_V4). */
+/** Cấu hình riêng của module ai ở BFF (chuyển tiếp sang smart-cosmetics-chatbot). */
 export const bffAiConfig = registerAs('bffAi', () => ({
   /** Địa chỉ gốc của chatbot, không kèm /api/v1. Trong mạng Docker chung là http://chatbot-api:8000. */
   chatbotUrl: (process.env['CHATBOT_URL'] || 'http://localhost:8001').replace(/\/+$/, ''),

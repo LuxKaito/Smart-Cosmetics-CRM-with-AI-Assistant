@@ -7,7 +7,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 const ROOT = resolve(import.meta.dirname, '..', '..');
-const CHATBOT_DIR = resolve(ROOT, process.env.CHATBOT_DIR ?? '../Chatbot_V4');
+const CHATBOT_DIR = resolve(ROOT, process.env.CHATBOT_DIR ?? '../smart-cosmetics-chatbot');
 const FRONTEND_DIR = resolve(ROOT, process.env.FRONTEND_DIR ?? '../Smart-Cosmetics-Frontend/frontend_v2');
 
 // Địa chỉ trên máy đọc từ .env của backend, giống compose.
@@ -70,7 +70,7 @@ const start = async () => {
   // Không bật profile standalone: giao diện thử nghiệm cũ của chatbot (có bộ chọn khách) không chạy.
   if (hasChatbot) compose('chatbot', CHATBOT_DIR, ['up', '-d', '--wait']);
   // --build: build lại image backend và frontend từ code hiện tại (image cũ không tự cập nhật theo code).
-  // Image chatbot rất lớn nên không build ở đây; khi đổi code chatbot: docker compose build api trong Chatbot_V4.
+  // Image chatbot rất lớn nên không build ở đây; khi đổi code chatbot: docker compose build api trong smart-cosmetics-chatbot.
   const build = process.argv.includes('--build') ? ['--build'] : [];
   compose('9 ứng dụng backend', ROOT, ['-f', 'docker-compose.local.yaml', 'up', '-d', ...build]);
   const hasFrontend = optional('frontend', FRONTEND_DIR, 'FRONTEND_DIR');

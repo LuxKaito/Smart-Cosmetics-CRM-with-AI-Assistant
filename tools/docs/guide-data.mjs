@@ -14,7 +14,7 @@ export const LANES = {
 
 export const OVERVIEW = {
   summary:
-    'LuxBerry gồm 3 repository chạy chung: **frontend_v2** (giao diện), **backend** (9 microservice NestJS) và **Chatbot_V4** (trợ lý AI). Trình duyệt chỉ nói chuyện với **BFF**; BFF gọi các dịch vụ bên trong qua TCP/gRPC; các dịch vụ báo cho nhau qua **Kafka**.',
+    'LuxBerry gồm 3 repository chạy chung: **frontend_v2** (giao diện), **backend** (9 microservice NestJS) và **smart-cosmetics-chatbot** (trợ lý AI). Trình duyệt chỉ nói chuyện với **BFF**; BFF gọi các dịch vụ bên trong qua TCP/gRPC; các dịch vụ báo cho nhau qua **Kafka**.',
   layers: [
     { name: 'Người dùng', boxes: [
       { lane: 'customer', title: 'Khách hàng', text: 'Mua hàng, thanh toán, chat với trợ lý' },
@@ -34,7 +34,7 @@ export const OVERVIEW = {
       { lane: 'infra', title: 'Redis', text: 'Cache, giới hạn tần suất' },
       { lane: 'infra', title: 'Keycloak', text: 'Đăng nhập, token' },
     ] },
-    { name: 'Trợ lý AI', boxes: [{ lane: 'ai', title: 'Chatbot_V4', text: 'FastAPI + LangGraph · Neo4j · PostgreSQL riêng · mô hình nhúng tiếng Việt' }] },
+    { name: 'Trợ lý AI', boxes: [{ lane: 'ai', title: 'smart-cosmetics-chatbot', text: 'FastAPI + LangGraph · Neo4j · PostgreSQL riêng · mô hình nhúng tiếng Việt' }] },
   ],
 };
 

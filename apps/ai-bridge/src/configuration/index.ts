@@ -21,7 +21,7 @@ class Configuration extends BaseConfiguration {
   KAFKA_CONFIG = new KafkaConfiguration();
 
   /**
-   * PostgreSQL của Chatbot_V4 (`CHATBOT_DB_*`, vai trò app_rw). Dùng thư viện `pg` trực tiếp, KHÔNG dùng TypeORM:
+   * PostgreSQL của smart-cosmetics-chatbot (`CHATBOT_DB_*`, vai trò app_rw). Dùng thư viện `pg` trực tiếp, KHÔNG dùng TypeORM:
    * cấu trúc bảng thuộc về chatbot (migration alembic của nó), dịch vụ này chỉ ghi dữ liệu.
    */
   @ValidateNested()

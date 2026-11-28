@@ -1,5 +1,5 @@
 /**
- * Nạp dữ liệu sản phẩm ban đầu cho catalog_db từ bộ dữ liệu của Chatbot_V4, để hai bên dùng cùng mã SP.
+ * Nạp dữ liệu sản phẩm ban đầu cho catalog_db từ bộ dữ liệu của smart-cosmetics-chatbot, để hai bên dùng cùng mã SP.
  *
  * Chạy:  npx nx run catalog:seed
  * hoặc:  node tools/seed/catalog-products.js [thư mục chứa products.xlsx và variants.json]
@@ -13,7 +13,7 @@ const ExcelJS = require('exceljs');
 const { Client } = require('pg');
 
 const ROOT = path.resolve(__dirname, '..', '..');
-const DEFAULT_SEED_DIR = path.resolve(ROOT, '..', 'Chatbot_V4', 'data', 'seed');
+const DEFAULT_SEED_DIR = path.resolve(ROOT, '..', 'smart-cosmetics-chatbot', 'data', 'seed');
 const CHUNK = 500;
 
 // ---------- hàm thuần ----------

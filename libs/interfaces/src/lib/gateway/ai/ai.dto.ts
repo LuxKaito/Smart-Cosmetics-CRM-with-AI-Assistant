@@ -1,8 +1,8 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
-// Các lớp dưới đây CHỈ để mô tả thân request trong Swagger. BFF chuyển nguyên thân sang Chatbot_V4 dưới dạng luồng,
+// Các lớp dưới đây CHỈ để mô tả thân request trong Swagger. BFF chuyển nguyên thân sang smart-cosmetics-chatbot dưới dạng luồng,
 // không đọc và không kiểm tra; chatbot là nơi kiểm tra và trả lỗi 422 theo khuôn { code, message } của nó.
-// Tên trường giữ đúng snake_case của chatbot (Chatbot_V4/docs/api.md).
+// Tên trường giữ đúng snake_case của chatbot (smart-cosmetics-chatbot/docs/api.md).
 
 export class AiChatStreamBodyDto {
   @ApiProperty({ description: 'Câu hỏi của khách, 1–2000 ký tự' })

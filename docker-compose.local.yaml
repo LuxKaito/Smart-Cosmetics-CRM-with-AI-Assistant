@@ -28,7 +28,7 @@ x-app-env: &app-env # development: TypeORM tự tạo bảng (synchronize) vì d
   AUTHORIZER_SERVICE_HOST: authorizer
   PDF_GENERATOR_SERVICE_HOST: pdf-generator
   MEDIA_SERVICE_HOST: media
-  # Chatbot_V4 chạy bằng compose riêng; bff và ai-bridge gọi nó qua mạng cosmetics-chatbot-link (khối x-chatbot-link).
+  # smart-cosmetics-chatbot chạy bằng compose riêng; bff và ai-bridge gọi nó qua mạng cosmetics-chatbot-link (khối x-chatbot-link).
   CHATBOT_URL: http://chatbot-api:8000
   CHATBOT_DB_HOST: chatbot-postgres
   CHATBOT_DB_PORT: 5432
@@ -157,7 +157,7 @@ networks:
   cosmetics:
     name: cosmetics-net
     external: true
-  # Mạng riêng giữa bff, ai-bridge và api, postgres của Chatbot_V4 (khai cùng tên trong compose của chatbot; compose
+  # Mạng riêng giữa bff, ai-bridge và api, postgres của smart-cosmetics-chatbot (khai cùng tên trong compose của chatbot; compose
   # nào chạy trước thì tạo). Tách khỏi cosmetics-net vì hai bên đều có dịch vụ tên postgres và redis.
   chatbot-link:
     name: cosmetics-chatbot-link

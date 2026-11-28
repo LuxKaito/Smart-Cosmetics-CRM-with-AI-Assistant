@@ -34,7 +34,7 @@ const constraintOf = (error: unknown): string | undefined =>
     : undefined;
 
 /**
- * Ghi vào PostgreSQL của Chatbot_V4 bằng vai trò app_rw. Chỉ INSERT và UPDATE theo khoá (KH, SP, DH), không bao giờ
+ * Ghi vào PostgreSQL của smart-cosmetics-chatbot bằng vai trò app_rw. Chỉ INSERT và UPDATE theo khoá (KH, SP, DH), không bao giờ
  * đổi cấu trúc bảng và không xoá dòng nào. Mọi lệnh đều lặp lại được: chạy lại với cùng dữ liệu thì không ghi gì
  * (điều kiện IS DISTINCT FROM), nên trigger updated_at của chatbot cũng không bị kích hoạt vô ích.
  */

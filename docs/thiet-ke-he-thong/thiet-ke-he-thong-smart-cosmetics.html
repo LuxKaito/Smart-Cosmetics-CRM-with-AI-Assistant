@@ -230,7 +230,7 @@
       </tr>
       <tr>
         <td>8.</td>
-        <td>Tích hợp Chatbot và Phân tích da (Chatbot_V4)</td>
+        <td>Tích hợp Chatbot và Phân tích da (smart-cosmetics-chatbot)</td>
       </tr>
       <tr>
         <td>9.</td>
@@ -260,8 +260,9 @@
 
     <h2>Thay đổi so với bản 2.0</h2>
     <div class="note">
-      <b>Chatbot thôi là sản phẩm thử nghiệm đứng riêng</b>: Chatbot_V4 trở thành một dịch vụ AI nằm sau BFF, không có
-      giao diện và tài khoản riêng. Khách chat bằng chính tài khoản cửa hàng; giao diện chat nằm trong frontend_v2.
+      <b>Chatbot thôi là sản phẩm thử nghiệm đứng riêng</b>: smart-cosmetics-chatbot trở thành một dịch vụ AI nằm sau
+      BFF, không có giao diện và tài khoản riêng. Khách chat bằng chính tài khoản cửa hàng; giao diện chat nằm trong
+      frontend_v2.
     </div>
     <ul>
       <li>
@@ -335,7 +336,7 @@
         <td>Hợp đồng API frontend đang gọi, quy tắc nghiệp vụ đang chạy.</td>
       </tr>
       <tr>
-        <td><code>Chatbot_V4</code> (mã nguồn, <code>docs/api.md</code>, migration 0001–0011)</td>
+        <td><code>smart-cosmetics-chatbot</code> (mã nguồn, <code>docs/api.md</code>, migration 0001–0011)</td>
         <td>API chatbot, phân tích da, quy tắc token, bảng dữ liệu.</td>
       </tr>
       <tr>
@@ -350,7 +351,8 @@
       Hệ thống là một cửa hàng mỹ phẩm trực tuyến có khách hàng, nhân viên bán hàng và quản trị viên, kèm trợ lý AI tư
       vấn sản phẩm và phân tích da. Backend được xây theo kiến trúc microservices bằng NestJS trong một Nx monorepo,
       theo cấu trúc và quy ước của khóa học "NestJS Microservices thực chiến". Chatbot và phân tích da
-      (<code>Chatbot_V4</code>, viết bằng Python) được giữ nguyên là một dịch vụ riêng và ghép vào qua cổng BFF.
+      (<code>smart-cosmetics-chatbot</code>, viết bằng Python) được giữ nguyên là một dịch vụ riêng và ghép vào qua cổng
+      BFF.
     </p>
 
     <h2>1.1 Tác nhân và chức năng</h2>
@@ -712,7 +714,7 @@ flowchart LR
   end
   subgraph AI["Dịch vụ AI"]
     BRIDGE["ai-bridge"]
-    CHAT["Chatbot_V4 · HTTP 8000"]
+    CHAT["smart-cosmetics-chatbot · HTTP 8000"]
     AIPG[("PostgreSQL chatbot")]
     NEO[("Neo4j")]
   end
@@ -842,7 +844,7 @@ flowchart LR
       </tr>
       <tr>
         <td>(không có)</td>
-        <td><b>Chatbot_V4</b></td>
+        <td><b>smart-cosmetics-chatbot</b></td>
         <td>Chatbot, phân tích da, tìm sản phẩm bằng ảnh, lịch tư vấn. Giữ nguyên mã Python.</td>
         <td>HTTP 8000 (SSE)</td>
         <td>PostgreSQL, Neo4j, Redis riêng</td>
@@ -876,7 +878,7 @@ flowchart LR
       </tr>
       <tr>
         <td>bff</td>
-        <td>Chatbot_V4</td>
+        <td>smart-cosmetics-chatbot</td>
         <td>HTTP, SSE</td>
         <td>Chuyển tiếp chatbot và phân tích da.</td>
       </tr>
@@ -1166,7 +1168,7 @@ flowchart LR
       </tr>
       <tr>
         <td>
-          <code>smart-cosmetics-ai</code><br /><span class="small">(thư mục <code>Chatbot_V4</code>)</span>
+          <code>smart-cosmetics-ai</code><br /><span class="small">(thư mục <code>smart-cosmetics-chatbot</code>)</span>
         </td>
         <td>Dịch vụ Python: chatbot, phân tích da.</td>
         <td>
@@ -1205,7 +1207,7 @@ flowchart LR
 Smart Cosmetics CRM with AI Assistant/     (thư mục cha, không phải repo git)
 ├── Smart-Cosmetics-Backend/               repo backend (Nx monorepo)
 ├── frontend_v2/                           repo frontend (Next.js)
-├── Chatbot_V4/                            repo AI (Python)
+├── smart-cosmetics-chatbot/                            repo AI (Python)
 ├── einvoice-backend-ref/                  mã khóa học để tham khảo, chỉ đọc
 └── docs/frontend-rules/                   quy tắc sửa frontend (chuyển vào repo frontend)</pre>
     <p class="small">
@@ -1309,9 +1311,9 @@ apps/order/src/
     <h2>5.6 Chạy hệ thống bằng Docker Compose</h2>
     <p>
       Chatbot và phân tích da <b>không</b> chuyển vào mã backend. Chúng là một dịch vụ Python duy nhất (container
-      <code>api</code> của Chatbot_V4) vì dùng chung mô hình, database, token và trí nhớ khách hàng; tách đôi không có
-      lợi. Mỗi repository giữ file compose của mình để từng phần tự chạy và tự kiểm thử được. Các file nối với nhau qua
-      một mạng Docker chung.
+      <code>api</code> của smart-cosmetics-chatbot) vì dùng chung mô hình, database, token và trí nhớ khách hàng; tách
+      đôi không có lợi. Mỗi repository giữ file compose của mình để từng phần tự chạy và tự kiểm thử được. Các file nối
+      với nhau qua một mạng Docker chung.
     </p>
     <table>
       <tr>
@@ -1334,7 +1336,7 @@ apps/order/src/
       </tr>
       <tr>
         <td><code>docker-compose.yml</code></td>
-        <td>AI (Chatbot_V4)</td>
+        <td>AI (smart-cosmetics-chatbot)</td>
         <td>
           <code>api</code> (chatbot và phân tích da), cùng Neo4j, PostgreSQL (cổng 5433) và Redis (cổng 6379) của riêng
           nó. Không bật dịch vụ <code>web</code> (trang thử nghiệm của chatbot) vì frontend chính dùng cổng 3000.
@@ -1872,7 +1874,7 @@ sequenceDiagram
   participant F as Frontend
   participant B as bff
   participant A as authorizer
-  participant C as Chatbot_V4
+  participant C as smart-cosmetics-chatbot
   K->>F: Nhập câu hỏi
   F->>B: POST /ai/chat/stream
   B->>A: Xin token chatbot
@@ -1993,8 +1995,8 @@ sequenceDiagram
         dòng đơn hàng trước khi nạp lại.
       </li>
       <li>
-        Dữ liệu sản phẩm ban đầu của catalog nạp từ chính bộ dữ liệu của chatbot (<code>Chatbot_V4/data/seed</code>) để
-        hai bên cùng mã SP ngay từ đầu.
+        Dữ liệu sản phẩm ban đầu của catalog nạp từ chính bộ dữ liệu của chatbot
+        (<code>smart-cosmetics-chatbot/data/seed</code>) để hai bên cùng mã SP ngay từ đầu.
       </li>
     </ul>
 
@@ -2117,7 +2119,7 @@ sequenceDiagram
         <td>Cache token (30 phút), bộ đếm giới hạn tần suất, cache danh mục, cache token chatbot.</td>
       </tr>
       <tr>
-        <td>Chatbot_V4</td>
+        <td>smart-cosmetics-chatbot</td>
         <td>Riêng</td>
         <td>PostgreSQL, Neo4j, Redis do chatbot quản lý (mục 7.6).</td>
       </tr>
@@ -2746,13 +2748,13 @@ erDiagram
       </li>
     </ul>
 
-    <h2>7.6 Cơ sở dữ liệu của Chatbot_V4 (đã có sẵn)</h2>
+    <h2>7.6 Cơ sở dữ liệu của smart-cosmetics-chatbot (đã có sẵn)</h2>
     <p>
       Các bảng dưới thuộc dịch vụ AI. ai-bridge ghi vào bốn bảng ở Hình 7.8; các bảng ở Hình 7.9 do chatbot tự quản lý.
       Sơ đồ theo migration 0001–0011 của chatbot, chỉ nêu cột chính.
     </p>
     <div class="tall">
-      <h2>7.6 (tiếp) Chatbot_V4 – khách hàng, sản phẩm, đơn hàng</h2>
+      <h2>7.6 (tiếp) smart-cosmetics-chatbot – khách hàng, sản phẩm, đơn hàng</h2>
       <div class="fig">
         <pre class="mermaid">
 erDiagram
@@ -2829,7 +2831,7 @@ erDiagram
     </div>
 
     <div class="tall">
-      <h2>7.6 (tiếp) Chatbot_V4 – lịch tư vấn, phân tích da, hội thoại</h2>
+      <h2>7.6 (tiếp) smart-cosmetics-chatbot – lịch tư vấn, phân tích da, hội thoại</h2>
       <div class="fig">
         <pre class="mermaid">
 erDiagram
@@ -2953,11 +2955,11 @@ erDiagram
     </table>
 
     <!-- ============================================================ -->
-    <h1>8. Tích hợp Chatbot và Phân tích da (Chatbot_V4)</h1>
+    <h1>8. Tích hợp Chatbot và Phân tích da (smart-cosmetics-chatbot)</h1>
     <h2>8.1 Cách ghép vào kiến trúc</h2>
     <p>
-      Chatbot_V4 là một microservice viết bằng ngôn ngữ khác, có cơ sở dữ liệu riêng, ở repository riêng. Nó không được
-      viết lại bằng NestJS. Hai đường ghép:
+      smart-cosmetics-chatbot là một microservice viết bằng ngôn ngữ khác, có cơ sở dữ liệu riêng, ở repository riêng.
+      Nó không được viết lại bằng NestJS. Hai đường ghép:
     </p>
     <ul>
       <li>
@@ -3375,7 +3377,7 @@ erDiagram
         <td><code>4214bdb</code></td>
         <td>
           Khóa học nạp JSON vào MongoDB. Viết lại <code>tools/seed</code> cho PostgreSQL: nạp vai trò và quyền; nạp sản
-          phẩm cho catalog từ <code>Chatbot_V4/data/seed</code>.
+          phẩm cho catalog từ <code>smart-cosmetics-chatbot/data/seed</code>.
         </td>
       </tr>
       <tr>
@@ -3732,8 +3734,8 @@ erDiagram
       </li>
       <li>
         Cần làm: đổi mật khẩu và thu hồi phiên các tài khoản quan trọng; tạo lại mọi khóa API và token có trên máy (đặc
-        biệt <code>.env</code> của Chatbot_V4, token Google OAuth, khóa SSH, token GitHub, khóa webhook SePay của CN1N);
-        quét toàn bộ máy.
+        biệt <code>.env</code> của smart-cosmetics-chatbot, token Google OAuth, khóa SSH, token GitHub, khóa webhook
+        SePay của CN1N); quét toàn bộ máy.
       </li>
       <li>Quy tắc về sau: mã tham khảo luôn để ngoài workspace Nx, và chỉ clone từ tài khoản của tác giả.</li>
     </ul>
@@ -3772,7 +3774,7 @@ erDiagram
         <td>Chưa có giao diện.</td>
         <td>
           Thêm trang chụp ảnh, câu hỏi, kết quả, routine. Lấy từ giao diện mẫu trong
-          <code>Chatbot_V4/frontend</code> (kèm MediaPipe và tệp mô hình khuôn mặt).
+          <code>smart-cosmetics-chatbot/frontend</code> (kèm MediaPipe và tệp mô hình khuôn mặt).
         </td>
       </tr>
       <tr>

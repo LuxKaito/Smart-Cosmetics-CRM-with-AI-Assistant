@@ -1,6 +1,6 @@
 // Thông điệp TCP do dịch vụ authorizer nhận. Thêm enum hay giá trị mới ngay trong file này.
 export enum AUTHORIZER {
-  /** Ký token HS256 ngắn hạn để BFF gọi Chatbot_V4 thay cho khách. */
+  /** Ký token HS256 ngắn hạn để BFF gọi smart-cosmetics-chatbot thay cho khách. */
   CREATE_CHATBOT_TOKEN = 'authorizer.create_chatbot_token',
   /** Đăng nhập bằng email và mật khẩu qua Keycloak; trả cặp token và người dùng đã xác thực. */
   LOGIN = 'authorizer.login',

@@ -12,7 +12,7 @@ import { AiIdentityService } from './services/ai-identity.service';
 import { AiProxyService } from './services/ai-proxy.service';
 
 /**
- * Chuyển tiếp nhóm /ai/* sang Chatbot_V4 qua HTTP (mục 8 của tài liệu thiết kế).
+ * Chuyển tiếp nhóm /ai/* sang smart-cosmetics-chatbot qua HTTP (mục 8 của tài liệu thiết kế).
  * Lưu ý cho main.ts: middleware `aiBodyPassthrough` phải được gắn cho tiền tố `/<prefix>/ai` trước khi Nest
  * đăng ký body parser, để thân request (ảnh tới khoảng 24 MB) được chuyển tiếp dạng luồng.
  */

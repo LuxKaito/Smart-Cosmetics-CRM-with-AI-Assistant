@@ -14,7 +14,7 @@ const parseMinutes = (value: string | undefined, fallback: number[]): number[] =
   return (minutes.length > 0 ? minutes : fallback).map((minute) => minute * 60_000);
 };
 
-/** Kết nối tới PostgreSQL của Chatbot_V4 bằng vai trò app_rw (`CHATBOT_DB_*`). */
+/** Kết nối tới PostgreSQL của smart-cosmetics-chatbot bằng vai trò app_rw (`CHATBOT_DB_*`). */
 export class ChatbotDbConfiguration {
   @IsString()
   @IsNotEmpty()
@@ -145,7 +145,7 @@ export class BridgeConfiguration {
   }
 }
 
-/** API của Chatbot_V4 mà ai-bridge gọi: cập nhật đồ thị tri thức cho các sản phẩm vừa đổi (Task 3.4). */
+/** API của smart-cosmetics-chatbot mà ai-bridge gọi: cập nhật đồ thị tri thức cho các sản phẩm vừa đổi (Task 3.4). */
 export class ChatbotApiConfiguration {
   /** `CHATBOT_URL` (dùng chung với BFF); trong Docker là http://chatbot-api:8000. */
   @IsString()

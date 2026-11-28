@@ -5,7 +5,7 @@
  * Chạy:  npx nx run catalog:seed-sales
  * hoặc:  node tools/seed/catalog-sales.js [thư mục chứa orders.json]
  *
- * Thư mục dữ liệu: tham số dòng lệnh, nếu không có thì biến `SEED_DIR`, nếu không có thì `../Chatbot_V4/data/seed`.
+ * Thư mục dữ liệu: tham số dòng lệnh, nếu không có thì biến `SEED_DIR`, nếu không có thì `../smart-cosmetics-chatbot/data/seed`.
  *
  * Quy tắc: số đã bán = tổng số lượng trong các đơn KHÔNG huỷ và KHÔNG trả hàng của orders.json
  *          + số đã chốt (COMMITTED) trong `stock_reservations` của các đơn KHÔNG nằm trong orders.json.
@@ -19,7 +19,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const ROOT = path.resolve(__dirname, '..', '..');
-const DEFAULT_SEED_DIR = path.resolve(ROOT, '..', 'Chatbot_V4', 'data', 'seed');
+const DEFAULT_SEED_DIR = path.resolve(ROOT, '..', 'smart-cosmetics-chatbot', 'data', 'seed');
 const CHUNK = 1000;
 
 // ---------- hàm thuần ----------
