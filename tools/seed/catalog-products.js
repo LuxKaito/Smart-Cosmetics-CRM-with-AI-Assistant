@@ -1,0 +1,371 @@
+/**
+ * Nạp dữ liệu sản phẩm ban đầu cho catalog_db từ bộ dữ liệu của Chatbot_V4, để hai bên dùng cùng mã SP.
+ *
+ * Chạy:  npx nx run catalog:seed
+ * hoặc:  node tools/seed/catalog-products.js [thư mục chứa products.xlsx và variants.json]
+ *
+ * Yêu cầu: PostgreSQL đang chạy và dịch vụ catalog đã khởi động ít nhất một lần (để tạo bảng).
+ * Chạy lại nhiều lần không sinh dữ liệu trùng: mọi thứ ghi theo kiểu "có thì cập nhật, chưa có thì thêm".
+ */
+const fs = require('node:fs');
+const path = require('node:path');
+const ExcelJS = require('exceljs');
+const { Client } = require('pg');
+
+const ROOT = path.resolve(__dirname, '..', '..');
+const DEFAULT_SEED_DIR = path.resolve(ROOT, '..', 'Chatbot_V4', 'data', 'seed');
+const CHUNK = 500;
+
+// ---------- hàm thuần ----------
+
+/** Giống `clean_text` của chatbot: chuẩn hoá NFC, gộp khoảng trắng; rỗng thì trả null. */
+const cleanText = (value) => {
+  if (value === null || value === undefined) return null;
+  const text = String(value).normalize('NFC').replace(/\s+/g, ' ').trim();
+  return text || null;
+};
+
+const slugify = (text) =>
+  String(text)
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/Đ/g, 'D')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+
+const toInt = (value) => {
+  if (value === null || value === undefined || value === '') return null;
+  const number = Number(String(value).replace(/[^\d.-]/g, ''));
+  return Number.isFinite(number) ? Math.round(number) : null;
+};
+
+const toBool = (value) => value === true || String(value).toLowerCase() === 'true' || value === 1 || value === '1';
+
+const cellValue = (cell) => {
+  const value = cell.value;
+  if (value && typeof value === 'object') {
+    if (value.text !== undefined) return value.text;
+    if (value.result !== undefined) return value.result;
+    if (Array.isArray(value.richText)) return value.richText.map((part) => part.text).join('');
+  }
+  return value;
+};
+
+/**
+ * Cấp mã SP đúng theo quy tắc của chatbot (`seeding/products.py`): bỏ dòng thiếu tên, bỏ trùng theo tên
+ * (giữ dòng đầu), đánh số SP000001 theo thứ tự xuất hiện.
+ */
+const assignCodes = (rows) => {
+  const seen = new Set();
+  const products = [];
+  for (const row of rows) {
+    const name = cleanText(row.product_name_vn);
+    if (!name || seen.has(name)) continue;
+    seen.add(name);
+    products.push({ ...row, product_name_vn: name, code: `SP${String(products.length + 1).padStart(6, '0')}` });
+  }
+  return products;
+};
+
+/**
+ * Dựng cây danh mục (tối đa 4 cấp) từ các cột category_level_1..4 của từng sản phẩm.
+ * Danh mục được nhận diện bằng CẢ ĐƯỜNG DẪN TÊN (có dấu), không phải bằng slug: "Trang Điểm Mặt" và "Trang Điểm Mắt"
+ * bỏ dấu ra cùng một slug nhưng là hai danh mục khác nhau. Slug trùng thì thêm hậu tố -2, -3 theo thứ tự xuất hiện.
+ *
+ * @returns categories: danh sách danh mục theo thứ tự xuất hiện; leafKeys[i]: khoá danh mục sâu nhất của sản phẩm thứ i
+ */
+const buildCategoryTree = (rows) => {
+  const byKey = new Map();
+  const usedSlugs = new Set();
+
+  const leafKeys = rows.map((row) => {
+    const names = [row.category_level_1, row.category_level_2, row.category_level_3, row.category_level_4].map(
+      cleanText,
+    );
+    let parent = null;
+    for (let level = 1; level <= names.length; level += 1) {
+      const name = names[level - 1];
+      if (!name) break;
+
+      const key = parent ? `${parent.key} > ${name}` : name;
+      let category = byKey.get(key);
+      if (!category) {
+        const baseSlug = [parent?.slug, slugify(name) || `danh-muc-${byKey.size + 1}`].filter(Boolean).join('-');
+        let slug = baseSlug;
+        for (let n = 2; usedSlugs.has(slug); n += 1) slug = `${baseSlug}-${n}`;
+        usedSlugs.add(slug);
+
+        category = { key, name, level, parentKey: parent ? parent.key : null, slug, sortOrder: byKey.size };
+        byKey.set(key, category);
+      }
+      parent = category;
+    }
+    return parent ? parent.key : null;
+  });
+
+  return { categories: [...byKey.values()], leafKeys };
+};
+
+// ---------- đọc tệp ----------
+
+const readProducts = async (file) => {
+  const workbook = new ExcelJS.Workbook();
+  await workbook.xlsx.readFile(file);
+  const sheet = workbook.worksheets[0];
+
+  const header = [];
+  sheet.getRow(1).eachCell({ includeEmpty: true }, (cell, column) => {
+    header[column] = String(cellValue(cell) ?? '').trim();
+  });
+
+  const rows = [];
+  sheet.eachRow((row, rowNumber) => {
+    if (rowNumber === 1) return;
+    const record = {};
+    header.forEach((name, column) => {
+      if (name) record[name] = cellValue(row.getCell(column)) ?? null;
+    });
+    rows.push(record);
+  });
+  return rows;
+};
+
+// ---------- ghi database ----------
+
+const insertRows = async (client, table, columns, rows, suffix = '') => {
+  for (let start = 0; start < rows.length; start += CHUNK) {
+    const chunk = rows.slice(start, start + CHUNK);
+    const values = [];
+    const placeholders = chunk.map((row, rowIndex) => {
+      row.forEach((value) => values.push(value));
+      return `(${columns.map((_, columnIndex) => `$${rowIndex * columns.length + columnIndex + 1}`).join(', ')})`;
+    });
+    await client.query(
+      `INSERT INTO ${table} (${columns.join(', ')}) VALUES ${placeholders.join(', ')} ${suffix}`,
+      values,
+    );
+  }
+};
+
+const idMap = async (client, table, key) => {
+  const result = await client.query(`SELECT id, ${key} AS key FROM ${table}`);
+  return new Map(result.rows.map((row) => [row.key, row.id]));
+};
+
+const main = async () => {
+  if (!process.env.CATALOG_DB_PASSWORD && fs.existsSync(path.join(ROOT, '.env'))) {
+    process.loadEnvFile(path.join(ROOT, '.env'));
+  }
+
+  const seedDir = path.resolve(process.argv[2] || process.env.CATALOG_SEED_DIR || DEFAULT_SEED_DIR);
+  const productsFile = path.join(seedDir, 'products.xlsx');
+  const variantsFile = path.join(seedDir, 'variants.json');
+  if (!fs.existsSync(productsFile)) throw new Error(`Không thấy ${productsFile}`);
+
+  const products = assignCodes(await readProducts(productsFile));
+  const variants = fs.existsSync(variantsFile) ? JSON.parse(fs.readFileSync(variantsFile, 'utf8')) : [];
+  console.log(`Đọc được ${products.length} sản phẩm, ${variants.length} biến thể từ ${seedDir}`);
+
+  const client = new Client({
+    host: process.env.CATALOG_DB_HOST || 'localhost',
+    port: Number(process.env.CATALOG_DB_PORT) || 5432,
+    user: process.env.CATALOG_DB_USERNAME,
+    password: process.env.CATALOG_DB_PASSWORD,
+    database: process.env.CATALOG_DB_NAME,
+  });
+  await client.connect();
+
+  try {
+    await client.query('BEGIN');
+
+    // 1. Loại da: một ô có thể chứa nhiều loại, cách nhau bằng dấu phẩy.
+    const skinTypesOf = (row) =>
+      (cleanText(row.skin_type) || '')
+        .split(',')
+        .map((name) => name.trim())
+        .filter(Boolean);
+    const skinTypeNames = [...new Set(products.flatMap(skinTypesOf))];
+    await insertRows(
+      client,
+      'skin_types',
+      ['name'],
+      skinTypeNames.map((name) => [name]),
+      'ON CONFLICT (name) DO NOTHING',
+    );
+    const skinTypeIds = await idMap(client, 'skin_types', 'name');
+
+    // 2. Thương hiệu.
+    const brandRows = new Map();
+    for (const row of products) {
+      const name = cleanText(row.brand);
+      if (name && !brandRows.has(name))
+        brandRows.set(name, [name, slugify(name) || `brand-${brandRows.size + 1}`, cleanText(row.origin)]);
+    }
+    const usedBrandSlugs = new Set();
+    for (const brand of brandRows.values()) {
+      let slug = brand[1];
+      for (let n = 2; usedBrandSlugs.has(slug); n += 1) slug = `${brand[1]}-${n}`;
+      usedBrandSlugs.add(slug);
+      brand[1] = slug;
+    }
+    await insertRows(
+      client,
+      'brands',
+      ['name', 'slug', 'origin_country'],
+      [...brandRows.values()],
+      'ON CONFLICT (name) DO NOTHING',
+    );
+    const brandIds = await idMap(client, 'brands', 'name');
+
+    // 3. Danh mục. Ghi từng cấp một để cấp con tìm được id của cấp cha.
+    const { categories, leafKeys } = buildCategoryTree(products);
+    const slugByKey = new Map(categories.map((category) => [category.key, category.slug]));
+    for (let level = 1; level <= 4; level += 1) {
+      const known = await idMap(client, 'categories', 'slug');
+      const rows = categories
+        .filter((category) => category.level === level)
+        .map((category) => [
+          known.get(slugByKey.get(category.parentKey)) ?? null,
+          category.name,
+          category.slug,
+          level,
+          category.sortOrder,
+        ]);
+      await insertRows(
+        client,
+        'categories',
+        ['parent_id', 'name', 'slug', 'level', 'sort_order'],
+        rows,
+        'ON CONFLICT (slug) DO UPDATE SET name = EXCLUDED.name, parent_id = EXCLUDED.parent_id, level = EXCLUDED.level, sort_order = EXCLUDED.sort_order',
+      );
+    }
+    const categoryIds = await idMap(client, 'categories', 'slug');
+
+    // 4. Sản phẩm.
+    const productColumns = [
+      'code',
+      'name',
+      'name_en',
+      'slug',
+      'brand_id',
+      'category_id',
+      'sale_price',
+      'original_price',
+      'stock_quantity',
+      'sold_count',
+      'rating_avg',
+      'review_count',
+      'volume',
+      'origin',
+      'benefits',
+      'short_description',
+      'description',
+      'ingredients',
+      'usage_instructions',
+      'is_active',
+    ];
+    const productRows = products.map((row, index) => [
+      row.code,
+      row.product_name_vn,
+      cleanText(row.product_name_en),
+      `${slugify(row.product_name_vn).slice(0, 280)}-${row.code.toLowerCase()}`,
+      brandIds.get(cleanText(row.brand)) ?? null,
+      categoryIds.get(slugByKey.get(leafKeys[index])) ?? null,
+      toInt(row.sale_price) ?? 0,
+      toInt(row.original_price),
+      toInt(row.stock_quantity) ?? 0,
+      toInt(row.sold_count) ?? 0,
+      // Điểm và số lượt đánh giá là số dẫn xuất từ bảng reviews; dữ liệu nguồn là số mô phỏng nên không nạp.
+      0,
+      0,
+      cleanText(row.volume),
+      cleanText(row.origin),
+      cleanText(row.benefits),
+      cleanText(row.highlights),
+      row.description ? String(row.description).trim() : null,
+      row.full_ingredients ? String(row.full_ingredients).trim() : cleanText(row.main_ingredients),
+      row.usage_instructions ? String(row.usage_instructions).trim() : null,
+      row.is_active === null ? true : toBool(row.is_active),
+    ]);
+    // Khi chạy lại, không ghi đè các số do hệ thống tự duy trì (tồn kho, đã bán, đánh giá).
+    const KEEP_ON_RERUN = ['code', 'stock_quantity', 'sold_count', 'rating_avg', 'review_count'];
+    const updates = productColumns
+      .filter((column) => !KEEP_ON_RERUN.includes(column))
+      .map((column) => `${column} = EXCLUDED.${column}`);
+    await insertRows(
+      client,
+      'products',
+      productColumns,
+      productRows,
+      `ON CONFLICT (code) DO UPDATE SET ${updates.join(', ')}, updated_at = now()`,
+    );
+    const productIds = await idMap(client, 'products', 'code');
+    const seededIds = products.map((row) => productIds.get(row.code));
+
+    // 5. Loại da, ảnh, biến thể của các sản phẩm vừa nạp: xoá phần cũ rồi ghi lại. Ảnh có public_id (đã tải lên
+    //    R2 qua trang quản trị) được giữ nguyên.
+    await client.query('DELETE FROM product_skin_types WHERE product_id = ANY($1::bigint[])', [seededIds]);
+    await client.query('DELETE FROM product_images WHERE product_id = ANY($1::bigint[]) AND public_id IS NULL', [
+      seededIds,
+    ]);
+    await client.query('DELETE FROM product_variants WHERE product_id = ANY($1::bigint[])', [seededIds]);
+
+    const skinTypeLinks = products.flatMap((row) =>
+      [...new Set(skinTypesOf(row))].map((name) => [productIds.get(row.code), skinTypeIds.get(name)]),
+    );
+    await insertRows(client, 'product_skin_types', ['product_id', 'skin_type_id'], skinTypeLinks);
+
+    const imageRows = products.flatMap((row) => {
+      const urls = (row.image_urls ? String(row.image_urls).split('|') : [row.image_url])
+        .map((url) => (url ? String(url).trim() : ''))
+        .filter(Boolean);
+      return [...new Set(urls)].map((url, index) => [productIds.get(row.code), url, index, index === 0]);
+    });
+    await insertRows(client, 'product_images', ['product_id', 'url', 'sort_order', 'is_primary'], imageRows);
+
+    const productIdBySource = new Map(
+      products
+        .filter((row) => row.source_product_id)
+        .map((row) => [String(row.source_product_id), productIds.get(row.code)]),
+    );
+    const variantRows = variants
+      .filter((variant) => productIdBySource.has(String(variant.source_product_id)) && cleanText(variant.variant_title))
+      .map((variant) => [
+        productIdBySource.get(String(variant.source_product_id)),
+        cleanText(variant.variant_title).slice(0, 255),
+        cleanText(variant.sku),
+        toInt(variant.sale_price),
+        toInt(variant.original_price),
+        Math.max(0, toInt(variant.inventory_quantity) ?? 0),
+        cleanText(variant.image_url),
+      ]);
+    await insertRows(
+      client,
+      'product_variants',
+      ['product_id', 'title', 'sku', 'sale_price', 'original_price', 'stock_quantity', 'image_url'],
+      variantRows,
+    );
+
+    await client.query('COMMIT');
+    console.log(
+      `Xong: ${productRows.length} sản phẩm, ${brandRows.size} thương hiệu, ${categories.length} danh mục, ` +
+        `${skinTypeNames.length} loại da, ${imageRows.length} ảnh, ${variantRows.length} biến thể.`,
+    );
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    await client.end();
+  }
+};
+
+if (require.main === module) {
+  main().catch((error) => {
+    console.error(`Nạp dữ liệu thất bại: ${error.message}`);
+    process.exit(1);
+  });
+}
+
+module.exports = { assignCodes, buildCategoryTree, cleanText, slugify };

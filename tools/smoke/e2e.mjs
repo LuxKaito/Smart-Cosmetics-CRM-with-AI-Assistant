@@ -1,0 +1,401 @@
+// Thử toàn bộ hệ thống từ đầu tới cuối qua BFF thật (mặc định BFF_PUBLIC_URL, http://localhost:3300), với mọi dịch vụ đang chạy
+// (docker compose -f docker-compose.provider.yaml up -d && docker compose -f docker-compose.local.yaml up -d).
+//
+// Dùng:  node tools/smoke/e2e.mjs
+//
+// Kịch bản:
+//  1. khách vãng lai thêm giỏ → đăng ký → đọc thư xác thực trong Mailpit → xác thực → đăng nhập (giỏ được gộp)
+//  2. yêu thích (lấy thông tin sản phẩm từ catalog) → tóm tắt thanh toán → đặt đơn COD (catalog giữ hàng thật)
+//  3. đặt đơn SEPAY → xem mã QR → giả lập SePay gửi webhook có chữ ký → đơn chuyển "đã thanh toán"
+//  4. nhân viên xác nhận đơn COD (hoá đơn PDF tải lên media) → đang giao → đã giao → khách đánh giá sản phẩm
+//  5. quản trị viên xem tổng quan, sản phẩm, khoản tiền chưa khớp; nhân viên không xác nhận được đơn chờ thanh toán;
+//     bài viết HTML được làm sạch, gỡ xuất bản thì 404; banner BRAND và bộ lọc sản phẩm có ở API công khai
+//  6. chatbot qua BFF (SSE, token chatbot do authorizer ký) → thư đơn hàng trong Mailpit → dữ liệu đã sang database chatbot
+// Dữ liệu thử để lại cả hai phía (khách "Khách thử E2E", email e2e-…@example.test) để hai bên vẫn khớp nhau.
+// Script không in mật khẩu, token hay cookie.
+import { spawnSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
+import { existsSync, readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { resolve } from 'node:path';
+
+const root = resolve(import.meta.dirname, '..', '..');
+const env = { ...process.env };
+const envFile = resolve(root, '.env');
+if (existsSync(envFile)) {
+  for (const line of readFileSync(envFile, 'utf8').split(/\r?\n/)) {
+    const m = /^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)\s*$/.exec(line);
+    if (m && env[m[1]] === undefined) env[m[1]] = m[2].replace(/^["']|["']$/g, '');
+  }
+}
+const require = createRequire(resolve(root, 'package.json'));
+const { Client } = require('pg');
+
+const BFF = env.SMOKE_BFF_URL || env.BFF_PUBLIC_URL || 'http://localhost:3300';
+const BASE = `${BFF}/${env.GLOBAL_PREFIX || 'api/v1'}`;
+const MAILPIT = `http://localhost:${env.MAILPIT_UI_PORT || 8025}`;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+let failures = 0;
+const check = (name, ok, detail = '') => {
+  if (!ok) failures += 1;
+  console.log(`${ok ? 'OK  ' : 'FAIL'} ${name}${detail ? ' → ' + detail : ''}`);
+  return ok;
+};
+const brief = (r) => `${r.status} ${r.json?.data?.code ?? r.json?.message ?? ''}`.trim();
+
+/** Trình duyệt tối giản: giữ cookie giữa các lời gọi. */
+class Session {
+  cookies = new Map();
+  headers(extra = {}) {
+    const headers = { ...extra };
+    if (this.cookies.size) headers.Cookie = [...this.cookies].map(([k, v]) => `${k}=${v}`).join('; ');
+    return headers;
+  }
+  keep(response) {
+    for (const cookie of response.headers.getSetCookie()) {
+      const [pair, ...attributes] = cookie.split(';');
+      const index = pair.indexOf('=');
+      const name = pair.slice(0, index).trim();
+      const value = pair.slice(index + 1);
+      const expired = attributes.some((a) => /^\s*(max-age=0|expires=thu, 01 jan 1970)/i.test(a));
+      if (!value || expired) this.cookies.delete(name);
+      else this.cookies.set(name, value);
+    }
+  }
+  async call(method, path, body) {
+    const response = await fetch(BASE + path, {
+      method,
+      headers: this.headers({ 'Content-Type': 'application/json' }),
+      body: body === undefined ? undefined : JSON.stringify(body),
+      redirect: 'manual',
+    });
+    this.keep(response);
+    let json = null;
+    try {
+      json = await response.json();
+    } catch {
+      /* không có thân JSON */
+    }
+    return { status: response.status, json, data: json?.data };
+  }
+  /** Đọc luồng SSE tới hết, trả các sự kiện và thời điểm (ms) nhận sự kiện đầu và cuối. */
+  async stream(path, body) {
+    const started = Date.now();
+    const response = await fetch(BASE + path, {
+      method: 'POST',
+      headers: this.headers({ 'Content-Type': 'application/json', Accept: 'text/event-stream' }),
+      body: JSON.stringify(body),
+    });
+    this.keep(response);
+    const events = [];
+    const times = [];
+    if (!response.ok || !response.body) return { status: response.status, events, times, text: await response.text() };
+    const decoder = new TextDecoder();
+    let buffer = '';
+    for await (const chunk of response.body) {
+      buffer += decoder.decode(chunk, { stream: true });
+      let index;
+      while ((index = buffer.indexOf('\n\n')) >= 0) {
+        const block = buffer.slice(0, index);
+        buffer = buffer.slice(index + 2);
+        const event = /^event:\s*(.+)$/m.exec(block)?.[1]?.trim() ?? 'message';
+        const data = block
+          .split('\n')
+          .filter((l) => l.startsWith('data:'))
+          .map((l) => l.slice(5).trim())
+          .join('\n');
+        events.push({ event, data });
+        times.push(Date.now() - started);
+      }
+    }
+    return { status: response.status, events, times };
+  }
+}
+
+const login = async (session, email, password) => session.call('POST', '/auth/login', { email, password });
+
+const mailpitSearch = async (query) => {
+  const response = await fetch(`${MAILPIT}/api/v1/search?query=${encodeURIComponent(query)}&limit=50`);
+  return response.ok ? (await response.json()).messages ?? [] : [];
+};
+const mailpitText = async (id) => {
+  const response = await fetch(`${MAILPIT}/api/v1/message/${id}`);
+  const message = await response.json();
+  return `${message.Text ?? ''}\n${message.HTML ?? ''}`;
+};
+const waitFor = async (fn, { timeoutMs = 30_000, everyMs = 1000 } = {}) => {
+  const until = Date.now() + timeoutMs;
+  for (;;) {
+    const value = await fn();
+    if (value) return value;
+    if (Date.now() > until) return value;
+    await sleep(everyMs);
+  }
+};
+
+const chatbotDb = () =>
+  new Client({
+    host: env.CHATBOT_DB_HOST || 'localhost',
+    port: Number(env.CHATBOT_DB_PORT || 5433),
+    user: env.CHATBOT_DB_USERNAME,
+    password: env.CHATBOT_DB_PASSWORD,
+    database: env.CHATBOT_DB_NAME,
+  });
+
+// =====================================================================================================
+console.log(`BFF: ${BASE}`);
+const tag = randomBytes(3).toString('hex');
+const email = `e2e-${tag}@example.test`;
+const password = `E2e!${randomBytes(6).toString('hex')}`;
+const customer = new Session();
+
+// ---------- 1. giỏ của khách vãng lai, đăng ký, xác thực email, đăng nhập ----------
+console.log('\n# 1. Đăng ký và đăng nhập');
+const productList = await customer.call('GET', '/products?limit=12&inStock=true&sort=-soldCount');
+const products = (productList.data?.items ?? []).filter((p) => Number(p.stock) >= 3);
+check('danh sách sản phẩm còn hàng', products.length >= 2, `${products.length} sản phẩm`);
+const [p1, p2] = products;
+
+const guestAdd = await customer.call('POST', '/cart/items', { productId: p1._id, quantity: 1 });
+check('khách vãng lai thêm giỏ (cookie cart_token)', [200, 201].includes(guestAdd.status) && customer.cookies.has('cart_token'), brief(guestAdd));
+
+const register = await customer.call('POST', '/auth/register', { email, password, name: `Khách thử E2E ${tag}` });
+check('đăng ký', [200, 201].includes(register.status), brief(register));
+
+const verifyMail = await waitFor(async () => (await mailpitSearch(`to:"${email}"`))[0]);
+check('thư xác thực tới Mailpit', Boolean(verifyMail), verifyMail?.Subject ?? 'không thấy thư');
+const verifyToken = verifyMail ? /verify-email\?token=([A-Za-z0-9._~%-]+)/.exec(await mailpitText(verifyMail.ID))?.[1] : undefined;
+check('thư có liên kết xác thực', Boolean(verifyToken));
+const verify = await customer.call('GET', `/auth/verify-email?token=${verifyToken}`);
+check('xác thực email', verify.status === 200, brief(verify));
+
+const customerLogin = await login(customer, email, password);
+const customerCode = customerLogin.data?.user?.customerCode ?? customerLogin.data?.user?.customer_code;
+check('đăng nhập khách', customerLogin.status === 200 && customer.cookies.has('access_token'), `${brief(customerLogin)} mã ${customerCode}`);
+const me = await customer.call('GET', '/auth/me');
+check('/auth/me', me.status === 200 && me.data?.user?.email === email, brief(me));
+
+const cartAfterLogin = await customer.call('GET', '/cart');
+const cartCodes = (cartAfterLogin.data?.cart?.items ?? []).map((i) => i.productId?._id ?? i.productId);
+check('giỏ vãng lai được gộp sau đăng nhập', cartCodes.includes(p1._id), JSON.stringify(cartCodes));
+
+// ---------- 2. yêu thích, tóm tắt thanh toán, đơn COD ----------
+console.log('\n# 2. Yêu thích và đơn COD');
+await customer.call('POST', `/auth/favorites/${p2._id}`);
+const favorites = await customer.call('GET', '/auth/favorites');
+const favorite = (favorites.data?.items ?? []).find((p) => p._id === p2._id);
+check('yêu thích kèm thông tin sản phẩm từ catalog', Boolean(favorite?.name), favorite?.name ?? brief(favorites));
+
+const before = await customer.call('GET', `/products/${p1._id}`);
+const stockBefore = Number(before.data?.product?.stock);
+await customer.call('PATCH', `/cart/items/${p1._id}`, { quantity: 2 });
+const address = {
+  fullName: `Khách thử E2E ${tag}`,
+  phone: '0901234567',
+  province: 'Thành phố Hồ Chí Minh',
+  district: 'Quận 1',
+  ward: 'Phường Bến Nghé',
+  addressLine: '1 Đường thử nghiệm',
+};
+const summary = await customer.call('GET', `/checkout/summary?province=${encodeURIComponent(address.province)}`);
+check(
+  'tóm tắt thanh toán tính ở server',
+  summary.status === 200 && summary.data?.total > 0 && summary.data?.availablePaymentMethods?.includes('SEPAY'),
+  `${brief(summary)} tổng ${summary.data?.total}`,
+);
+
+const cod = await customer.call('POST', '/orders', { shippingAddress: address, paymentMethod: 'COD', note: 'Đơn thử E2E' });
+const codCode = cod.data?.order?.orderCode;
+check('đặt đơn COD (saga + catalog giữ hàng thật)', [200, 201].includes(cod.status) && /^DH\d{6}$/.test(codCode ?? ''), `${brief(cod)} ${codCode} ${cod.data?.successUrl ?? ''}`);
+const after = await customer.call('GET', `/products/${p1._id}`);
+check('tồn khả dụng giảm đúng số đã giữ', Number(after.data?.product?.stock) === stockBefore - 2, `${stockBefore} → ${after.data?.product?.stock}`);
+const cartEmpty = await customer.call('GET', '/cart');
+check('giỏ được xoá sau khi đặt', (cartEmpty.data?.cart?.items ?? []).length === 0);
+
+// ---------- 3. đơn SEPAY và webhook ----------
+console.log('\n# 3. Thanh toán SePay');
+await customer.call('POST', '/cart/items', { productId: p2._id, quantity: 1 });
+const sepay = await customer.call('POST', '/orders', { shippingAddress: address, paymentMethod: 'SEPAY' });
+const sepayCode = sepay.data?.order?.orderCode;
+check('đặt đơn SEPAY', [200, 201].includes(sepay.status) && Boolean(sepay.data?.paymentUrl), `${brief(sepay)} ${sepayCode} ${sepay.data?.paymentUrl ?? ''}`);
+const payment = await customer.call('GET', `/payments/orders/${sepayCode}`);
+check(
+  'thông tin thanh toán có mã QR và nội dung chuyển khoản LB… (mã thanh toán)',
+  payment.status === 200 && /^https:\/\/qr\.sepay\.vn\/img\?/.test(payment.data?.qrUrl ?? '') && payment.data?.transferContent === 'LB' + sepayCode.slice(2),
+  `${brief(payment)} ${payment.data?.status} còn ${payment.data?.remainingAmount ?? payment.data?.amount}`,
+);
+const simulate = spawnSync(process.execPath, [resolve(root, 'tools/dev/sepay-simulate.mjs'), sepayCode, '--url', `${BASE}/webhooks/sepay`], {
+  cwd: root,
+  encoding: 'utf8',
+});
+check('webhook SePay có chữ ký được nhận', simulate.status === 0 && /"success":\s*true/.test(simulate.stdout), simulate.stdout.trim().split('\n').pop());
+const paid = await waitFor(async () => {
+  const r = await customer.call('GET', `/payments/orders/${sepayCode}`);
+  return r.data?.status === 'PAID' ? r : null;
+}, { timeoutMs: 15_000 });
+check('đơn SEPAY chuyển PAID', Boolean(paid), paid ? `${paid.data.orderStatus}` : 'chưa PAID');
+
+// ---------- 4. nhân viên xử lý đơn COD, khách đánh giá ----------
+console.log('\n# 4. Nhân viên xử lý đơn và đánh giá');
+const staff = new Session();
+const staffLogin = await login(staff, env.SEED_STAFF_EMAIL, env.SEED_STAFF_PASSWORD);
+check('đăng nhập nhân viên', staffLogin.status === 200, brief(staffLogin));
+const staffList = await staff.call('GET', `/staff/orders?search=${codCode}`);
+check('nhân viên tìm thấy đơn', (staffList.data?.items ?? []).some((o) => o.orderCode === codCode), brief(staffList));
+const confirm = await staff.call('PATCH', `/staff/orders/${codCode}/confirm`);
+const invoiceUrl = confirm.data?.order?.invoiceUrl;
+check('xác nhận đơn (saga: PDF → media)', confirm.status === 200 && Boolean(invoiceUrl), `${brief(confirm)} ${invoiceUrl ?? ''}`);
+if (invoiceUrl) {
+  const pdf = await fetch(invoiceUrl.replace(/^https?:\/\/[^/]+/, BFF));
+  const head = Buffer.from(await pdf.arrayBuffer()).subarray(0, 5).toString();
+  check('tải hoá đơn PDF qua /files', pdf.ok && head === '%PDF-', `${pdf.status} ${head}`);
+}
+const shipping = await staff.call('PATCH', `/staff/orders/${codCode}/status`, { orderStatus: 'SHIPPING' });
+check('chuyển đang giao', shipping.status === 200, brief(shipping));
+const delivered = await staff.call('PATCH', `/staff/orders/${codCode}/status`, { orderStatus: 'DELIVERED' });
+check('chuyển đã giao', delivered.status === 200 && delivered.data?.order?.paymentStatus === 'PAID', `${brief(delivered)} ${delivered.data?.order?.paymentStatus}`);
+const forbidden = await customer.call('GET', '/staff/orders');
+check('khách gọi API nhân viên bị chặn', forbidden.status === 403, brief(forbidden));
+
+// catalog chốt phần giữ hàng khi nhận sự kiện DELIVERED qua Kafka; đánh giá cần khách đã mua.
+const eligible = await waitFor(async () => {
+  const r = await customer.call('GET', `/reviews/products/${p1._id}`);
+  return r.data?.eligibility?.canReview ? r : null;
+});
+check('khách đủ điều kiện đánh giá sau khi đơn đã giao', Boolean(eligible));
+const review = await customer.call('POST', `/reviews/products/${p1._id}`, { rating: 5, comment: 'Sản phẩm dùng tốt (đánh giá thử E2E).' });
+check('gửi đánh giá', [200, 201].includes(review.status), `${brief(review)} ${JSON.stringify(review.data?.summary ?? {})}`);
+const publicReviews = await new Session().call('GET', `/reviews/products/${p1._id}`);
+check('danh sách đánh giá công khai không lộ email', !JSON.stringify(publicReviews.json ?? {}).includes('@'));
+
+// ---------- 5. quản trị ----------
+console.log('\n# 5. Quản trị');
+const admin = new Session();
+const adminLogin = await login(admin, env.SEED_ADMIN_EMAIL, env.SEED_ADMIN_PASSWORD);
+check('đăng nhập quản trị', adminLogin.status === 200, brief(adminLogin));
+const overview = await admin.call('GET', '/admin/overview?preset=30d');
+check(
+  'tổng quan quản trị (order + catalog + user-access)',
+  overview.status === 200 && overview.data?.totalOrders > 0 && !(overview.data?.unavailable ?? []).length,
+  `${brief(overview)} đơn ${overview.data?.totalOrders} doanh thu ${overview.data?.totalRevenue} thiếu ${JSON.stringify(overview.data?.unavailable ?? [])}`,
+);
+const adminProducts = await admin.call('GET', '/admin/products?limit=2');
+check('danh sách sản phẩm quản trị', adminProducts.status === 200 && adminProducts.data?.stats?.total >= 2288, `${brief(adminProducts)} ${adminProducts.data?.stats?.total}`);
+const unmatched = await admin.call('GET', '/admin/payments/unmatched');
+check('danh sách tiền về chưa khớp', unmatched.status === 200, brief(unmatched));
+const staffOverview = await staff.call('GET', '/staff/overview');
+check('tổng quan nhân viên', staffOverview.status === 200 && staffOverview.data?.customers?.total >= 400, `${brief(staffOverview)} khách ${staffOverview.data?.customers?.total}`);
+
+// Đơn chờ thanh toán: nhân viên không xác nhận được (chỉ hệ thống chuyển khi nhận tiền); khách tự huỷ để trả hàng.
+await customer.call('POST', '/cart/items', { productId: p2._id, quantity: 1 });
+const unpaid = await customer.call('POST', '/orders', { shippingAddress: address, paymentMethod: 'SEPAY' });
+const unpaidCode = unpaid.data?.order?.orderCode;
+const confirmUnpaid = await staff.call('PATCH', `/staff/orders/${unpaidCode}/confirm`);
+check('nhân viên không xác nhận được đơn chờ thanh toán', confirmUnpaid.status >= 400 && confirmUnpaid.status < 500, brief(confirmUnpaid));
+const cancelUnpaid = await customer.call('PATCH', `/orders/${unpaidCode}/cancel`, { reason: 'Huỷ đơn thử E2E' });
+check('khách huỷ đơn chờ thanh toán', cancelUnpaid.status === 200, brief(cancelUnpaid));
+
+// Bài viết HTML: làm sạch khi lưu, gỡ xuất bản thì trang công khai trả 404.
+const postSlug = `e2e-bai-viet-${tag}`;
+const created = await admin.call('POST', '/admin/content/posts', {
+  type: 'NEWS',
+  title: `Bài thử E2E ${tag}`,
+  slug: postSlug,
+  contentFormat: 'HTML',
+  status: 'PUBLISHED',
+  content: '<p>Xin chào</p><script>alert(1)</script><img src="/a.png" onerror="alert(1)">',
+});
+const postId = created.data?.post?._id;
+const savedHtml = created.data?.post?.content ?? '';
+check('bài HTML được làm sạch khi lưu', [200, 201].includes(created.status) && savedHtml.includes('Xin chào') && !/script|onerror/i.test(savedHtml), `${brief(created)} ${savedHtml}`);
+const publicPost = await new Session().call('GET', `/content/posts/${postSlug}`);
+check('bài đã xuất bản xem được công khai, không có script', publicPost.status === 200 && !/script|onerror/i.test(publicPost.data?.post?.content ?? ''), brief(publicPost));
+await admin.call('PUT', `/admin/content/posts/${postId}`, { status: 'DRAFT' });
+const draftPost = await new Session().call('GET', `/content/posts/${postSlug}`);
+check('gỡ xuất bản → trang công khai 404', draftPost.status === 404, brief(draftPost));
+const removed = await admin.call('DELETE', `/admin/content/posts/${postId}`);
+check('xoá bài thử', removed.status === 200, brief(removed));
+const brands = await new Session().call('GET', '/content/banners?position=BRAND');
+check('banner BRAND có ở API công khai (dải thương hiệu trang chủ)', brands.status === 200 && (brands.data?.items ?? []).length > 0, `${(brands.data?.items ?? []).length} banner`);
+const filters = await new Session().call('GET', '/products/filters');
+check('bộ lọc sản phẩm từ catalog', filters.status === 200 && filters.data?.brands?.length > 0 && filters.data?.skinTypes?.length > 0, `${filters.data?.brands?.length} thương hiệu, ${filters.data?.skinTypes?.length} loại da`);
+
+// ---------- 6. chatbot, thư, đồng bộ sang chatbot ----------
+console.log('\n# 6. Chatbot, thư, đồng bộ');
+const chat = await customer.stream('/ai/chat/stream', { message: 'Bạn tư vấn giúp mình kem chống nắng cho da dầu nhé' });
+const kinds = [...new Set(chat.events.map((e) => e.event))];
+check('chat SSE qua BFF (khách đã đăng nhập)', chat.status === 200 && chat.events.length > 1, `${chat.status} ${chat.events.length} sự kiện [${kinds.join(', ')}] ${chat.times[0] ?? '-'}–${chat.times.at(-1) ?? '-'} ms ${chat.text ?? ''}`);
+const guestChat = await new Session().stream('/ai/chat/stream', { message: 'Xin chào' });
+check('chat SSE qua BFF (khách vãng lai)', guestChat.status === 200 && guestChat.events.length > 1, `${guestChat.status} ${guestChat.events.length} sự kiện`);
+
+// Chatbot là dịch vụ của cửa hàng: một tài khoản, link sản phẩm của cửa hàng, không có đường đăng nhập thử.
+const chatbotMe = await customer.call('GET', '/ai/auth/me');
+check(
+  'chatbot nhận đúng tài khoản cửa hàng (/ai/auth/me)',
+  chatbotMe.status === 200 && chatbotMe.json?.customer_id === customerCode && chatbotMe.json?.is_guest === false,
+  `${chatbotMe.status} ${JSON.stringify(chatbotMe.json)}`,
+);
+const shopUrl = (env.FRONTEND_URL || 'http://localhost:3000').replace(/\/+$/, '');
+const parseData = (text) => {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
+};
+const cardLinks = chat.events
+  .filter((e) => e.event === 'products')
+  .flatMap((e) => (parseData(e.data)?.items ?? []).map((item) => item.product_url));
+// Trợ lý không phải lượt nào cũng gợi ý sản phẩm; khi không có thẻ, kiểm tra chắc chắn nằm ở bước database chatbot bên dưới.
+check(
+  'thẻ sản phẩm của chatbot dẫn về trang cửa hàng',
+  cardLinks.every((link) => typeof link === 'string' && link.startsWith(`${shopUrl}/products/SP`)),
+  cardLinks.length ? `${cardLinks.length} thẻ, ví dụ ${cardLinks[0]}` : 'bỏ qua: lượt chat này không có thẻ sản phẩm',
+);
+const [memory, appointments, guestAppointments] = await Promise.all([
+  customer.call('GET', '/ai/memory'),
+  customer.call('GET', '/ai/appointments'),
+  new Session().call('GET', '/ai/appointments'),
+]);
+check(
+  'trí nhớ và lịch hẹn của khách qua BFF; khách vãng lai không xem được',
+  memory.status === 200 && Array.isArray(memory.json) && appointments.status === 200 && Array.isArray(appointments.json) && guestAppointments.status === 401,
+  `memory ${memory.status}, appointments ${appointments.status}, vãng lai ${guestAppointments.status}`,
+);
+const chatbotDirect = (env.CHATBOT_URL || 'http://localhost:8000').replace(/\/+$/, '');
+const devLogin = await fetch(`${chatbotDirect}/api/v1/auth/dev-login`, { method: 'POST' }).catch(() => null);
+check('chatbot không mở đường đăng nhập thử (APP_ENV=production)', devLogin?.status === 404, `${devLogin?.status ?? 'không gọi được'}`);
+
+const orderMails = await waitFor(async () => {
+  const list = await mailpitSearch(`to:"${email}"`);
+  return list.length >= 4 ? list : null;
+}, { timeoutMs: 20_000 });
+const subjects = (orderMails ?? (await mailpitSearch(`to:"${email}"`))).map((m) => m.Subject);
+check('thư đặt đơn, thanh toán, xác nhận, giao hàng tới Mailpit', subjects.length >= 4, `${subjects.length} thư: ${subjects.join(' | ')}`);
+
+const db = chatbotDb();
+await db.connect();
+try {
+  const synced = await waitFor(async () => {
+    const c = await db.query('SELECT customer_id, full_name FROM customers WHERE customer_id = $1', [customerCode]);
+    const o = await db.query('SELECT order_id, status, payment_method FROM orders WHERE order_id = ANY($1) ORDER BY order_id', [[codCode, sepayCode]]);
+    return c.rows.length && o.rows.length === 2 && o.rows.some((r) => r.status === 'Hoàn thành') ? { c: c.rows, o: o.rows } : null;
+  }, { timeoutMs: 30_000, everyMs: 2000 });
+  check('ai-bridge ghi khách và đơn mới sang database chatbot', Boolean(synced), synced ? JSON.stringify(synced.o) : 'chưa thấy');
+  const counts = await db.query('SELECT (SELECT count(*) FROM customers) AS customers, (SELECT count(*) FROM orders) AS orders, (SELECT count(*) FROM products) AS products');
+  console.log('     database chatbot:', JSON.stringify(counts.rows[0]));
+  const offSite = await db.query('SELECT count(*)::int AS n FROM products WHERE product_url IS NULL OR product_url NOT LIKE $1', [`${shopUrl}/products/SP%`]);
+  check('mọi link sản phẩm bên chatbot là trang của cửa hàng', offSite.rows[0].n === 0, `${offSite.rows[0].n} link ngoài cửa hàng`);
+} finally {
+  await db.end();
+}
+
+await customer.call('POST', '/auth/logout');
+const afterLogout = await customer.call('GET', '/auth/me');
+check('đăng xuất', afterLogout.status === 401, brief(afterLogout));
+
+console.log(`\n${failures ? `${failures} bước LỖI` : 'Tất cả các bước đạt'} (khách ${customerCode}, đơn ${codCode}, ${sepayCode})`);
+// Để thử tiếp trên trình duyệt bằng chính khách thử này (email @example.test, mật khẩu ngẫu nhiên dùng một lần).
+if (process.env.E2E_PRINT_CREDENTIALS === '1') console.log(`Đăng nhập khách thử: ${email} / ${password}`);
+process.exitCode = failures ? 1 : 0;
