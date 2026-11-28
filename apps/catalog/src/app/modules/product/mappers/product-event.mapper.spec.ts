@@ -1,0 +1,71 @@
+import { Product } from '../entities/product.entity';
+import { toProductUpsertedEvent } from './product-event.mapper';
+
+const product = (over: Partial<Product> = {}): Product =>
+  Object.assign(new Product(), {
+    id: '10',
+    code: 'SP000010',
+    name: 'Phấn Bắt Sáng Cheeryep',
+    nameEn: 'Pillow Gem Highlighting Powder',
+    brand: { name: 'Cheeryep' },
+    origin: 'Trung Quốc',
+    salePrice: 245000,
+    originalPrice: 350000,
+    stockQuantity: 7,
+    reservedQuantity: 3,
+    soldCount: 4,
+    isActive: true,
+    skinTypes: [
+      { id: 1, name: 'Da dầu/Hỗn hợp dầu' },
+      { id: 2, name: 'Da nhạy cảm' },
+    ],
+    images: [
+      { url: 'https://cdn/2.png', sortOrder: 1, isPrimary: false },
+      { url: 'https://cdn/1.png', sortOrder: 0, isPrimary: true },
+    ],
+    ...over,
+  });
+
+describe('toProductUpsertedEvent', () => {
+  it('gửi nhóm danh mục là cấp 2 và danh mục là cấp sâu nhất', () => {
+    const event = toProductUpsertedEvent(product(), ['Sức Khỏe - Làm Đẹp', 'Trang Điểm', 'Trang Điểm Mặt', 'Tạo Khối']);
+
+    expect(event).toEqual({
+      code: 'SP000010',
+      name: 'Phấn Bắt Sáng Cheeryep',
+      nameEn: 'Pillow Gem Highlighting Powder',
+      brand: 'Cheeryep',
+      origin: 'Trung Quốc',
+      categoryGroup: 'Trang Điểm',
+      category: 'Tạo Khối',
+      skinType: 'Da dầu/Hỗn hợp dầu, Da nhạy cảm',
+      salePrice: 245000,
+      originalPrice: 350000,
+      stockQuantity: 7,
+      soldCount: 4,
+      isActive: true,
+      imageUrl: 'https://cdn/1.png',
+    });
+  });
+
+  it('sản phẩm chỉ có danh mục cấp 1 hoặc cấp 2 thì hai trường trùng nhau; không có danh mục thì null', () => {
+    expect(toProductUpsertedEvent(product(), ['Sức Khỏe - Làm Đẹp', 'Trang Điểm'])).toMatchObject({
+      categoryGroup: 'Trang Điểm',
+      category: 'Trang Điểm',
+    });
+    expect(toProductUpsertedEvent(product(), ['Sức Khỏe - Làm Đẹp'])).toMatchObject({
+      categoryGroup: 'Sức Khỏe - Làm Đẹp',
+      category: 'Sức Khỏe - Làm Đẹp',
+    });
+    expect(toProductUpsertedEvent(product(), [])).toMatchObject({ categoryGroup: null, category: null });
+  });
+
+  it('thiếu thương hiệu, loại da, ảnh thì gửi null', () => {
+    expect(
+      toProductUpsertedEvent(
+        product({ brand: null, skinTypes: [], images: [], originalPrice: null, isActive: false }),
+        [],
+      ),
+    ).toMatchObject({ brand: null, skinType: null, imageUrl: null, originalPrice: null, isActive: false });
+  });
+});

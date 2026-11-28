@@ -1,0 +1,136 @@
+import { HttpStatus, Injectable } from '@nestjs/common';
+import { ERROR_CODE } from '@common/constants/enum/error-code.enum';
+import {
+  ProductDetailResponseDto,
+  ProductFiltersResponseDto,
+  ProductListQueryDto,
+  ProductListResponseDto,
+} from '@common/interfaces/gateway/product/product.dto';
+import {
+  GetProductsByCodesTcpRequest,
+  LowStockProductTcpResponse,
+  LowStockTcpRequest,
+} from '@common/interfaces/tcp/contracts/catalog.contract';
+import { CatalogProductSnapshotTcpResponse } from '@common/interfaces/tcp/product';
+import { rpcError } from '@common/utils/rpc.util';
+import { toLowStockProduct, toProductSnapshot } from '../mappers/product-snapshot.mapper';
+import { toProductResponse } from '../mappers/product.mapper';
+import { ProductRepository } from '../repositories/product.repository';
+import { CategoryIndex } from '../utils/category-index';
+import { toBrandOptions, toSkinTypeOptions } from '../utils/product-filters.util';
+import {
+  clampLimit,
+  clampPage,
+  parseProductCodes,
+  parseSort,
+  searchTerms,
+  toPagination,
+} from '../utils/product-query.util';
+import { CategoryService } from './category.service';
+
+/** Frontend gọi "category" cho danh mục cấp 1–2 và "subcategory" cho cấp 3–4. */
+const CATEGORY_LEVELS = [1, 2];
+const SUBCATEGORY_LEVELS = [3, 4];
+
+/** Một giỏ hàng hay một đơn không bao giờ tới con số này; chặn để một lời gọi sai không kéo cả bảng sản phẩm. */
+const MAX_CODES_PER_CALL = 500;
+const DEFAULT_LOW_STOCK_THRESHOLD = 10;
+const DEFAULT_LOW_STOCK_LIMIT = 5;
+const MAX_LOW_STOCK_LIMIT = 100;
+
+@Injectable()
+export class ProductService {
+  constructor(
+    private readonly productRepository: ProductRepository,
+    private readonly categoryService: CategoryService,
+  ) {}
+
+  async getList(query: ProductListQueryDto): Promise<ProductListResponseDto> {
+    const index = await this.categoryService.getIndex();
+    const page = clampPage(query.page);
+    const limit = clampLimit(query.limit);
+
+    const [products, total] = await this.productRepository.findPage({
+      categoryIds: ProductService.resolveCategoryIds(index, query.category, query.subcategory),
+      brand: query.brand,
+      skinType: query.skin_type,
+      minPrice: query.minPrice,
+      maxPrice: query.maxPrice,
+      inStock: query.inStock,
+      isActive: true,
+      terms: searchTerms(query.search),
+      rankByName: !query.sort,
+      sort: parseSort(query.sort),
+      page,
+      limit,
+    });
+
+    return {
+      items: products.map((product) => toProductResponse(product, index.chainOf(product.categoryId))),
+      pagination: toPagination(page, limit, total),
+    };
+  }
+
+  async getOne(codeOrSlug: string): Promise<ProductDetailResponseDto> {
+    const product = await this.productRepository.findActiveByCodeOrSlug(String(codeOrSlug ?? '').trim());
+    if (!product) {
+      throw rpcError(ERROR_CODE.PRODUCT_NOT_FOUND, HttpStatus.NOT_FOUND);
+    }
+
+    const index = await this.categoryService.getIndex();
+    return { product: toProductResponse(product, index.chainOf(product.categoryId)) };
+  }
+
+  /**
+   * Thương hiệu và loại da cho bộ lọc công khai, kèm số sản phẩm đang bán (cùng điều kiện `isActive` với `getList`).
+   * Lựa chọn không còn sản phẩm đang bán bị bỏ để khách không chọn phải bộ lọc rỗng.
+   */
+  async getFilters(): Promise<ProductFiltersResponseDto> {
+    const [brandRows, skinTypeRows] = await Promise.all([
+      this.productRepository.activeBrandCounts(),
+      this.productRepository.activeSkinTypeCounts(),
+    ]);
+    return { brands: toBrandOptions(brandRows), skinTypes: toSkinTypeOptions(skinTypeRows) };
+  }
+
+  /**
+   * Giá, tồn, tên, ảnh hiện tại của các mã SP, theo đúng thứ tự mã được hỏi. Mã không tồn tại thì không có trong
+   * kết quả; sản phẩm đã ẩn vẫn được trả kèm `isActive = false`.
+   */
+  async getByCodes(request: GetProductsByCodesTcpRequest): Promise<CatalogProductSnapshotTcpResponse[]> {
+    const codes = parseProductCodes(request, MAX_CODES_PER_CALL);
+
+    const products = await this.productRepository.findByCodes(codes);
+    const byCode = new Map(products.map((product) => [product.code, product]));
+    return codes.flatMap((code) => {
+      const product = byCode.get(code);
+      return product ? [toProductSnapshot(product)] : [];
+    });
+  }
+
+  async getLowStock(request: LowStockTcpRequest): Promise<LowStockProductTcpResponse[]> {
+    const threshold = Number.isFinite(request?.threshold) ? Math.trunc(request.threshold) : DEFAULT_LOW_STOCK_THRESHOLD;
+    const limit = Number.isFinite(request?.limit) ? Math.trunc(request.limit) : DEFAULT_LOW_STOCK_LIMIT;
+
+    const products = await this.productRepository.findLowStock(
+      Math.max(0, threshold),
+      Math.min(MAX_LOW_STOCK_LIMIT, Math.max(1, limit)),
+    );
+    return products.map(toLowStockProduct);
+  }
+
+  /**
+   * Tên danh mục frontend gửi -> danh sách id cần lọc. `undefined` nghĩa là không lọc theo danh mục;
+   * mảng rỗng nghĩa là tên không khớp danh mục nào.
+   */
+  private static resolveCategoryIds(
+    index: CategoryIndex,
+    category: string | undefined,
+    subcategory: string | undefined,
+  ): string[] | undefined {
+    const underCategory = category ? index.idsUnder(category, CATEGORY_LEVELS) : undefined;
+    if (!subcategory) return underCategory;
+
+    return index.idsUnder(subcategory, SUBCATEGORY_LEVELS, underCategory);
+  }
+}
