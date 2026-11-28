@@ -10,8 +10,10 @@ import { StatisticsOverviewTcpRequest, StatisticsOverviewTcpResponse } from '@co
 import { BffOrderConfig, bffOrderConfig } from '../../order/client/bff-order.config';
 import { OrderClient } from '../../order/client/order.client';
 
-/** Ngưỡng "tồn kho thấp" của trang tổng quan (mục 6.10: 5 sản phẩm tồn kho từ 10 trở xuống). */
-export const LOW_STOCK_THRESHOLD = 10;
+/**
+ * Số sản phẩm "tồn kho thấp" của trang tổng quan (mục 6.10). Ngưỡng tồn kho không nằm ở BFF: catalog tự dùng
+ * `inventory.lowStockThreshold` của trang Cài đặt khi yêu cầu không gửi `threshold`.
+ */
 export const LOW_STOCK_LIMIT = 5;
 
 /**
@@ -55,7 +57,7 @@ export class OverviewSourcesService {
       this.catalogClient,
       'catalog',
       TCP_REQUEST_MESSAGE.CATALOG.PRODUCT_GET_LOW_STOCK,
-      { threshold: LOW_STOCK_THRESHOLD, limit: LOW_STOCK_LIMIT },
+      { limit: LOW_STOCK_LIMIT },
       processId,
     );
   }

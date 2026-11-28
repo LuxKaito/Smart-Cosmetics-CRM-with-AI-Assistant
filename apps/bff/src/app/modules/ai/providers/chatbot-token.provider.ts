@@ -37,7 +37,8 @@ const identityLabel = (identity: ChatbotIdentity): string =>
 
 /**
  * Nguồn token dùng để gọi chatbot. Tách thành lớp trừu tượng để phần chuyển tiếp không biết token từ đâu ra;
- * bản chạy thật duy nhất là AuthorizerChatbotTokenProvider. BFF không giữ khoá ký của chatbot.
+ * bản chạy thật duy nhất là AuthorizerChatbotTokenProvider. BFF không ký token chatbot: khoá dùng chung
+ * (`CHATBOT_JWT_SECRET`) chỉ được BFF dùng để XÁC MINH token khách mà chatbot chuyển tiếp ở `/internal/booking/*`.
  */
 export abstract class ChatbotTokenProvider {
   abstract getToken(identity: ChatbotIdentity, processId?: string): Promise<string>;

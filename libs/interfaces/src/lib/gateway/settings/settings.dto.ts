@@ -200,8 +200,8 @@ export class ShippingSettingsDto {
       'Các cách viết tên tỉnh tính là nội thành (phí innerHcmFee, số ngày innerDays). So trên chuỗi đã bỏ dấu, viết ' +
       'thường, ký tự khác chữ và số coi như khoảng trắng. Mục CÓ khoảng trắng (nhiều từ, ví dụ "Hồ Chí Minh") khớp ' +
       'khi tên tỉnh đã bỏ hết khoảng trắng CHỨA mục đã bỏ khoảng trắng ("hochiminh"); mục KHÔNG có khoảng trắng (một ' +
-      'từ, ví dụ "SG") phải trùng nguyên một từ của tên tỉnh, để không khớp nhầm tỉnh khác. Đúng luật isHcmProvince ' +
-      'của order trước khi đưa lên Cài đặt.',
+      'từ, ví dụ "SG") phải trùng nguyên một từ của tên tỉnh, để không khớp nhầm tỉnh khác (isInnerProvince của ' +
+      'order).',
   })
   innerProvinces: string[];
 

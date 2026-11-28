@@ -41,7 +41,8 @@ export interface StockOperationTcpResponse {
 
 /** catalog.product.get_low_stock. */
 export interface LowStockTcpRequest {
-  threshold: number;
+  /** Bỏ trống: catalog dùng `inventory.lowStockThreshold` của trang Cài đặt (cách BFF gọi). */
+  threshold?: number;
   limit: number;
 }
 

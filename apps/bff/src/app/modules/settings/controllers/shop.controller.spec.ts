@@ -33,7 +33,10 @@ const settings: ShopSettingsDto = {
     leadMinutes: 120,
     maxDaysAhead: 14,
     maxActivePerCustomer: 2,
-    services: [],
+    services: [
+      { code: 'soi_da', name: 'Soi da', minutes: 30, description: '', prepare: [], active: true },
+      { code: 'tam_ngung', name: 'Tạm ngừng', minutes: 45, description: '', prepare: [], active: false },
+    ],
   },
   loyalty: { tiers: [{ name: 'Thành viên', minSpent: 0 }] },
   inventory: { lowStockThreshold: 10, bestSellerMinSold: 10 },
@@ -42,12 +45,22 @@ const settings: ShopSettingsDto = {
 };
 
 describe('toPublicShopInfo', () => {
-  it('chỉ có shop, shipping, booking: không lộ payment, updatedBy', () => {
+  it('chỉ có shop, shipping, booking, payment.methods: không lộ holdMinutes, loyalty, inventory, updatedBy', () => {
     expect(toPublicShopInfo(settings)).toEqual({
       shop: settings.shop,
       shipping: settings.shipping,
-      booking: settings.booking,
+      booking: { ...settings.booking, services: [settings.booking.services[0]] },
+      payment: { methods: { cod: true, sepay: true } },
     });
+  });
+
+  it('chỉ trả dịch vụ tư vấn đang nhận lịch (active)', () => {
+    expect(toPublicShopInfo(settings).booking.services.map((service) => service.code)).toEqual(['soi_da']);
+  });
+
+  it('phương thức đã tắt vẫn có mặt với giá trị false để frontend ẩn đúng nút', () => {
+    const codOnly = { ...settings, payment: { holdMinutes: 30, methods: { cod: true, sepay: false } } };
+    expect(toPublicShopInfo(codOnly).payment).toEqual({ methods: { cod: true, sepay: false } });
   });
 });
 

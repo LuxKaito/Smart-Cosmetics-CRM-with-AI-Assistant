@@ -10,11 +10,19 @@ import { ResponseDto } from '@common/interfaces/gateway/response.interface';
 import { TcpClient } from '@common/interfaces/tcp/common/tcp-client.interface';
 import { SettingsGetTcpRequest, ShopSettingsTcpResponse } from '@common/interfaces/tcp/settings';
 
-/** Phần công khai của cài đặt: bỏ payment, updatedAt, updatedBy. Chọn từng nhóm để trường mới không tự lộ ra ngoài. */
+/**
+ * Phần công khai của cài đặt: bỏ `payment.holdMinutes`, `loyalty`, `inventory`, `updatedAt`, `updatedBy`;
+ * `booking.services` chỉ giữ dịch vụ đang nhận lịch (`active`). Chọn từng nhóm, từng trường để trường mới không tự lộ
+ * ra ngoài.
+ */
 export const toPublicShopInfo = (settings: ShopSettingsDto): PublicShopInfoDto => ({
   shop: settings.shop,
   shipping: settings.shipping,
-  booking: settings.booking,
+  booking: {
+    ...settings.booking,
+    services: (settings.booking?.services ?? []).filter((service) => service.active),
+  },
+  payment: { methods: { cod: settings.payment.methods.cod, sepay: settings.payment.methods.sepay } },
 });
 
 /** Thông tin cửa hàng cho frontend và chatbot: tên, địa chỉ, hotline, phí giao hàng, giờ nhận lịch tư vấn. */

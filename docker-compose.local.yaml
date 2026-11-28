@@ -70,7 +70,7 @@ services:
           memory: 384M
     ports:
       - '127.0.0.1:${PORT:-3300}:3300'
-    depends_on: [authorizer, user-access, catalog, order, media]
+    depends_on: [authorizer, user-access, catalog, order, media, booking]
 
   authorizer:
     <<: *app
