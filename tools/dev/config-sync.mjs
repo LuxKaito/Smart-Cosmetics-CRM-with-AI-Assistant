@@ -1,6 +1,7 @@
 // Cấu hình dùng chung của LuxBerry: các giá trị mà backend, chatbot và frontend BẮT BUỘC giống nhau nằm ở MỘT file
 // `.env.shared` (thư mục gốc backend, không commit; mẫu: .env.shared.example). Lệnh này chép chúng vào .env của từng
 // repo theo đúng tên biến repo đó dùng. Giá trị chỉ một bên dùng thì vẫn để ở .env của repo đó.
+// Thông tin cửa hàng và giá trị nghiệp vụ (phí ship, giữ đơn, giờ nhận lịch) KHÔNG ở đây: trang Cài đặt của admin quản lý.
 //
 // Dùng:  npm run config:check   (so sánh, không ghi; lệch thì thoát mã 1)
 //        npm run config:sync    (ghi .env.shared vào .env của 3 repo; npm run docker:start:everything tự chạy)
@@ -20,10 +21,6 @@ const TARGETS = {
 
 /** Biến dùng chung → tên biến ở từng repo (không có nghĩa là repo đó không dùng). */
 export const SHARED = [
-  { key: 'SHOP_NAME', note: 'Tên cửa hàng (hoá đơn, email, trợ lý AI)', backend: 'SHOP_NAME', chatbot: 'SHOP_NAME' },
-  { key: 'SHOP_ADDRESS', note: 'Địa chỉ cửa hàng', backend: 'SHOP_ADDRESS', chatbot: 'SHOP_ADDRESS' },
-  { key: 'SHOP_PHONE', note: 'Hotline', backend: 'SHOP_PHONE', chatbot: 'SHOP_HOTLINE' },
-  { key: 'SHOP_EMAIL', note: 'Email liên hệ của cửa hàng', backend: 'SHOP_EMAIL', chatbot: 'SHOP_EMAIL' },
   { key: 'FRONTEND_URL', note: 'Địa chỉ cửa hàng mà khách mở', backend: 'FRONTEND_URL', chatbot: 'FRONTEND_URL' },
   {
     key: 'BFF_PUBLIC_URL',

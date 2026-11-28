@@ -27,7 +27,8 @@
     "docker:tunnel:url": "node tools/dev/tunnel-url.mjs",
     "docker:tunnel:stop": "docker compose -f docker-compose.local.yaml --profile tunnel stop tunnel",
     "config:check": "node tools/dev/config-sync.mjs",
-    "config:sync": "node tools/dev/config-sync.mjs --write"
+    "config:sync": "node tools/dev/config-sync.mjs --write",
+    "data:cleanup-test": "node tools/dev/cleanup-test-data.mjs"
   },
   "private": true,
   "dependencies": {
