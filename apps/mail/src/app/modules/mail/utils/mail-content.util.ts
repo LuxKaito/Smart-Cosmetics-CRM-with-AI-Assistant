@@ -295,6 +295,18 @@ const APPOINTMENT_KINDS: Record<
     intro: 'lịch hẹn của bạn đã được huỷ theo yêu cầu.',
     footerReason: 'huỷ lịch tư vấn',
   },
+  // Thư nhắc của dịch vụ booking; mẫu chi tiết (và thư huỷ do nhân viên, cancelledBy = staff) làm ở Task B2.
+  reminder: {
+    subject: 'Nhắc lịch hẹn',
+    statusLabel: 'Sắp tới lịch tư vấn',
+    pillFg: '#C2386A',
+    pillBg: '#FDE6EE',
+    dotBg: '#E0457B',
+    dot: '◷',
+    headline: () => ['Bạn có lịch tư vấn sắp tới'],
+    intro: 'cửa hàng xin nhắc lịch hẹn sắp tới của bạn.',
+    footerReason: 'đặt lịch tư vấn',
+  },
 };
 
 /** Một dòng của bảng thông tin lịch hẹn; `struck`: gạch ngang (giờ cũ, giờ đã huỷ). */

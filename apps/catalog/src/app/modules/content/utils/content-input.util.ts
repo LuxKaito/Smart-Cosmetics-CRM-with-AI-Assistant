@@ -1,7 +1,8 @@
 import { slugify } from '@common/utils/string.util';
 import { isBlankPostHtml, sanitizePostHtml } from './post-html.util';
 
-export const POST_TYPES = ['NEWS', 'REVIEW'] as const;
+/** Giữ khớp POST_TYPE_VALUES của libs/interfaces (content.dto.ts). POLICY: trang chính sách, đọc theo slug. */
+export const POST_TYPES = ['NEWS', 'REVIEW', 'POLICY'] as const;
 export type PostType = (typeof POST_TYPES)[number];
 
 export const POST_STATUSES = ['DRAFT', 'PUBLISHED'] as const;
@@ -11,7 +12,8 @@ export type PostStatus = (typeof POST_STATUSES)[number];
 export const POST_CONTENT_FORMATS = ['TEXT', 'HTML'] as const;
 export type PostContentFormat = (typeof POST_CONTENT_FORMATS)[number];
 
-export const BANNER_POSITIONS = ['HERO', 'BRAND', 'PROMO'] as const;
+/** Giữ khớp BANNER_POSITION_VALUES của libs/interfaces. BESTSELLER: ảnh bên trái mục "Top bán chạy". */
+export const BANNER_POSITIONS = ['HERO', 'BRAND', 'PROMO', 'BESTSELLER'] as const;
 export type BannerPosition = (typeof BANNER_POSITIONS)[number];
 
 /** Trường `undefined` nghĩa là payload không gửi, giữ nguyên giá trị đang có. */
@@ -52,6 +54,8 @@ const POST_TYPE_ALIASES: Record<string, PostType> = {
   review: 'REVIEW',
   reviews: 'REVIEW',
   'review-my-pham': 'REVIEW',
+  policy: 'POLICY',
+  'chinh-sach': 'POLICY',
 };
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -102,7 +106,7 @@ export const normalizePostInput = (
   if (rawType !== undefined || required) {
     const type = isText(rawType) ? String(rawType).trim().toUpperCase() : '';
     if ((POST_TYPES as readonly string[]).includes(type)) value.type = type as PostType;
-    else errors.push('type: loại bài phải là NEWS hoặc REVIEW');
+    else errors.push('type: loại bài phải là NEWS, REVIEW hoặc POLICY');
   }
 
   const rawTitle = first('title');

@@ -13,6 +13,11 @@ describe('parsePostType', () => {
     expect(parsePostType('review-my-pham')).toBe('REVIEW');
   });
 
+  it('nhận loại POLICY (trang chính sách)', () => {
+    expect(parsePostType('POLICY')).toBe('POLICY');
+    expect(parsePostType('chinh-sach')).toBe('POLICY');
+  });
+
   it('bỏ trống thì không lọc (undefined); giá trị lạ thì null để bên gọi trả danh sách rỗng', () => {
     expect(parsePostType(undefined)).toBeUndefined();
     expect(parsePostType('  ')).toBeUndefined();
@@ -24,6 +29,7 @@ describe('parseBannerPosition', () => {
   it('nhận HERO, BRAND, PROMO không phân biệt hoa thường', () => {
     expect(parseBannerPosition('hero')).toBe('HERO');
     expect(parseBannerPosition('PROMO')).toBe('PROMO');
+    expect(parseBannerPosition('bestseller')).toBe('BESTSELLER');
     expect(parseBannerPosition(undefined)).toBeUndefined();
     expect(parseBannerPosition('SIDEBAR')).toBeNull();
   });

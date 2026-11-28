@@ -1,4 +1,4 @@
-import { toBrandOptions, toSkinTypeOptions } from './product-filters.util';
+import { toBrandOptions, toPriceRange, toSkinTypeOptions } from './product-filters.util';
 
 describe('toBrandOptions', () => {
   it('đổi count dạng chuỗi của PostgreSQL sang số', () => {
@@ -45,5 +45,17 @@ describe('toSkinTypeOptions', () => {
 
   it('bỏ loại da không còn sản phẩm đang bán', () => {
     expect(toSkinTypeOptions([{ name: 'Da nhạy cảm', count: '0' }])).toEqual([]);
+  });
+});
+
+describe('toPriceRange', () => {
+  it('đổi min/max giá bán sang số, làm tròn ra ngoài', () => {
+    expect(toPriceRange({ min: '25000', max: '3788000' })).toEqual({ min: 25000, max: 3788000 });
+    expect(toPriceRange({ min: 1000.4, max: 2000.2 })).toEqual({ min: 1000, max: 2001 });
+  });
+
+  it('chưa có sản phẩm đang bán thì { min: 0, max: 0 }', () => {
+    expect(toPriceRange({ min: null, max: null })).toEqual({ min: 0, max: 0 });
+    expect(toPriceRange(undefined)).toEqual({ min: 0, max: 0 });
   });
 });

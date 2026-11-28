@@ -304,7 +304,6 @@ describe('Khách vừa xác thực email', () => {
     email: 'Lan@Example.Test',
     name: 'Lan',
     phone: null,
-    emailVerified: true,
   };
 
   it('chỉ ghi dòng khách (email viết thường); thư lịch hẹn dùng email tài khoản, không còn email thông báo riêng', async () => {

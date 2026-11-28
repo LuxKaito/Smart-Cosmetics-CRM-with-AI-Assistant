@@ -17,9 +17,29 @@ describe('DEFAULT_SETTINGS (giá trị khởi tạo)', () => {
           'https://www.google.com/maps/search/?api=1&query=' +
           encodeURIComponent('LuxBerry Beauty, 225 Đường Phạm Văn Chiêu, An Hội Tây, Hồ Chí Minh, Vietnam'),
         openingHours: '08:00 - 22:00 hằng ngày',
+        highlights: [
+          { icon: 'truck', title: 'Giao hàng miễn phí', subtitle: 'Đơn từ {ngưỡng}' },
+          { icon: 'gift', title: 'Gói quà miễn phí', subtitle: 'Theo yêu cầu khi đặt hàng' },
+          { icon: 'receipt', title: 'Xuất hoá đơn VAT', subtitle: 'Theo yêu cầu khi đặt hàng' },
+          { icon: 'lipstick', title: 'Khắc son miễn phí', subtitle: 'Cá nhân hoá món quà của bạn' },
+          { icon: 'refresh', title: 'Đổi trả trong 7 ngày', subtitle: 'Theo chính sách đổi trả' },
+        ],
+        socials: { facebook: null, instagram: null, tiktok: null, youtube: null, zalo: null },
+        announcements: [
+          'Miễn phí giao hàng cho đơn từ {ngưỡng}',
+          'Cam kết 100% hàng chính hãng, nguồn gốc rõ ràng',
+          'Ưu đãi mới cập nhật mỗi tuần, xem ngay mục Khuyến mãi',
+        ],
       },
-      shipping: { innerHcmFee: 30000, nationwideFee: 50000, freeShippingThreshold: 500000 },
-      payment: { holdMinutes: 30 },
+      shipping: {
+        innerHcmFee: 30000,
+        nationwideFee: 50000,
+        freeShippingThreshold: 500000,
+        innerProvinces: ['Hồ Chí Minh', 'Sài Gòn', 'HCM', 'TPHCM', 'SG'],
+        innerDays: { min: 1, max: 2 },
+        nationwideDays: { min: 3, max: 5 },
+      },
+      payment: { holdMinutes: 30, methods: { cod: true, sepay: true } },
       booking: {
         open: '09:00',
         close: '20:00',
@@ -28,8 +48,47 @@ describe('DEFAULT_SETTINGS (giá trị khởi tạo)', () => {
         leadMinutes: 120,
         maxDaysAhead: 14,
         maxActivePerCustomer: 2,
+        services: [
+          {
+            code: 'soi_da',
+            name: 'Soi da & tư vấn chăm sóc da 1:1',
+            minutes: 30,
+            description: expect.any(String),
+            prepare: [
+              'Để mặt mộc hoặc trang điểm thật nhẹ để chuyên viên xem da chính xác hơn.',
+              'Mang theo (hoặc chụp ảnh) các sản phẩm bạn đang dùng.',
+              'Ghi lại những thành phần từng làm bạn kích ứng, nếu có.',
+            ],
+            active: true,
+          },
+          {
+            code: 'tu_van_routine',
+            name: 'Tư vấn routine & sản phẩm cá nhân hoá',
+            minutes: 45,
+            description: expect.any(String),
+            prepare: [
+              'Nghĩ trước mục tiêu chăm da và khoảng ngân sách mỗi tháng.',
+              'Mang theo (hoặc chụp ảnh) các sản phẩm bạn đang dùng.',
+              'Ghi lại những thành phần từng làm bạn kích ứng, nếu có.',
+            ],
+            active: true,
+          },
+        ],
       },
+      loyalty: {
+        tiers: [
+          { name: 'Kim cương', minSpent: 15000000 },
+          { name: 'Vàng', minSpent: 6000000 },
+          { name: 'Bạc', minSpent: 2000000 },
+          { name: 'Thành viên', minSpent: 0 },
+        ],
+      },
+      inventory: { lowStockThreshold: 10, bestSellerMinSold: 10 },
     });
+  });
+
+  it('các chuỗi tỉnh nội thành mặc định khớp đúng các chuỗi isHcmProvince của order đang nhận', () => {
+    expect(DEFAULT_SETTINGS.shipping.innerProvinces).toEqual(['Hồ Chí Minh', 'Sài Gòn', 'HCM', 'TPHCM', 'SG']);
   });
 
   it('chính giá trị khởi tạo cũng qua được bộ kiểm tra', () => {
@@ -49,10 +108,11 @@ describe('normalizeSettingsInput: gộp từng phần', () => {
     });
 
     expect(errors).toEqual([]);
-    expect(value.shipping).toEqual({ innerHcmFee: 30000, nationwideFee: 45000, freeShippingThreshold: 500000 });
+    expect(value.shipping).toEqual({ ...DEFAULT_SETTINGS.shipping, nationwideFee: 45000 });
     expect(value.booking).toEqual({ ...DEFAULT_SETTINGS.booking, consultants: 3 });
     expect(value.shop).toEqual(DEFAULT_SETTINGS.shop);
     expect(value.payment).toEqual(DEFAULT_SETTINGS.payment);
+    expect(value.loyalty).toEqual(DEFAULT_SETTINGS.loyalty);
   });
 
   it('bỏ qua trường lạ và websiteUrl (lấy từ FRONTEND_URL, không sửa được)', () => {
@@ -67,9 +127,15 @@ describe('normalizeSettingsInput: gộp từng phần', () => {
     expect(value.shop).not.toHaveProperty('websiteUrl');
   });
 
-  it('không sửa đối tượng cài đặt đang có', () => {
+  it('không sửa đối tượng cài đặt đang có, kể cả danh sách và đối tượng lồng nhau', () => {
     const base = current();
-    normalizeSettingsInput(base, { shop: { name: 'Tên mới' }, payment: { holdMinutes: 60 } });
+    const { value } = normalizeSettingsInput(base, {
+      shop: { name: 'Tên mới', socials: { facebook: 'https://facebook.com/x' } },
+      payment: { holdMinutes: 60, methods: { cod: false } },
+      shipping: { innerDays: { max: 3 } },
+    });
+    value.booking.services[0].prepare.push('thêm');
+    value.loyalty.tiers[0].name = 'Đổi';
     expect(base).toEqual(DEFAULT_SETTINGS);
   });
 
@@ -212,5 +278,193 @@ describe('normalizeSettingsInput: luật kiểm tra', () => {
     const { value } = normalizeSettingsInput(current(), { shipping: { innerHcmFee: -5, nationwideFee: 40000 } });
     expect(value.shipping.innerHcmFee).toBe(30000);
     expect(value.shipping.nationwideFee).toBe(40000);
+  });
+});
+
+describe('normalizeSettingsInput: thông tin cửa hàng mở rộng', () => {
+  const highlight = { icon: 'heart', title: 'Tư vấn tận tâm', subtitle: '' };
+
+  it('dải cam kết: thay cả danh sách, tối đa 6 mục, icon trong bộ có sẵn, subtitle được rỗng', () => {
+    const { value, errors } = normalizeSettingsInput(current(), {
+      shop: { highlights: [{ icon: 'truck', title: '  Freeship  ', subtitle: 'Đơn từ {ngưỡng}' }, { ...highlight }] },
+    });
+    expect(errors).toEqual([]);
+    expect(value.shop.highlights).toEqual([
+      { icon: 'truck', title: 'Freeship', subtitle: 'Đơn từ {ngưỡng}' },
+      { icon: 'heart', title: 'Tư vấn tận tâm', subtitle: '' },
+    ]);
+    expect(
+      normalizeSettingsInput(current(), { shop: { highlights: [{ icon: 'gift', title: 'A' }] } }).value.shop.highlights,
+    ).toEqual([{ icon: 'gift', title: 'A', subtitle: '' }]);
+    expect(errorsOf({ shop: { highlights: [] } })).toEqual([]);
+  });
+
+  it.each([
+    [{ shop: { highlights: Array(7).fill(highlight) } }, 'shop.highlights'],
+    [{ shop: { highlights: 'x' } }, 'shop.highlights'],
+    [{ shop: { highlights: [{ ...highlight, icon: 'rocket' }] } }, 'shop.highlights[0].icon'],
+    [{ shop: { highlights: [{ ...highlight, title: '' }] } }, 'shop.highlights[0].title'],
+    [{ shop: { highlights: [highlight, { ...highlight, title: 'x'.repeat(61) }] } }, 'shop.highlights[1].title'],
+    [{ shop: { highlights: [{ ...highlight, subtitle: 'x'.repeat(121) }] } }, 'shop.highlights[0].subtitle'],
+    [{ shop: { highlights: [7] } }, 'shop.highlights[0]'],
+  ])('dải cam kết sai: %j bị chặn ở %s và giữ danh sách cũ', (payload, field) => {
+    const { value, errors } = normalizeSettingsInput(current(), payload);
+    expect(errors.map((e) => e.split(':')[0])).toContain(field);
+    expect(value.shop.highlights).toEqual(DEFAULT_SETTINGS.shop.highlights);
+  });
+
+  it('mạng xã hội: chỉ đổi khoá được gửi, null hoặc chuỗi rỗng là xoá, bỏ khoá lạ', () => {
+    const base = current();
+    base.shop.socials.zalo = 'https://zalo.me/1';
+    const { value, errors } = normalizeSettingsInput(base, {
+      shop: { socials: { facebook: ' https://facebook.com/luxberry ', zalo: '', twitter: 'https://x.com/a' } },
+    });
+    expect(errors).toEqual([]);
+    expect(value.shop.socials).toEqual({
+      facebook: 'https://facebook.com/luxberry',
+      instagram: null,
+      tiktok: null,
+      youtube: null,
+      zalo: null,
+    });
+  });
+
+  it('mạng xã hội: link phải là http(s)', () => {
+    expect(fieldsWithError({ shop: { socials: { tiktok: 'javascript:alert(1)' } } })).toEqual(['shop.socials.tiktok']);
+    expect(fieldsWithError({ shop: { socials: { youtube: 5 } } })).toEqual(['shop.socials.youtube']);
+    expect(fieldsWithError({ shop: { socials: 'x' } })).toEqual(['shop.socials']);
+  });
+
+  it('dòng chữ chạy: tối đa 5 câu, mỗi câu 1 – 120 ký tự, chuẩn hoá khoảng trắng', () => {
+    const { value } = normalizeSettingsInput(current(), { shop: { announcements: ['  Hàng   chính hãng '] } });
+    expect(value.shop.announcements).toEqual(['Hàng chính hãng']);
+    expect(errorsOf({ shop: { announcements: [] } })).toEqual([]);
+    expect(fieldsWithError({ shop: { announcements: Array(6).fill('a') } })).toEqual(['shop.announcements']);
+    expect(fieldsWithError({ shop: { announcements: ['a', 'x'.repeat(121)] } })).toEqual(['shop.announcements[1]']);
+    expect(fieldsWithError({ shop: { announcements: [' '] } })).toEqual(['shop.announcements[0]']);
+  });
+});
+
+describe('normalizeSettingsInput: giao hàng, thanh toán mở rộng', () => {
+  it('tỉnh nội thành: 1 – 20 mục, bỏ mục trùng', () => {
+    const { value } = normalizeSettingsInput(current(), { shipping: { innerProvinces: ['HCM', 'Sài Gòn', 'HCM'] } });
+    expect(value.shipping.innerProvinces).toEqual(['HCM', 'Sài Gòn']);
+    expect(fieldsWithError({ shipping: { innerProvinces: [] } })).toEqual(['shipping.innerProvinces']);
+    expect(fieldsWithError({ shipping: { innerProvinces: Array(21).fill('a') } })).toEqual(['shipping.innerProvinces']);
+    expect(fieldsWithError({ shipping: { innerProvinces: ['x'.repeat(61)] } })).toEqual(['shipping.innerProvinces[0]']);
+  });
+
+  it('số ngày giao: gộp từng khoá, 0 – 30, min ≤ max xét sau khi gộp', () => {
+    const { value, errors } = normalizeSettingsInput(current(), {
+      shipping: { innerDays: { min: 0 }, nationwideDays: { min: 2, max: 7 } },
+    });
+    expect(errors).toEqual([]);
+    expect(value.shipping.innerDays).toEqual({ min: 0, max: 2 });
+    expect(value.shipping.nationwideDays).toEqual({ min: 2, max: 7 });
+
+    expect(fieldsWithError({ shipping: { innerDays: { min: 3 } } })).toEqual(['shipping.innerDays']);
+    expect(fieldsWithError({ shipping: { nationwideDays: { max: 2 } } })).toEqual(['shipping.nationwideDays']);
+    expect(fieldsWithError({ shipping: { innerDays: { max: 31 } } })).toEqual(['shipping.innerDays.max']);
+    expect(fieldsWithError({ shipping: { innerDays: { min: 1.5 } } })).toEqual(['shipping.innerDays.min']);
+    expect(errorsOf({ shipping: { innerDays: { min: 2, max: 2 } } })).toEqual([]);
+  });
+
+  it('phương thức thanh toán: gộp từng khoá, phải bật ít nhất một', () => {
+    const { value } = normalizeSettingsInput(current(), { payment: { methods: { sepay: false } } });
+    expect(value.payment.methods).toEqual({ cod: true, sepay: false });
+
+    const base = current();
+    base.payment.methods = { cod: false, sepay: true };
+    expect(errorsOf({ payment: { methods: { sepay: false } } }, base)).toEqual([
+      'payment.methods: phải bật ít nhất một phương thức thanh toán',
+    ]);
+    expect(normalizeSettingsInput(base, { payment: { methods: { sepay: false } } }).value.payment.methods).toEqual({
+      cod: false,
+      sepay: true,
+    });
+    expect(fieldsWithError({ payment: { methods: { cod: 'true' } } })).toEqual(['payment.methods.cod']);
+  });
+});
+
+describe('normalizeSettingsInput: dịch vụ tư vấn', () => {
+  const service = { code: 'goi_moi', name: 'Gói mới', minutes: 60, description: 'Mô tả', prepare: ['Mang ảnh'] };
+
+  it('thay cả danh sách; description, prepare, active bỏ trống thì là "", [], true', () => {
+    const { value, errors } = normalizeSettingsInput(current(), {
+      booking: {
+        services: [
+          { code: 'tu_van', name: ' Tư vấn ', minutes: 15 },
+          { ...service, active: false },
+        ],
+      },
+    });
+    expect(errors).toEqual([]);
+    expect(value.booking.services).toEqual([
+      { code: 'tu_van', name: 'Tư vấn', minutes: 15, description: '', prepare: [], active: true },
+      { ...service, active: false },
+    ]);
+  });
+
+  it.each([
+    [{ services: [] }, 'booking.services'],
+    [{ services: Array.from({ length: 21 }, (_, i) => ({ ...service, code: `dv_${i}` })) }, 'booking.services'],
+    [{ services: [{ ...service, code: 'Soi-Da' }] }, 'booking.services[0].code'],
+    [{ services: [service, { ...service }] }, 'booking.services[1].code'],
+    [{ services: [{ ...service, name: '' }] }, 'booking.services[0].name'],
+    [{ services: [{ ...service, minutes: 20 }] }, 'booking.services[0].minutes'],
+    [{ services: [{ ...service, minutes: 0 }] }, 'booking.services[0].minutes'],
+    [{ services: [{ ...service, minutes: 255 }] }, 'booking.services[0].minutes'],
+    [{ services: [{ ...service, description: 'x'.repeat(501) }] }, 'booking.services[0].description'],
+    [{ services: [{ ...service, prepare: Array(6).fill('a') }] }, 'booking.services[0].prepare'],
+    [{ services: [{ ...service, prepare: ['x'.repeat(201)] }] }, 'booking.services[0].prepare[0]'],
+    [{ services: [{ ...service, active: 'yes' }] }, 'booking.services[0].active'],
+  ])('dịch vụ sai: %j bị chặn ở %s và giữ danh sách cũ', (booking, field) => {
+    const { value, errors } = normalizeSettingsInput(current(), { booking });
+    expect(errors.map((e) => e.split(':')[0])).toContain(field);
+    expect(value.booking.services).toEqual(DEFAULT_SETTINGS.booking.services);
+  });
+
+  it('nhận 240 phút; dịch vụ dài hơn khung giờ nhận lịch bị chặn, xét cả khi chỉ đổi giờ', () => {
+    expect(errorsOf({ booking: { services: [{ ...service, minutes: 240 }] } })).toEqual([]);
+    expect(fieldsWithError({ booking: { open: '09:00', close: '09:30' } })).toEqual(['booking.services[1].minutes']);
+    expect(fieldsWithError({ booking: { close: '12:00', services: [{ ...service, minutes: 225 }] } })).toEqual([
+      'booking.services[0].minutes',
+    ]);
+  });
+});
+
+describe('normalizeSettingsInput: hạng thành viên, tồn kho', () => {
+  const tiers = [
+    { name: 'VIP', minSpent: 10_000_000 },
+    { name: 'Thân thiết', minSpent: 0 },
+  ];
+
+  it('hạng thành viên: thay cả danh sách khi đúng thứ tự giảm dần và hạng cuối từ 0', () => {
+    const { value, errors } = normalizeSettingsInput(current(), { loyalty: { tiers } });
+    expect(errors).toEqual([]);
+    expect(value.loyalty.tiers).toEqual(tiers);
+  });
+
+  it.each([
+    [{ tiers: [] }, 'loyalty.tiers'],
+    [{ tiers: [tiers[1], tiers[0]] }, 'loyalty.tiers[1].minSpent'],
+    [{ tiers: [tiers[0], { name: 'B', minSpent: 10_000_000 }, tiers[1]] }, 'loyalty.tiers[1].minSpent'],
+    [{ tiers: [tiers[0], { name: 'vip', minSpent: 0 }] }, 'loyalty.tiers[1].name'],
+    [{ tiers: [{ name: 'A', minSpent: 500 }] }, 'loyalty.tiers[0].minSpent'],
+    [{ tiers: [{ name: 'A', minSpent: -1 }] }, 'loyalty.tiers[0].minSpent'],
+    [{ tiers: [{ name: '', minSpent: 0 }] }, 'loyalty.tiers[0].name'],
+  ])('hạng sai: %j bị chặn ở %s và giữ danh sách cũ', (loyalty, field) => {
+    const { value, errors } = normalizeSettingsInput(current(), { loyalty });
+    expect(errors.map((e) => e.split(':')[0])).toEqual([field]);
+    expect(value.loyalty.tiers).toEqual(DEFAULT_SETTINGS.loyalty.tiers);
+  });
+
+  it('tồn kho: sắp hết hàng 0 – 10.000, bán chạy 1 – 1.000.000', () => {
+    const { value } = normalizeSettingsInput(current(), { inventory: { lowStockThreshold: 5 } });
+    expect(value.inventory).toEqual({ lowStockThreshold: 5, bestSellerMinSold: 10 });
+    expect(errorsOf({ inventory: { lowStockThreshold: 0, bestSellerMinSold: 1_000_000 } })).toEqual([]);
+    expect(fieldsWithError({ inventory: { lowStockThreshold: 10_001 } })).toEqual(['inventory.lowStockThreshold']);
+    expect(fieldsWithError({ inventory: { bestSellerMinSold: 0 } })).toEqual(['inventory.bestSellerMinSold']);
+    expect(fieldsWithError({ inventory: [1] })).toEqual(['inventory']);
   });
 });

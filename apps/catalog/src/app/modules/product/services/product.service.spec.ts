@@ -20,6 +20,7 @@ describe('ProductService.getFilters', () => {
         { name: 'Da dầu', count: '40' },
         { name: 'Da khô', count: '12' },
       ]),
+      activePriceRange: jest.fn().mockResolvedValue({ min: '25000', max: '3788000' }),
     });
 
     await expect(service.getFilters()).resolves.toEqual({
@@ -31,6 +32,7 @@ describe('ProductService.getFilters', () => {
         { name: 'Da dầu', count: 40 },
         { name: 'Da khô', count: 12 },
       ],
+      priceRange: { min: 25000, max: 3788000 },
     });
   });
 
@@ -38,8 +40,30 @@ describe('ProductService.getFilters', () => {
     const service = createService({
       activeBrandCounts: jest.fn().mockResolvedValue([]),
       activeSkinTypeCounts: jest.fn().mockResolvedValue([]),
+      activePriceRange: jest.fn().mockResolvedValue({ min: null, max: null }),
     });
 
-    await expect(service.getFilters()).resolves.toEqual({ brands: [], skinTypes: [] });
+    await expect(service.getFilters()).resolves.toEqual({ brands: [], skinTypes: [], priceRange: { min: 0, max: 0 } });
+  });
+});
+
+describe('ProductService.getList', () => {
+  it('lọc nhiều thương hiệu: gộp brand và brands (mảng hoặc chuỗi cách nhau bằng dấu phẩy), sắp theo % giảm', async () => {
+    const findPage = jest.fn().mockResolvedValue([[], 0]);
+    const categoryService = { getIndex: jest.fn().mockResolvedValue({ chainOf: () => [] }) };
+    const service = new ProductService(
+      { findPage } as unknown as ProductRepository,
+      categoryService as unknown as CategoryService,
+    );
+
+    await service.getList({ brand: 'CeraVe', brands: ['Eucerin', 'cerave'], sort: '-discountPercent' });
+    await service.getList({ brands: 'Bioderma,La Roche-Posay' as unknown as string[] });
+
+    expect(findPage.mock.calls[0][0]).toMatchObject({
+      brands: ['cerave', 'eucerin'],
+      sort: { field: 'discountPercent', direction: 'DESC' },
+      isActive: true,
+    });
+    expect(findPage.mock.calls[1][0].brands).toEqual(['bioderma', 'la roche-posay']);
   });
 });

@@ -2,13 +2,14 @@ import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, LessThanOrEqual, Repository } from 'typeorm';
 import { Product } from '../entities/product.entity';
-import { FilterCountRow } from '../utils/product-filters.util';
-import { nameRankPattern, ProductSort } from '../utils/product-query.util';
+import { FilterCountRow, PriceRangeRow } from '../utils/product-filters.util';
+import { nameRankPattern, PRODUCT_SORT_EXPRESSIONS, ProductSort } from '../utils/product-query.util';
 
 export interface ProductFilter {
   /** Chỉ lấy sản phẩm thuộc các danh mục này. Mảng rỗng nghĩa là không có danh mục nào khớp -> không có sản phẩm. */
   categoryIds?: string[];
-  brand?: string;
+  /** Tên thương hiệu đã viết thường (xem `parseBrandNames`): sản phẩm thuộc một trong số đó. Rỗng: không lọc. */
+  brands?: string[];
   skinType?: string;
   minPrice?: number;
   maxPrice?: number;
@@ -57,8 +58,8 @@ export class ProductRepository {
     if (filter.categoryIds) {
       query.andWhere('p.categoryId IN (:...categoryIds)', { categoryIds: filter.categoryIds });
     }
-    if (filter.brand) {
-      query.andWhere('lower(b.name) = lower(:brand)', { brand: filter.brand.trim() });
+    if (filter.brands && filter.brands.length > 0) {
+      query.andWhere('lower(b.name) IN (:...brands)', { brands: filter.brands });
     }
     if (filter.skinType) {
       // unaccent() là phần mở rộng của PostgreSQL, được cài sẵn trong catalog_db (docker/postgres/init).
@@ -93,13 +94,14 @@ export class ProductRepository {
     if (total === 0) return [[], 0];
 
     const namePattern = filter.rankByName ? nameRankPattern(filter.terms) : null;
+    const sortBy = PRODUCT_SORT_EXPRESSIONS[filter.sort.field];
     if (namePattern) {
       query
         .orderBy('CASE WHEN unaccent(lower(p.name)) LIKE :namePattern THEN 0 ELSE 1 END', 'ASC')
         .setParameter('namePattern', namePattern)
-        .addOrderBy(`p.${filter.sort.field}`, filter.sort.direction);
+        .addOrderBy(sortBy, filter.sort.direction);
     } else {
-      query.orderBy(`p.${filter.sort.field}`, filter.sort.direction);
+      query.orderBy(sortBy, filter.sort.direction);
     }
 
     const rows = await query
@@ -185,6 +187,16 @@ export class ProductRepository {
       .groupBy('b.id')
       .addGroupBy('b.name')
       .getRawMany<FilterCountRow>();
+  }
+
+  /** Giá bán thấp nhất, cao nhất của các sản phẩm đang bán (cùng cột `sale_price` mà minPrice/maxPrice lọc). */
+  activePriceRange(): Promise<PriceRangeRow | undefined> {
+    return this.repository
+      .createQueryBuilder('p')
+      .where('p.isActive = true')
+      .select('min(p.salePrice)', 'min')
+      .addSelect('max(p.salePrice)', 'max')
+      .getRawOne<PriceRangeRow>();
   }
 
   /** Số sản phẩm đang bán của từng loại da, theo thứ tự khoá chính của bảng loại da (như ô chọn của form quản trị). */

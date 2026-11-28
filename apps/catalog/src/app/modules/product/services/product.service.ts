@@ -17,10 +17,11 @@ import { toLowStockProduct, toProductSnapshot } from '../mappers/product-snapsho
 import { toProductResponse } from '../mappers/product.mapper';
 import { ProductRepository } from '../repositories/product.repository';
 import { CategoryIndex } from '../utils/category-index';
-import { toBrandOptions, toSkinTypeOptions } from '../utils/product-filters.util';
+import { toBrandOptions, toPriceRange, toSkinTypeOptions } from '../utils/product-filters.util';
 import {
   clampLimit,
   clampPage,
+  parseBrandNames,
   parseProductCodes,
   parseSort,
   searchTerms,
@@ -52,7 +53,7 @@ export class ProductService {
 
     const [products, total] = await this.productRepository.findPage({
       categoryIds: ProductService.resolveCategoryIds(index, query.category, query.subcategory),
-      brand: query.brand,
+      brands: parseBrandNames(query.brand, query.brands),
       skinType: query.skin_type,
       minPrice: query.minPrice,
       maxPrice: query.maxPrice,
@@ -82,15 +83,20 @@ export class ProductService {
   }
 
   /**
-   * Thương hiệu và loại da cho bộ lọc công khai, kèm số sản phẩm đang bán (cùng điều kiện `isActive` với `getList`).
-   * Lựa chọn không còn sản phẩm đang bán bị bỏ để khách không chọn phải bộ lọc rỗng.
+   * Thương hiệu và loại da cho bộ lọc công khai, kèm số sản phẩm đang bán (cùng điều kiện `isActive` với `getList`),
+   * và khoảng giá bán thật. Lựa chọn không còn sản phẩm đang bán bị bỏ để khách không chọn phải bộ lọc rỗng.
    */
   async getFilters(): Promise<ProductFiltersResponseDto> {
-    const [brandRows, skinTypeRows] = await Promise.all([
+    const [brandRows, skinTypeRows, priceRow] = await Promise.all([
       this.productRepository.activeBrandCounts(),
       this.productRepository.activeSkinTypeCounts(),
+      this.productRepository.activePriceRange(),
     ]);
-    return { brands: toBrandOptions(brandRows), skinTypes: toSkinTypeOptions(skinTypeRows) };
+    return {
+      brands: toBrandOptions(brandRows),
+      skinTypes: toSkinTypeOptions(skinTypeRows),
+      priceRange: toPriceRange(priceRow),
+    };
   }
 
   /**

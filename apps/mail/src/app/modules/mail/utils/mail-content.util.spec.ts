@@ -314,6 +314,7 @@ describe('thư lịch hẹn tư vấn', () => {
     previousEndsAt: null,
     note: 'Da dầu, hay nổi mụn <vùng chữ T>',
     cancelReason: null,
+    cancelledBy: null,
     ...overrides,
   });
 
@@ -426,6 +427,7 @@ describe('giờ Việt Nam khi máy chủ chạy UTC (container mail)', () => {
         previousEndsAt: null,
         note: null,
         cancelReason: null,
+        cancelledBy: null,
       },
       CONTEXT,
     );

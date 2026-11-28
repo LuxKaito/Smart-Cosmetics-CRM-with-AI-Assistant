@@ -21,7 +21,14 @@ import { LookupRepository } from '../repositories/lookup.repository';
 import { ProductRepository } from '../repositories/product.repository';
 import { CategoryIndex } from '../utils/category-index';
 import { NormalizedProductInput, normalizeProductInput, productSlugBase } from '../utils/product-input.util';
-import { clampLimit, clampPage, parseSort, searchTerms, toPagination } from '../utils/product-query.util';
+import {
+  clampLimit,
+  clampPage,
+  parseBrandNames,
+  parseSort,
+  searchTerms,
+  toPagination,
+} from '../utils/product-query.util';
 import { CategoryService } from './category.service';
 import { ProductCodeService } from './product-code.service';
 import { ProductEventService } from './product-event.service';
@@ -81,7 +88,7 @@ export class AdminProductService {
     const [[products, total], stats, brands] = await Promise.all([
       this.productRepository.findPage({
         categoryIds: query?.category ? index.idsUnder(query.category, ALL_CATEGORY_LEVELS) : undefined,
-        brand: query?.brand,
+        brands: parseBrandNames(query?.brand, undefined),
         isActive: typeof query?.isActive === 'boolean' ? query.isActive : undefined,
         terms: searchTerms(query?.search),
         rankByName: !query?.sort,

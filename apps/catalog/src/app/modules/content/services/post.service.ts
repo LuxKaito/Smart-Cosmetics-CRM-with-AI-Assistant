@@ -59,7 +59,8 @@ export class PostService {
     if (type === null) return { items: [], pagination: toPagination(page, limit, 0) };
 
     const [posts, total] = await this.posts.findAndCount({
-      where: { status: 'PUBLISHED', ...(type ? { type } : {}) },
+      // Không lọc loại thì vẫn bỏ trang chính sách (POLICY): trang đó đọc theo slug, không nằm trong danh sách tin.
+      where: { status: 'PUBLISHED', type: type ?? Not('POLICY') },
       select: CARD_COLUMNS,
       order: { publishedAt: 'DESC', id: 'DESC' },
       skip: (page - 1) * limit,

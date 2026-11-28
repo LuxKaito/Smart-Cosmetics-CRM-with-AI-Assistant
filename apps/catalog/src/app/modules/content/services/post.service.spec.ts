@@ -1,4 +1,4 @@
-import { Repository } from 'typeorm';
+import { Not, Repository } from 'typeorm';
 import { Post } from '../entities/post.entity';
 import { PostService } from './post.service';
 
@@ -38,6 +38,7 @@ const setup = (stored: Post | null = post()) => {
     getManyAndCount: jest.fn().mockResolvedValue([stored ? [stored] : [], stored ? 1 : 0]),
   };
   const repo = {
+    findAndCount: jest.fn().mockResolvedValue([stored ? [stored] : [], stored ? 1 : 0]),
     createQueryBuilder: jest.fn(() => builder),
     findOneBy: jest.fn().mockResolvedValue(stored),
     existsBy: jest.fn().mockResolvedValue(false),
@@ -47,6 +48,16 @@ const setup = (stored: Post | null = post()) => {
 };
 
 describe('PostService', () => {
+  it('danh sách công khai không lọc loại thì bỏ trang chính sách (POLICY)', async () => {
+    const { service, repo } = setup(post({ status: 'PUBLISHED' }));
+
+    await service.getPublicList({});
+    await service.getPublicList({ category: 'POLICY' });
+
+    expect(repo.findAndCount.mock.calls[0][0].where).toEqual({ status: 'PUBLISHED', type: Not('POLICY') });
+    expect(repo.findAndCount.mock.calls[1][0].where).toEqual({ status: 'PUBLISHED', type: 'POLICY' });
+  });
+
   it('danh sách quản trị không đọc và không trả nội dung bài', async () => {
     const { service, builder } = setup();
 

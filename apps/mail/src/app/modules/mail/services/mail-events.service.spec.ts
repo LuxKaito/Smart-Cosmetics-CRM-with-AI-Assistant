@@ -60,6 +60,7 @@ const event: AppointmentNotificationEvent = {
   previousEndsAt: null,
   note: null,
   cancelReason: null,
+  cancelledBy: null,
 };
 
 const setup = (settings: ShopSettingsDto | null) => {

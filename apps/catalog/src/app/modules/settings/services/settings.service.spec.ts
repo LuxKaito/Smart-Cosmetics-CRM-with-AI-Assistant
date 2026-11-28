@@ -44,6 +44,22 @@ const setup = (initial: ShopSettings | null = null) => {
 const storedRow = (): ShopSettings =>
   Object.assign(new ShopSettings(), toSettingsColumns(DEFAULT_SETTINGS), { updatedBy: null, updatedAt: UPDATED_AT });
 
+/** Dòng `id = 1` tạo trước khi có các cột mới: synchronize thêm cột với giá trị null. */
+const legacyRow = (): ShopSettings =>
+  Object.assign(storedRow(), {
+    shopHighlights: null,
+    shopSocials: null,
+    shopAnnouncements: null,
+    shippingInnerProvinces: null,
+    shippingInnerDays: null,
+    shippingNationwideDays: null,
+    paymentMethods: null,
+    bookingServices: null,
+    loyaltyTiers: null,
+    inventoryLowStockThreshold: null,
+    inventoryBestSellerMinSold: null,
+  });
+
 describe('SettingsService', () => {
   afterEach(() => jest.useRealTimers());
 
@@ -59,9 +75,64 @@ describe('SettingsService', () => {
       shipping: DEFAULT_SETTINGS.shipping,
       payment: DEFAULT_SETTINGS.payment,
       booking: DEFAULT_SETTINGS.booking,
+      loyalty: DEFAULT_SETTINGS.loyalty,
+      inventory: DEFAULT_SETTINGS.inventory,
       updatedAt: UPDATED_AT.toISOString(),
       updatedBy: null,
     });
+    expect(db.row?.bookingServices).toEqual(DEFAULT_SETTINGS.booking.services);
+  });
+
+  it('dòng cũ (có từ trước khi thêm cột, các cột mới là null): đọc ra giá trị khởi tạo, không chèn dòng mới', async () => {
+    const { service, insertBuilder } = setup(legacyRow());
+
+    const settings = await service.getSettings();
+
+    expect(insertBuilder.execute).not.toHaveBeenCalled();
+    expect(settings.shop).toEqual({ ...DEFAULT_SETTINGS.shop, websiteUrl: 'http://localhost:3000' });
+    expect(settings.shipping).toEqual(DEFAULT_SETTINGS.shipping);
+    expect(settings.payment).toEqual(DEFAULT_SETTINGS.payment);
+    expect(settings.booking).toEqual(DEFAULT_SETTINGS.booking);
+    expect(settings.loyalty).toEqual(DEFAULT_SETTINGS.loyalty);
+    expect(settings.inventory).toEqual(DEFAULT_SETTINGS.inventory);
+  });
+
+  it('dòng cũ: lưu một trường không liên quan thì ghi đủ các cột mới bằng giá trị khởi tạo', async () => {
+    const { service, db } = setup(legacyRow());
+
+    const saved = await service.updateSettings({ payload: { payment: { holdMinutes: 45 } }, updatedBy: null });
+
+    expect(saved.payment).toEqual({ holdMinutes: 45, methods: { cod: true, sepay: true } });
+    expect(db.row).toMatchObject({
+      paymentHoldMinutes: 45,
+      paymentMethods: { cod: true, sepay: true },
+      bookingServices: DEFAULT_SETTINGS.booking.services,
+      shopHighlights: DEFAULT_SETTINGS.shop.highlights,
+      loyaltyTiers: DEFAULT_SETTINGS.loyalty.tiers,
+      inventoryLowStockThreshold: 10,
+    });
+  });
+
+  it('dòng cũ: sửa một phần nhóm mới (mạng xã hội) được gộp với giá trị khởi tạo', async () => {
+    const { service } = setup(legacyRow());
+
+    const saved = await service.updateSettings({
+      payload: { shop: { socials: { instagram: 'https://instagram.com/luxberry' } } },
+      updatedBy: null,
+    });
+
+    expect(saved.shop.socials).toEqual({
+      ...DEFAULT_SETTINGS.shop.socials,
+      instagram: 'https://instagram.com/luxberry',
+    });
+    expect(saved.shop.highlights).toEqual(DEFAULT_SETTINGS.shop.highlights);
+  });
+
+  it('bản đọc không dùng chung đối tượng với giá trị khởi tạo', async () => {
+    const { service } = setup(legacyRow());
+    const settings = await service.getSettings();
+    settings.booking.services[0].prepare.push('thêm');
+    expect(DEFAULT_SETTINGS.booking.services[0].prepare).toHaveLength(3);
   });
 
   it('đã có dòng thì không chèn', async () => {

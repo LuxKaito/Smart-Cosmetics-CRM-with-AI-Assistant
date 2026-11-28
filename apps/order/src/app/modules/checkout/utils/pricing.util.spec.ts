@@ -61,7 +61,14 @@ describe('calculateShipping', () => {
   // 10:00 ngày 26/11/2026 giờ Việt Nam.
   const now = new Date('2026-11-26T03:00:00.000Z');
   // Cố ý khác giá trị khởi tạo của catalog: phí phải lấy từ cài đặt truyền vào, không từ hằng nào trong order.
-  const rules: ShippingRules = { innerHcmFee: 25_000, nationwideFee: 45_000, freeShippingThreshold: 400_000 };
+  const rules: ShippingRules = {
+    innerHcmFee: 25_000,
+    nationwideFee: 45_000,
+    freeShippingThreshold: 400_000,
+    innerProvinces: ['Hồ Chí Minh'],
+    innerDays: { min: 1, max: 2 },
+    nationwideDays: { min: 3, max: 5 },
+  };
 
   it('phí nội thành theo cài đặt trong TP. Hồ Chí Minh, giao 1–2 ngày', () => {
     const shipping = calculateShipping('TP. Hồ Chí Minh', 200_000, rules, now);
@@ -98,7 +105,12 @@ describe('calculateShipping', () => {
   });
 
   it('đổi cài đặt thì kết quả đổi theo', () => {
-    const changed: ShippingRules = { innerHcmFee: 0, nationwideFee: 60_000, freeShippingThreshold: 1_000_000 };
+    const changed: ShippingRules = {
+      ...rules,
+      innerHcmFee: 0,
+      nationwideFee: 60_000,
+      freeShippingThreshold: 1_000_000,
+    };
     expect(calculateShipping('Hà Nội', 400_000, changed, now)).toMatchObject({
       fee: 60_000,
       freeShippingApplied: false,

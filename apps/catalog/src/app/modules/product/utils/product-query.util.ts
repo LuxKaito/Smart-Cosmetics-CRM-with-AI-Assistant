@@ -1,7 +1,9 @@
 import { PaginationDto } from '@common/interfaces/gateway/product/product.dto';
 import { removeDiacritics } from '@common/utils/string.util';
 
-export type ProductSortField = 'createdAt' | 'soldCount' | 'salePrice' | 'ratingAvg' | 'stockQuantity' | 'name';
+/** `discountPercent` không phải cột: repository sắp theo biểu thức của `PRODUCT_SORT_EXPRESSIONS`. */
+export type ProductSortField =
+  'createdAt' | 'soldCount' | 'salePrice' | 'ratingAvg' | 'stockQuantity' | 'name' | 'discountPercent';
 
 export interface ProductSort {
   field: ProductSortField;
@@ -17,6 +19,9 @@ const SORTABLE: Record<string, ProductSortField> = {
   price: 'salePrice',
   sale_price: 'salePrice',
   rating: 'ratingAvg',
+  // % giảm so với giá gốc; `-discountPercent` là "Deal hot" (giảm nhiều nhất trước).
+  discountPercent: 'discountPercent',
+  discount_percent: 'discountPercent',
   // Hai cột dưới dùng ở trang quản trị.
   stock: 'stockQuantity',
   name: 'name',
@@ -33,6 +38,39 @@ export const parseSort = (sort: string | undefined): ProductSort => {
   const descending = sort.startsWith('-');
   const field = SORTABLE[descending ? sort.slice(1) : sort];
   return field ? { field, direction: descending ? 'DESC' : 'ASC' } : DEFAULT_SORT;
+};
+
+/**
+ * Biểu thức ORDER BY của từng cách sắp xếp (alias `p` là bảng products). `discountPercent` tính như `discount_percent`
+ * của product.mapper: (giá gốc − giá bán) / giá gốc khi giá gốc cao hơn giá bán, còn lại là 0. Ép numeric trước khi
+ * chia vì chia hai số nguyên trong PostgreSQL bị làm tròn xuống 0.
+ */
+export const PRODUCT_SORT_EXPRESSIONS: Record<ProductSortField, string> = {
+  createdAt: 'p.createdAt',
+  soldCount: 'p.soldCount',
+  salePrice: 'p.salePrice',
+  ratingAvg: 'p.ratingAvg',
+  stockQuantity: 'p.stockQuantity',
+  name: 'p.name',
+  discountPercent:
+    'CASE WHEN p.originalPrice > p.salePrice AND p.originalPrice > 0 ' +
+    'THEN (p.originalPrice - p.salePrice)::numeric / p.originalPrice ELSE 0 END',
+};
+
+export const MAX_BRAND_FILTERS = 50;
+
+/**
+ * Lọc thương hiệu -> danh sách tên viết thường, bỏ trùng, tối đa 50. Nhận `brand` (một tên, như trước) và `brands`
+ * (mảng, hoặc chuỗi cách nhau bằng dấu phẩy khi gọi TCP thẳng không qua BFF); gửi cả hai thì gộp lại.
+ * Mảng rỗng nghĩa là không lọc theo thương hiệu.
+ */
+export const parseBrandNames = (brand: unknown, brands: unknown): string[] => {
+  const fromBrands = Array.isArray(brands) ? brands : typeof brands === 'string' ? brands.split(',') : [];
+  const names = [brand, ...fromBrands]
+    .filter((name): name is string => typeof name === 'string')
+    .map((name) => name.normalize('NFC').trim().toLowerCase())
+    .filter(Boolean);
+  return [...new Set(names)].slice(0, MAX_BRAND_FILTERS);
 };
 
 export const clampPage = (page: number | undefined) => Math.max(1, Math.trunc(page || 1));

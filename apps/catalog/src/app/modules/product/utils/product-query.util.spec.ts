@@ -1,4 +1,12 @@
-import { nameRankPattern, parseProductCodes, parseSort, searchTerms, toPagination } from './product-query.util';
+import {
+  nameRankPattern,
+  parseBrandNames,
+  parseProductCodes,
+  parseSort,
+  PRODUCT_SORT_EXPRESSIONS,
+  searchTerms,
+  toPagination,
+} from './product-query.util';
 
 describe('product-query.util', () => {
   describe('parseSort', () => {
@@ -15,6 +23,21 @@ describe('product-query.util', () => {
     it('nhận soldCount và rating', () => {
       expect(parseSort('-soldCount')).toEqual({ field: 'soldCount', direction: 'DESC' });
       expect(parseSort('rating')).toEqual({ field: 'ratingAvg', direction: 'ASC' });
+    });
+
+    it('nhận discountPercent cả tăng và giảm', () => {
+      expect(parseSort('-discountPercent')).toEqual({ field: 'discountPercent', direction: 'DESC' });
+      expect(parseSort('discountPercent')).toEqual({ field: 'discountPercent', direction: 'ASC' });
+      expect(parseSort('-discount_percent')).toEqual({ field: 'discountPercent', direction: 'DESC' });
+    });
+
+    it('mọi cách sắp xếp đều có biểu thức ORDER BY; % giảm chia trên numeric, giá gốc không cao hơn thì là 0', () => {
+      expect(PRODUCT_SORT_EXPRESSIONS.salePrice).toBe('p.salePrice');
+      expect(PRODUCT_SORT_EXPRESSIONS.discountPercent).toContain(
+        '(p.originalPrice - p.salePrice)::numeric / p.originalPrice',
+      );
+      expect(PRODUCT_SORT_EXPRESSIONS.discountPercent).toContain('WHEN p.originalPrice > p.salePrice');
+      expect(PRODUCT_SORT_EXPRESSIONS.discountPercent).toMatch(/ELSE 0 END$/);
     });
 
     it('giá trị lạ thì dùng mặc định thay vì báo lỗi', () => {
@@ -69,5 +92,27 @@ describe('nameRankPattern', () => {
 
   it('không có từ khoá thì không xếp hạng', () => {
     expect(nameRankPattern([])).toBeNull();
+  });
+});
+
+describe('parseBrandNames', () => {
+  it('brand một tên như trước: viết thường, bỏ khoảng trắng', () => {
+    expect(parseBrandNames('  La Roche-Posay ', undefined)).toEqual(['la roche-posay']);
+  });
+
+  it('brands dạng mảng hoặc chuỗi cách nhau bằng dấu phẩy, gộp với brand, bỏ trùng', () => {
+    expect(parseBrandNames(undefined, ['CeraVe', 'Eucerin'])).toEqual(['cerave', 'eucerin']);
+    expect(parseBrandNames('cerave', 'CeraVe, Bioderma,,')).toEqual(['cerave', 'bioderma']);
+  });
+
+  it('không gửi gì hoặc gửi sai kiểu thì không lọc; tối đa 50 tên', () => {
+    expect(parseBrandNames(undefined, undefined)).toEqual([]);
+    expect(parseBrandNames(5, { a: 1 })).toEqual([]);
+    expect(
+      parseBrandNames(
+        undefined,
+        Array.from({ length: 80 }, (_, i) => `b${i}`),
+      ),
+    ).toHaveLength(50);
   });
 });
