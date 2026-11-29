@@ -386,6 +386,18 @@ const STAFF_CANCELLED = {
   footerReason: 'đặt lịch tư vấn',
 };
 
+/**
+ * Thư xác nhận của lịch NHÂN VIÊN đặt hộ (`source = 'staff'`, khách gọi điện / ghé cửa hàng): mở đầu bằng "{cửa hàng} đã
+ * đặt lịch tư vấn cho bạn theo yêu cầu", vì khách không tự thao tác trên web. Sự kiện cũ không có `source`: thư như cũ.
+ */
+const STAFF_BOOKED = {
+  intro: (shopName: string) =>
+    `${shopName} đã đặt lịch tư vấn cho bạn theo yêu cầu. ` +
+    'Nếu bạn không yêu cầu lịch này, vui lòng liên hệ cửa hàng để được hỗ trợ.',
+  footer: (shopName: string, code: string) =>
+    `Bạn nhận thư này vì ${shopName} đã đặt lịch tư vấn theo yêu cầu của bạn (mã lịch ${code}). `,
+};
+
 /** Ngày yyyy-mm-dd theo giờ Việt Nam của các phần ngày giờ. */
 const dayKeyOf = (parts: VnDateParts): string => `${parts.year}-${parts.month}-${parts.day}`;
 
@@ -438,6 +450,8 @@ export const googleCalendarUrl = (
  * Tiêu đề: "{Xác nhận lịch hẹn|Lịch hẹn đã đổi|Đã huỷ lịch hẹn} · HH:mm {Thứ} dd/MM · {tên cửa hàng}", theo giờ Việt Nam;
  * thư nhắc: "Nhắc lịch hẹn ngày mai · HH:mm {Thứ} dd/MM · {tên cửa hàng}" ("hôm nay" khi relay phát trễ sang ngày hẹn).
  * Nhân viên huỷ (`cancelledBy = 'staff'`): "{cửa hàng} đã huỷ lịch… vì lý do…", kèm nút mời đặt lại.
+ * Nhân viên đặt hộ (`source = 'staff'`, thư xác nhận): "{cửa hàng} đã đặt lịch tư vấn cho bạn theo yêu cầu".
+ * Có `roomName` (thư xác nhận, đổi giờ, nhắc): dòng "Phòng: …".
  * Chưa đọc được cài đặt cửa hàng: bỏ dòng Địa điểm, link "Chỉ đường" và hotline chứ không tự đoán.
  * `now`: lúc dựng thư, chỉ dùng để chọn "ngày mai" / "hôm nay" cho thư nhắc.
  */
@@ -453,6 +467,8 @@ export const buildAppointmentMail = (
   if (!to || !kind || !start || !end || !event.appointmentId) return null;
   const cancelled = event.kind === 'cancelled';
   const byStaff = cancelled && event.cancelledBy === 'staff';
+  const bookedByStaff = event.kind === 'confirmed' && event.source === 'staff';
+  const roomName = cancelled ? null : blankToNull(event.roomName);
   const code = event.appointmentId;
   const serviceName = event.serviceName || 'Tư vấn chăm sóc da';
   const dayLabel = dayLabelOf(start);
@@ -462,6 +478,8 @@ export const buildAppointmentMail = (
     { label: 'Ngày', value: dayLabel, icon: '▦', struck: cancelled },
     { label: 'Giờ', value: timeLabelOf(start, end), icon: '◷', struck: cancelled },
   ];
+  // Phòng tư vấn (booking ghi tên phòng lúc ghi thư); thư huỷ và sự kiện cũ không có tên phòng thì không có dòng này.
+  if (roomName) rows.push({ label: 'Phòng', value: roomName, icon: '▣', struck: false });
   if (shop.shopAddress) {
     rows.push({ label: 'Địa điểm', value: `${shop.shopName}, ${shop.shopAddress}`, icon: '⌂', struck: false });
   }
@@ -503,7 +521,13 @@ export const buildAppointmentMail = (
       dotBg: kind.dotBg,
       dot: kind.dot,
       headline: byStaff ? STAFF_CANCELLED.headline(shop.shopName) : kind.headline(shop.shopName),
-      greeting: `Xin chào ${event.customerName || to}, ${byStaff ? STAFF_CANCELLED.intro(shop.shopName, reason) : kind.intro}`,
+      greeting: `Xin chào ${event.customerName || to}, ${
+        byStaff
+          ? STAFF_CANCELLED.intro(shop.shopName, reason)
+          : bookedByStaff
+            ? STAFF_BOOKED.intro(shop.shopName)
+            : kind.intro
+      }`,
       rows,
       detailUrl: `${shop.frontendUrl}/appointments/${encodeURIComponent(code)}`,
       // Lịch đã huỷ thì không mời thêm vào lịch hay chỉ đường nữa.
@@ -513,7 +537,9 @@ export const buildAppointmentMail = (
       rebookUrl: byStaff ? `${shop.frontendUrl}/appointments/new` : '',
       support: `Nếu cần hỗ trợ hoặc đổi lịch, vui lòng liên hệ ${shop.shopName}${contacts ? ` (${contacts})` : ''}.`,
       footerReason:
-        `Bạn nhận thư này vì ${footerReason} bằng tài khoản ${shop.shopName} của mình (mã lịch ${code}). ` +
+        (bookedByStaff
+          ? STAFF_BOOKED.footer(shop.shopName, code)
+          : `Bạn nhận thư này vì ${footerReason} bằng tài khoản ${shop.shopName} của mình (mã lịch ${code}). `) +
         'Đây là thư giao dịch, không phải thư quảng cáo.',
       preheader: `${serviceName} · ${dayLabel} lúc ${startTime} tại ${shop.shopName}. Mã lịch ${code}.`,
     },

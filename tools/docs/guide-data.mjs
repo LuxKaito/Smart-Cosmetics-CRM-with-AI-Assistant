@@ -342,7 +342,7 @@ export const MODULES = [
       s('customer', 'Chọn dịch vụ, ngày, giờ', ['Web: `/appointments/new`', 'Chat: trợ lý tìm giờ trống, hiện thẻ xác nhận']),
       s('bff', 'Nhận yêu cầu', ['Web: `/appointments/*` (cookie đăng nhập)', 'Chatbot: `/internal/booking/*` bằng token của khách']),
       s('service', 'booking kiểm quy tắc', ['Giờ nhận lịch, độ dài khung, đặt trước, đặt xa tối đa: từ Cài đặt', 'Số lịch đang chờ của mỗi khách có giới hạn (mặc định 2)']),
-      s('service', 'Xếp ghế', ['Khoá theo ngày, tìm ghế (chuyên viên) còn rảnh suốt buổi', 'Mã LH-YYYYMMDD-NNN'], 'Hết ghế → báo khung vừa hết chỗ', 'warn'),
+      s('service', 'Xếp ghế', ['Khoá theo ngày, tìm ghế (phòng tư vấn) còn rảnh suốt buổi', 'Mã LH-YYYYMMDD-NNN'], 'Hết ghế → báo khung vừa hết chỗ', 'warn'),
       s('infra', 'Outbox → Kafka', ['Lịch và dòng thư ghi cùng transaction', 'Relay phát `appointment-notification`']),
       s('service', 'mail gửi thư', ['Xác nhận, đổi giờ, huỷ', 'Nhắc trước 1 ngày']),
       s('customer', 'Xem, đổi, huỷ', ['`/account/appointments`: Sắp tới, Lịch sử', 'Huỷ bắt buộc lý do'], 'Sát giờ hẹn quá thì không tự đổi / huỷ được', 'warn'),

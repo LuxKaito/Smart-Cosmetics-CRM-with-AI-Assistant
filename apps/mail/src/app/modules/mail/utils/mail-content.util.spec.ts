@@ -583,6 +583,50 @@ describe('thư lịch hẹn tư vấn', () => {
       expect(body).not.toContain('/appointments/new');
     });
   });
+
+  describe('phòng tư vấn và lịch nhân viên đặt hộ', () => {
+    const PREVIOUS = { previousStartsAt: '2026-12-05T09:00:00+07:00', previousEndsAt: '2026-12-05T09:30:00+07:00' };
+
+    it('dòng "Phòng" có trong thư xác nhận, đổi giờ, nhắc lịch; không có trong thư huỷ', () => {
+      const withRoom = (overrides: Partial<AppointmentNotificationEvent>) =>
+        html(buildAppointmentMail(appointment({ roomName: 'Phòng tư vấn 2', ...overrides }), CONTEXT));
+      for (const body of [
+        withRoom({}),
+        withRoom({ kind: 'rescheduled', ...PREVIOUS }),
+        withRoom({ kind: 'reminder' }),
+      ]) {
+        expect(body).toMatch(/>Phòng<\/td>/);
+        expect(body).toContain('Phòng tư vấn 2');
+      }
+      expect(withRoom({ kind: 'cancelled', cancelReason: 'Bận' })).not.toContain('Phòng tư vấn 2');
+    });
+
+    it('sự kiện cũ (không có roomName, source): thư như trước, không có dòng Phòng', () => {
+      const body = html(buildAppointmentMail(appointment(), CONTEXT));
+      expect(body).not.toMatch(/>Phòng<\/td>/);
+      expect(body).toContain('lịch hẹn của bạn đã được ghi nhận thành công.');
+      expect(body).toContain('vì vừa đặt lịch tư vấn');
+    });
+
+    it('nhân viên đặt hộ (source = staff): mở đầu "{cửa hàng} đã đặt lịch tư vấn cho bạn theo yêu cầu"', () => {
+      const mail = buildAppointmentMail(appointment({ source: 'staff', roomName: 'Phòng tư vấn 1' }), CONTEXT);
+      expect(mail?.subject).toBe('Xác nhận lịch hẹn · 09:00 Chủ Nhật 06/12 · LuxBerry Beauty');
+      const body = html(mail);
+      expect(body).toContain('Xin chào Trần Thị Ánh Nguyệt, LuxBerry Beauty đã đặt lịch tư vấn cho bạn theo yêu cầu.');
+      expect(body).toContain('LuxBerry Beauty đã đặt lịch tư vấn theo yêu cầu của bạn (mã lịch LH-20261206-001)');
+      expect(body).not.toContain('đã được ghi nhận thành công');
+      expect(body).not.toContain('vì vừa đặt lịch tư vấn');
+      expect(body).toContain('Thêm vào Google Calendar');
+    });
+
+    it('lịch nhân viên đặt hộ: thư đổi giờ / nhắc / huỷ giữ lời như cũ; tên cửa hàng lấy từ Cài đặt', () => {
+      const reminder = html(buildAppointmentMail(appointment({ kind: 'reminder', source: 'staff' }), CONTEXT));
+      expect(reminder).toContain('cửa hàng xin nhắc lịch hẹn tư vấn sắp tới của bạn.');
+      expect(reminder).not.toContain('đã đặt lịch tư vấn cho bạn theo yêu cầu');
+      const bare = buildAppointmentMail(appointment({ source: 'staff' }), BARE_CONTEXT);
+      expect(html(bare, BARE_CONTEXT)).toContain('Tên mặc định đã đặt lịch tư vấn cho bạn theo yêu cầu.');
+    });
+  });
 });
 
 // jest.config.cts đặt TZ=UTC cho cả bộ test của mail, giống container.

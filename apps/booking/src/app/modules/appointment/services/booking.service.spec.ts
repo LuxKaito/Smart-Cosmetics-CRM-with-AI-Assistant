@@ -101,6 +101,15 @@ describe('BookingService.create', () => {
     expect(db.locks).toEqual(['customer:KH0001', 'day:2026-12-02']);
   });
 
+  it('route của khách: có tên phòng, không lộ ghế / mã khách; thư confirmed có tên phòng, nguồn web', async () => {
+    const { db, book } = setup();
+    const created = await book('KH0001', at('10:00'));
+    expect(created.roomName).toBe('Phòng tư vấn 1');
+    expect(created).not.toHaveProperty('seat');
+    expect(created).not.toHaveProperty('customerCode');
+    expect(db.outbox[0].payload).toMatchObject({ source: 'web', roomName: 'Phòng tư vấn 1' });
+  });
+
   it('gọi lặp cùng khách, cùng dịch vụ, cùng giờ: trả lịch đã có, không ghi thư lần hai', async () => {
     const { db, book } = setup();
     const first = await book('KH0001', at('14:00'));
@@ -111,7 +120,7 @@ describe('BookingService.create', () => {
     expect(db.outbox).toHaveLength(1);
   });
 
-  it('hai chuyên viên: khách thứ hai vào ghế 2, khách thứ ba SLOT_UNAVAILABLE 409', async () => {
+  it('hai phòng tư vấn: khách thứ hai vào ghế 2, khách thứ ba SLOT_UNAVAILABLE 409', async () => {
     const { db, book } = setup();
     await book('KH0001', at('14:00'));
     await book('KH0002', at('14:00'));
@@ -265,7 +274,7 @@ describe('BookingService: đổi giờ, huỷ, xem', () => {
     await expect(book('KH0002', at('10:00'))).resolves.toMatchObject({ startsAt: at('10:00') });
   });
 
-  it('đổi sang giờ chồng lên chính giờ cũ (một chuyên viên): lịch không tự chặn mình', async () => {
+  it('đổi sang giờ chồng lên chính giờ cũ (một phòng tư vấn): lịch không tự chặn mình', async () => {
     const { book, service } = setup(rulesOf({ consultants: 1 }));
     const created = await book('KH0001', at('10:00'), { serviceCode: 'tu_van_routine' });
     await expect(

@@ -60,7 +60,7 @@ export class Appointment extends BaseEntity {
   @Column({ type: 'jsonb', default: () => `'[]'::jsonb` })
   servicePrepare: string[];
 
-  /** Ghế (chuyên viên) 1…consultants mà lịch giữ suốt thời lượng. */
+  /** Ghế (phòng tư vấn) 1…consultants mà lịch giữ suốt thời lượng; tên phòng là `booking.rooms[seat - 1]`. */
   @Column({ type: 'smallint' })
   seat: number;
 

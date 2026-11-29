@@ -16,7 +16,7 @@ export const SETTINGS_CACHE_TTL_MS = 60_000;
  * Quy tắc đặt lịch đọc từ cài đặt cửa hàng của catalog qua TCP (`catalog.settings.get`), cùng cách với order:
  * - Giữ bản đọc được 60 giây.
  * - Catalog lỗi mà đã có bản đọc trước đó: dùng bản đó (dù đã quá 60 giây).
- * - Catalog lỗi và chưa từng đọc được: SETTINGS_UNAVAILABLE 503. Booking KHÔNG giữ giờ mở cửa hay số chuyên viên dự
+ * - Catalog lỗi và chưa từng đọc được: SETTINGS_UNAVAILABLE 503. Booking KHÔNG giữ giờ mở cửa hay số phòng tư vấn dự
  *   phòng nào: đoán sai thì nhận lịch vào giờ cửa hàng không làm việc.
  */
 @Injectable()

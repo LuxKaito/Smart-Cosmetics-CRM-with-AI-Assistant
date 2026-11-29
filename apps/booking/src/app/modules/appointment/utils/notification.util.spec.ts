@@ -30,8 +30,8 @@ const appointment = (overrides: Partial<Appointment> = {}): Appointment =>
   });
 
 describe('nội dung thư lịch hẹn (outbox)', () => {
-  it('confirmed: giờ ISO +07:00, tên đã cắt khoảng trắng, không có giờ cũ / lý do huỷ', () => {
-    expect(notificationPayloadOf('confirmed', appointment())).toEqual({
+  it('confirmed: giờ ISO +07:00, tên đã cắt khoảng trắng, không có giờ cũ / lý do huỷ, kèm nguồn và tên phòng', () => {
+    expect(notificationPayloadOf('confirmed', appointment(), null, ['Phòng Hồng', 'Phòng Xanh'])).toEqual({
       kind: 'confirmed',
       appointmentId: 'LH-20261202-001',
       customerCode: 'KH0001',
@@ -45,7 +45,17 @@ describe('nội dung thư lịch hẹn (outbox)', () => {
       note: 'da nhạy cảm',
       cancelReason: null,
       cancelledBy: null,
+      source: 'web',
+      roomName: 'Phòng Hồng',
     });
+  });
+
+  it('tên phòng theo ghế; ghế vượt số phòng: "Phòng {ghế}"; chưa có Cài đặt: không có tên phòng', () => {
+    const rooms = ['Phòng Hồng', 'Phòng Xanh'];
+    expect(notificationPayloadOf('reminder', appointment({ seat: 2 }), null, rooms)?.roomName).toBe('Phòng Xanh');
+    expect(notificationPayloadOf('reminder', appointment({ seat: 3 }), null, rooms)?.roomName).toBe('Phòng 3');
+    expect(notificationPayloadOf('reminder', appointment())?.roomName).toBeNull();
+    expect(notificationPayloadOf('confirmed', appointment({ source: 'staff' }), null, rooms)?.source).toBe('staff');
   });
 
   it('rescheduled kèm giờ cũ; cancelled kèm lý do và ai huỷ', () => {

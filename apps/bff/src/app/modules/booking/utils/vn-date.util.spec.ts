@@ -1,5 +1,5 @@
 import { BffBusinessError } from '../../order/client/business-error';
-import { isRealDate, resolveAppointmentDate, vietnamToday } from './vn-date.util';
+import { isRealDate, resolveAppointmentDate, resolveAppointmentRange, vietnamToday } from './vn-date.util';
 
 describe('vietnamToday', () => {
   it('lấy ngày theo giờ Việt Nam, không theo UTC', () => {
@@ -33,4 +33,44 @@ describe('isRealDate / resolveAppointmentDate', () => {
       );
     },
   );
+});
+
+describe('resolveAppointmentRange', () => {
+  const now = new Date('2026-11-28T20:00:00Z'); // 03:00 ngày 29/11 giờ Việt Nam
+
+  it('1 ngày và 7 ngày (tính cả hai đầu) được', () => {
+    expect(resolveAppointmentRange({ from: '2026-11-30', to: '2026-11-30' }, 7)).toEqual({
+      from: '2026-11-30',
+      to: '2026-11-30',
+    });
+    expect(resolveAppointmentRange({ from: '2026-11-30', to: '2026-12-06' }, 7)).toEqual({
+      from: '2026-11-30',
+      to: '2026-12-06',
+    });
+  });
+
+  it('8 ngày, to trước from, ngày sai lịch: 400', () => {
+    for (const query of [
+      { from: '2026-11-30', to: '2026-12-07' },
+      { from: '2026-12-06', to: '2026-11-30' },
+      { from: '2026-02-30', to: '2026-03-01' },
+      { from: '2026-11-30', to: '2026-13-01' },
+    ]) {
+      expect(() => resolveAppointmentRange(query, 7)).toThrow(
+        expect.objectContaining({ code: 'VALIDATION_ERROR', statusCode: 400 }),
+      );
+    }
+  });
+
+  it('chỉ gửi from hoặc to: đúng ngày đó; không gửi gì: ?date= cũ, rồi hôm nay theo giờ Việt Nam', () => {
+    expect(resolveAppointmentRange({ from: '2026-12-01' }, 7)).toEqual({ from: '2026-12-01', to: '2026-12-01' });
+    expect(resolveAppointmentRange({ to: '2026-12-01' }, 7)).toEqual({ from: '2026-12-01', to: '2026-12-01' });
+    expect(resolveAppointmentRange({ date: '2026-12-02' }, 7, now)).toEqual({ from: '2026-12-02', to: '2026-12-02' });
+    expect(resolveAppointmentRange({}, 7, now)).toEqual({ from: '2026-11-29', to: '2026-11-29' });
+    // from / to được ưu tiên hơn date.
+    expect(resolveAppointmentRange({ from: '2026-12-01', to: '2026-12-03', date: '2026-12-09' }, 7)).toEqual({
+      from: '2026-12-01',
+      to: '2026-12-03',
+    });
+  });
 });

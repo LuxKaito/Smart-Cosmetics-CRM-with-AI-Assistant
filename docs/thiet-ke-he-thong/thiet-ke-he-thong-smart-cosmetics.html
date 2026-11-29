@@ -917,7 +917,7 @@ flowchart LR
         <td>(không có)</td>
         <td><b>booking</b></td>
         <td>
-          Lịch hẹn tư vấn tại cửa hàng: giờ trống theo ghế (chuyên viên), đặt, đổi, huỷ, nhân viên chốt kết quả, nhắc
+          Lịch hẹn tư vấn tại cửa hàng: giờ trống theo ghế (phòng tư vấn), đặt, đổi, huỷ, nhân viên chốt kết quả, nhắc
           lịch trước 1 ngày. Quy tắc đọc từ Cài đặt. Thư đi qua transactional outbox.
         </td>
         <td>TCP 4407, phát Kafka</td>
@@ -2244,7 +2244,7 @@ sequenceDiagram
       <tr>
         <td>Xếp chỗ theo ghế</td>
         <td>
-          Số ghế bằng số chuyên viên (<code>booking.consultants</code>, mặc định 2). Mỗi lịch giữ một ghế (<code
+          Số ghế bằng số phòng tư vấn (<code>booking.consultants</code>, mặc định 2). Mỗi lịch giữ một ghế (<code
             >seat</code
           >
           1…n) suốt <code>[starts_at, ends_at)</code>; khung còn chỗ khi còn ít nhất một ghế rảnh suốt thời lượng dịch
@@ -2393,8 +2393,8 @@ sequenceDiagram
       <tr>
         <td>Lịch tư vấn</td>
         <td>
-          Giờ mở, đóng nhận lịch, độ dài khung, số chuyên viên, đặt trước tối thiểu, đặt xa tối đa, số lịch tối đa mỗi
-          khách, danh sách dịch vụ (mã, tên, thời lượng, mô tả, câu dặn chuẩn bị, đang nhận hay tạm ngừng)
+          Giờ mở, đóng nhận lịch, độ dài khung, danh sách phòng tư vấn, đặt trước tối thiểu, đặt xa tối đa, số lịch tối
+          đa mỗi khách, danh sách dịch vụ (mã, tên, thời lượng, mô tả, câu dặn chuẩn bị, đang nhận hay tạm ngừng)
         </td>
         <td>booking, frontend, chatbot</td>
       </tr>

@@ -9,7 +9,9 @@
 //  3. đặt đơn SEPAY → xem mã QR → giả lập SePay gửi webhook có chữ ký → đơn chuyển "đã thanh toán"
 //  4. nhân viên xác nhận đơn COD (hoá đơn PDF tải lên media) → đang giao → đã giao → khách đánh giá sản phẩm
 //  5. quản trị viên xem tổng quan, sản phẩm, khoản tiền chưa khớp; nhân viên không xác nhận được đơn chờ thanh toán;
-//     bài viết HTML được làm sạch, gỡ xuất bản thì 404; banner BRAND và bộ lọc sản phẩm có ở API công khai
+//     bài viết HTML được làm sạch, gỡ xuất bản thì 404; banner BRAND và bộ lọc sản phẩm có ở API công khai;
+//     `category` chỉ nhận NEWS|REVIEW|POLICY; trang /news, /reviews, /stores, /policies/returns của frontend (FRONTEND_URL)
+//     trả 200, route tiếng Việt cũ chuyển hướng 308
 //  6. chatbot qua BFF (SSE, token chatbot do authorizer ký) → thư đơn hàng trong Mailpit → dữ liệu đã sang database chatbot
 //  7. quên mật khẩu (chính khách thử ở bước 1, sau khi đã đăng xuất): thư trong Mailpit → đặt lại → đăng nhập bằng mật khẩu mới,
 //     mật khẩu cũ bị từ chối, dùng lại link bị từ chối; email không có tài khoản cũng nhận đúng câu trả lời chung
@@ -329,6 +331,49 @@ check('banner BRAND có ở API công khai (dải thương hiệu trang chủ)',
 const filters = await new Session().call('GET', '/products/filters');
 check('bộ lọc sản phẩm từ catalog', filters.status === 200 && filters.data?.brands?.length > 0 && filters.data?.skinTypes?.length > 0, `${filters.data?.brands?.length} thương hiệu, ${filters.data?.skinTypes?.length} loại da`);
 
+// Route tiếng Anh: `category` chỉ nhận NEWS|REVIEW|POLICY; alias tiếng Việt cũ (tin-tuc…) không lỗi mà trả danh sách
+// rỗng (200, 0 bài), như danh mục sản phẩm lạ. Trang mới của frontend trả 200 và có bài; route cũ chuyển hướng 308.
+const postsOf = (category) => new Session().call('GET', `/content/posts?category=${encodeURIComponent(category)}&limit=1`);
+const firstSlug = {};
+for (const category of ['NEWS', 'REVIEW']) {
+  const list = await postsOf(category);
+  const items = list.data?.items ?? [];
+  firstSlug[category] = items[0]?.slug;
+  check(`API bài viết category=${category} có bài`, list.status === 200 && items.length > 0, `${brief(list)} ${items.length} bài`);
+}
+const legacyCategory = await postsOf('tin-tuc');
+check(
+  'API bài viết category=tin-tuc (alias cũ) không còn được nhận: 200, danh sách rỗng',
+  legacyCategory.status === 200 && (legacyCategory.data?.items ?? []).length === 0,
+  `${brief(legacyCategory)} ${(legacyCategory.data?.items ?? []).length} bài`,
+);
+const FRONTEND = (env.FRONTEND_URL || 'http://localhost:3000').replace(/\/+$/, '');
+const openPage = (path) => fetch(FRONTEND + path, { redirect: 'manual' }).catch((error) => ({ status: 0, error }));
+// [đường dẫn, slug bài phải thấy]; slug null: trang không phải danh sách bài, chỉ cần 200.
+for (const [path, slug] of [['/news', firstSlug.NEWS], ['/reviews', firstSlug.REVIEW], ['/stores', null], ['/policies/returns', null]]) {
+  const listing = slug !== null;
+  const page = await openPage(path);
+  const html = page.status === 200 ? await page.text() : '';
+  // Trang danh sách phải hiện bài đầu tiên của API (link `/news/<slug>`), không chỉ khung trang.
+  const ok = page.status === 200 && (!listing || (Boolean(slug) && html.includes(`${path}/${slug}`)));
+  check(`trang ${path} trả 200${listing ? ' và có bài' : ''}`, ok, `${page.status || page.error?.message}`);
+}
+const legacyRoutes = [
+  ['/tin-tuc-luxberry', '/news'],
+  ['/review-my-pham', '/reviews'],
+  ['/he-thong-cua-hang', '/stores'],
+  ['/chinh-sach-doi-tra', '/policies/returns'],
+];
+if (firstSlug.NEWS) legacyRoutes.push([`/tin-tuc-luxberry/${firstSlug.NEWS}?utm_source=e2e`, `/news/${firstSlug.NEWS}?utm_source=e2e`]);
+if (firstSlug.REVIEW) legacyRoutes.push([`/review-my-pham/${firstSlug.REVIEW}`, `/reviews/${firstSlug.REVIEW}`]);
+for (const [from, to] of legacyRoutes) {
+  const page = await openPage(from);
+  const location = page.headers?.get('location');
+  // Location có thể là đường dẫn tương đối hoặc tuyệt đối: so phần đường dẫn + query.
+  const target = location ? (({ pathname, search }) => pathname + search)(new URL(location, FRONTEND)) : '';
+  check(`route cũ ${from} → 308 ${to} (giữ slug, query)`, page.status === 308 && target === to, `${page.status || page.error?.message} ${target}`);
+}
+
 // ---------- 6. chatbot, thư, đồng bộ sang chatbot ----------
 console.log('\n# 6. Chatbot, thư, đồng bộ');
 const chat = await customer.stream('/ai/chat/stream', { message: 'Bạn tư vấn giúp mình kem chống nắng cho da dầu nhé' });
@@ -406,6 +451,61 @@ const bookingMails = await waitFor(async () => {
   return found.length >= 3 ? found : undefined;
 }, { timeoutMs: 60_000 });
 check('thư xác nhận, đổi giờ, huỷ lịch tới Mailpit', (bookingMails?.length ?? 0) >= 3, (bookingMails ?? []).map((m) => m.Subject.split(' · ')[0]).join(', '));
+// ---------- Nhân viên đặt hộ cho chính khách thử (source = staff) → thấy trên lưới ?from&to đúng ghế → huỷ ----------
+// Chạy sau khi khách đã huỷ lịch web: khách không còn lịch nào, nên maxActivePerCustomer và trùng giờ không cản.
+const plusDays = (date, days) => new Date(Date.parse(`${date}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
+const grid = await staff.call('GET', `/staff/appointments?from=${bookingDay}&to=${bookingDay}`);
+const schedule = grid.data?.schedule;
+check(
+  'lịch nhân viên theo khoảng ngày kèm lưới giờ từ Cài đặt (phòng tư vấn)',
+  grid.status === 200 && schedule?.timezone === 'Asia/Ho_Chi_Minh' && schedule?.consultants >= 1 && schedule?.rooms?.length === schedule?.consultants,
+  `${brief(grid)} ${JSON.stringify(schedule ?? null)}`,
+);
+const tooLong = await staff.call('GET', `/staff/appointments?from=${bookingDay}&to=${plusDays(bookingDay, 7)}`);
+check('xem quá 7 ngày một lần bị từ chối (400)', tooLong.status === 400, brief(tooLong));
+// Ô trống để đặt hộ: khung còn chỗ của /slots, ghế đầu tiên không có lịch confirmed chồng giờ trên lưới.
+const staffSlot = freeSlots[0];
+const busySeats = new Set(
+  (grid.data?.items ?? [])
+    .filter((a) => a.status === 'confirmed' && Date.parse(a.startsAt) < Date.parse(staffSlot?.endsAt) && Date.parse(a.endsAt) > Date.parse(staffSlot?.startsAt))
+    .map((a) => a.seat),
+);
+const freeSeat = Array.from({ length: schedule?.consultants ?? 0 }, (_, i) => i + 1).find((seat) => !busySeats.has(seat));
+const staffBooked = await staff.call('POST', '/staff/appointments', {
+  customerCode,
+  serviceCode: service?.code,
+  startsAt: staffSlot?.startsAt,
+  seat: freeSeat,
+  note: 'Lịch thử của e2e (nhân viên đặt hộ)',
+});
+const staffCode = staffBooked.data?.code;
+check(
+  'nhân viên đặt hộ khách đã có tài khoản (source = staff, đúng ghế, tên phòng)',
+  staffBooked.status === 201 && staffBooked.data?.source === 'staff' && staffBooked.data?.seat === freeSeat &&
+    staffBooked.data?.customerCode === customerCode && staffBooked.data?.roomName === schedule?.rooms?.[freeSeat - 1],
+  `${brief(staffBooked)} ${staffCode ?? ''} ghế ${freeSeat}`,
+);
+const gridAfter = await staff.call('GET', `/staff/appointments?from=${bookingDay}&to=${plusDays(bookingDay, 6)}`);
+const onGrid = (gridAfter.data?.items ?? []).find((a) => a.code === staffCode);
+check('lịch đặt hộ có trên lưới ?from&to với source = staff, đúng ghế', onGrid?.source === 'staff' && onGrid?.seat === freeSeat, brief(gridAfter));
+const unknownCustomer = await staff.call('POST', '/staff/appointments', {
+  customerCode: 'KH99999999',
+  serviceCode: service?.code,
+  startsAt: staffSlot?.startsAt,
+});
+check('đặt hộ mã khách không có tài khoản: 404 CUSTOMER_NOT_FOUND, không đặt', unknownCustomer.status === 404 && unknownCustomer.data?.code === 'CUSTOMER_NOT_FOUND', brief(unknownCustomer));
+const mine = (await customer.call('GET', '/appointments/my')).data?.items?.find((a) => a.code === staffCode);
+check('khách thấy lịch đặt hộ, route khách không lộ seat / customerCode', Boolean(mine) && !('seat' in mine) && !('customerCode' in mine) && Boolean(mine.roomName), JSON.stringify(mine ?? null));
+const staffCancel = await staff.call('PATCH', `/staff/appointments/${staffCode}`, { action: 'cancel', reason: 'Lịch thử của e2e (đặt hộ), huỷ ngay' });
+check('nhân viên huỷ lịch đặt hộ', staffCancel.status === 200 && staffCancel.data?.status === 'cancelled' && staffCancel.data?.seat === freeSeat, brief(staffCancel));
+const staffBookedMail = await waitFor(async () => {
+  for (const message of await mailpitSearch(`to:"${email}" subject:"Xác nhận lịch hẹn"`)) {
+    const text = await mailpitText(message.ID);
+    if (text.includes(staffCode) && text.includes('đã đặt lịch tư vấn cho bạn theo yêu cầu')) return text;
+  }
+  return undefined;
+}, { timeoutMs: 60_000 });
+check('thư xác nhận lịch đặt hộ: "… đã đặt lịch tư vấn cho bạn theo yêu cầu", có dòng Phòng', Boolean(staffBookedMail) && staffBookedMail.includes(schedule?.rooms?.[freeSeat - 1] ?? '?'), staffCode ?? '');
 const chatbotDirect = (env.CHATBOT_URL || 'http://localhost:8000').replace(/\/+$/, '');
 const devLogin = await fetch(`${chatbotDirect}/api/v1/auth/dev-login`, { method: 'POST' }).catch(() => null);
 check('chatbot không mở đường đăng nhập thử (APP_ENV=production)', devLogin?.status === 404, `${devLogin?.status ?? 'không gọi được'}`);

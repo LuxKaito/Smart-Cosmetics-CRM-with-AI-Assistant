@@ -7,7 +7,7 @@ const positiveInt = (value: string | undefined, fallback: number): number => {
 
 /**
  * Các thông số vận hành riêng của dịch vụ booking. Biến nào thiếu thì dùng giá trị mặc định.
- * Quy tắc nghiệp vụ (giờ nhận lịch, số chuyên viên, đặt trước bao lâu, dịch vụ tư vấn) KHÔNG ở đây: đọc từ trang Cài
+ * Quy tắc nghiệp vụ (giờ nhận lịch, số phòng tư vấn, đặt trước bao lâu, dịch vụ tư vấn) KHÔNG ở đây: đọc từ trang Cài
  * đặt của admin (`booking.*` trong cài đặt cửa hàng của catalog).
  */
 export class BookingConfiguration {

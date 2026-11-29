@@ -30,6 +30,7 @@ const settings: ShopSettingsDto = {
     close: '20:00',
     slotMinutes: 30,
     consultants: 2,
+    rooms: ['Phòng tư vấn 1', 'Phòng tư vấn 2'],
     leadMinutes: 120,
     maxDaysAhead: 14,
     maxActivePerCustomer: 2,
@@ -51,6 +52,13 @@ describe('toPublicShopInfo', () => {
       shipping: settings.shipping,
       booking: { ...settings.booking, services: [settings.booking.services[0]] },
       payment: { methods: { cod: true, sepay: true } },
+    });
+  });
+
+  it('trả danh sách phòng tư vấn (booking.rooms) và số phòng', () => {
+    expect(toPublicShopInfo(settings).booking).toMatchObject({
+      rooms: ['Phòng tư vấn 1', 'Phòng tư vấn 2'],
+      consultants: 2,
     });
   });
 

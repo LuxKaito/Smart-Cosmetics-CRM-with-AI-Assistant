@@ -1,6 +1,6 @@
 import { RpcException } from '@nestjs/microservices';
 import { ShopSettingsDto } from '@common/interfaces/gateway/settings/settings.dto';
-import { activeServices, bookingError, bookingRulesOf, findActiveService } from './booking-rules.util';
+import { activeServices, bookingError, bookingRulesOf, findActiveService, roomNameOf } from './booking-rules.util';
 
 const settingsWith = (booking: Record<string, unknown>): ShopSettingsDto =>
   ({
@@ -9,6 +9,7 @@ const settingsWith = (booking: Record<string, unknown>): ShopSettingsDto =>
       close: '20:00',
       slotMinutes: 30,
       consultants: 2,
+      rooms: ['Phòng Hồng', 'Phòng Xanh'],
       leadMinutes: 120,
       maxDaysAhead: 14,
       maxActivePerCustomer: 2,
@@ -43,6 +44,25 @@ describe('bookingRulesOf', () => {
     expect(bookingRulesOf(settingsWith({ services: undefined }))).toBeNull();
   });
 
+  it('tên phòng lấy từ booking.rooms; catalog cũ chưa trả rooms: sinh "Phòng tư vấn 1…n" từ consultants', () => {
+    expect(bookingRulesOf(settingsWith({}))?.rooms).toEqual(['Phòng Hồng', 'Phòng Xanh']);
+    expect(bookingRulesOf(settingsWith({ rooms: undefined, consultants: 3 }))?.rooms).toEqual([
+      'Phòng tư vấn 1',
+      'Phòng tư vấn 2',
+      'Phòng tư vấn 3',
+    ]);
+    expect(bookingRulesOf(settingsWith({ rooms: ['Phòng A', ''] }))?.rooms).toEqual([
+      'Phòng tư vấn 1',
+      'Phòng tư vấn 2',
+    ]);
+  });
+
+  it('roomNameOf: ghế i = rooms[i - 1]; ghế vượt số phòng hoặc không có danh sách: "Phòng {ghế}"', () => {
+    expect(roomNameOf(1, ['Phòng Hồng'])).toBe('Phòng Hồng');
+    expect(roomNameOf(2, ['Phòng Hồng'])).toBe('Phòng 2');
+    expect(roomNameOf(4, null)).toBe('Phòng 4');
+  });
+
   it('chỉ dịch vụ active được trả và nhận lịch', () => {
     const rules = bookingRulesOf(settingsWith({}));
     if (!rules) throw new Error('cài đặt mẫu phải hợp lệ');
@@ -60,6 +80,7 @@ describe('bookingError: mã BOOKING_ERRORS và HTTP status', () => {
 
   it.each([
     ['SLOT_TAKEN', 'SLOT_UNAVAILABLE', 409],
+    ['SEAT_TAKEN', 'SLOT_UNAVAILABLE', 409],
     ['OVERLAP_SELF', 'SLOT_UNAVAILABLE', 409],
     ['TOO_FAR', 'SLOT_UNAVAILABLE', 422],
     ['OUTSIDE_HOURS', 'SLOT_UNAVAILABLE', 422],

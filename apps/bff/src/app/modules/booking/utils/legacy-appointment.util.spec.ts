@@ -22,6 +22,7 @@ const appointment = (overrides: Partial<AppointmentDto> = {}): AppointmentDto =>
   customerName: 'Nguyễn Thị A',
   customerEmail: 'a@example.test',
   customerPhone: null,
+  roomName: 'Phòng tư vấn 1',
   createdAt: '2026-11-29T10:00:00+07:00',
   canReschedule: true,
   canCancel: true,

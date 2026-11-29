@@ -15,6 +15,21 @@ export interface SeatInterval {
 export const overlaps = (startA: Date, endA: Date, startB: Date, endB: Date): boolean =>
   startA.getTime() < endB.getTime() && endA.getTime() > startB.getTime();
 
+/** Ghế `seat` có rảnh SUỐT `[startsAt, endsAt)` không (nhân viên đặt hộ vào đúng ô đã bấm). */
+export const isSeatFree = (
+  busy: SeatInterval[],
+  seat: number,
+  startsAt: Date,
+  endsAt: Date,
+  excludeId?: string,
+): boolean =>
+  !busy.some(
+    (item) =>
+      item.seat === seat &&
+      (excludeId === undefined || item.id !== excludeId) &&
+      overlaps(item.startsAt, item.endsAt, startsAt, endsAt),
+  );
+
 /**
  * Ghế đầu tiên (1…consultants) còn rảnh SUỐT `[startsAt, endsAt)`; null khi mọi ghế đều có lịch chồng giờ.
  * Port `_insert_on_free_seat` của Python: thử lần lượt từng ghế, ghế nào không có lịch chồng thì lấy. Không đếm "số lịch
@@ -29,13 +44,7 @@ export const findFreeSeat = (
   excludeId?: string,
 ): number | null => {
   for (let seat = 1; seat <= consultants; seat += 1) {
-    const taken = busy.some(
-      (item) =>
-        item.seat === seat &&
-        (excludeId === undefined || item.id !== excludeId) &&
-        overlaps(item.startsAt, item.endsAt, startsAt, endsAt),
-    );
-    if (!taken) return seat;
+    if (isSeatFree(busy, seat, startsAt, endsAt, excludeId)) return seat;
   }
   return null;
 };
@@ -83,9 +92,9 @@ export const daySlots = ({ date, rules, minutes, now, busy }: DaySlotsInput): Sl
 };
 
 export interface StartCheckOptions {
-  /** false: nhân viên đổi giờ, bỏ luật đặt trước `leadMinutes` (vẫn không cho giờ đã qua). */
+  /** false: nhân viên đổi giờ / đặt hộ, bỏ luật đặt trước `leadMinutes` (vẫn không cho giờ đã qua). */
   enforceLead?: boolean;
-  /** false: nhân viên đổi giờ, bỏ luật `maxDaysAhead`. */
+  /** false: nhân viên đổi giờ / đặt hộ, bỏ luật `maxDaysAhead`. */
   enforceMaxDays?: boolean;
 }
 

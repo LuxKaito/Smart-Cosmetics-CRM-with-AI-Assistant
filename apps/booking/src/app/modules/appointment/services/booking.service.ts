@@ -12,7 +12,7 @@ import {
 } from '@common/interfaces/tcp/booking';
 import { rpcError } from '@common/utils/rpc.util';
 import { Clock } from '../../../common/clock';
-import { isValidDate, MINUTE_MS, vnDateOf } from '../../../common/vn-time.util';
+import { isValidDate, MINUTE_MS } from '../../../common/vn-time.util';
 import { SettingsGateway } from '../../integration/services/settings.gateway';
 import { Appointment } from '../entities/appointment.entity';
 import { toAppointmentDto } from '../mappers/appointment.mapper';
@@ -25,10 +25,10 @@ import {
   findActiveService,
   serviceDtoOf,
 } from '../utils/booking-rules.util';
-import { dayWindow, daySlots, startProblemOf } from '../utils/slot.util';
+import { dayWindow, daySlots } from '../utils/slot.util';
 import {
   AppointmentWriter,
-  NOTE_MAX,
+  noteOf,
   parseStart,
   problemDetails,
   requireReason,
@@ -84,11 +84,8 @@ export class BookingService {
   }
 
   /**
-   * `booking.create`. Thứ tự như Python: kiểm giờ (đã qua, đặt trước, quá xa, ngoài giờ) → trong transaction: khoá khách,
-   * khoá ngày → cùng khách, cùng dịch vụ, cùng giờ đã có thì trả lịch đó (gọi lặp, KHÔNG ghi thư lần hai) → giới hạn số
-   * lịch → trùng giờ với lịch khác của khách → dò ghế, sinh mã, ghi lịch + thư `confirmed`.
-   * Khoá ngày lấy TRƯỚC khi kiểm trùng giờ: nhân viên đổi giờ (chỉ khoá dòng rồi khoá ngày, không khoá khách) một lịch khác
-   * của cùng khách sang cùng giờ sẽ phải chờ, nên khách không bao giờ có hai lịch chồng giờ (Python giữ luật này bằng EXCLUDE).
+   * `booking.create`: luật đầy đủ của khách (đặt trước `leadMinutes`, tối đa `maxDaysAhead` ngày), phần ghi ở
+   * AppointmentWriter.book (dùng chung với nhân viên đặt hộ).
    */
   async create(request: BookingCreateTcpRequest): Promise<AppointmentDto> {
     const customerCode = requireCustomer(request);
@@ -96,54 +93,29 @@ export class BookingService {
     const service = this.activeService(rules, request.serviceCode);
     const startsAt = parseStart(request.startsAt);
     const now = this.clock.now();
-    const problem = startProblemOf(startsAt, service.minutes, rules, now);
-    if (problem) throw bookingError(problem, problemDetails(problem, rules));
-    const endsAt = this.writer.endOf(startsAt, service.minutes);
 
-    const result = await this.store.transaction(async (tx): Promise<WriteResult> => {
-      await tx.lockCustomer(customerCode);
-      await tx.lockDay(vnDateOf(startsAt));
-      const same = await tx.findSameBooking(customerCode, service.code, startsAt);
-      if (same) return { appointment: same, changed: false };
-      if ((await tx.countActive(customerCode, now)) >= rules.maxActivePerCustomer) {
-        throw bookingError('TOO_MANY', problemDetails('TOO_MANY', rules));
-      }
-      if (await tx.findCustomerOverlap(customerCode, startsAt, endsAt)) throw bookingError('OVERLAP_SELF');
-      const appointment = await this.writer.insertOnFreeSeat(
+    const result = await this.store.transaction((tx): Promise<WriteResult> =>
+      this.writer.book(
         tx,
         {
           customerCode,
           customerName: (request.customerName ?? '').trim() || customerCode,
           customerEmail: (request.customerEmail ?? '').trim() || null,
           customerPhone: (request.customerPhone ?? '').trim() || null,
-          serviceCode: service.code,
-          serviceName: service.name,
-          durationMinutes: service.minutes,
-          servicePrepare: [...service.prepare],
+          service,
           startsAt,
-          endsAt,
-          status: 'confirmed',
-          note: (request.note ?? '').trim().slice(0, NOTE_MAX) || null,
-          cancelReason: null,
-          cancelledBy: null,
-          cancelledAt: null,
+          note: noteOf(request.note),
           source: request.source === 'chatbot' ? 'chatbot' : 'web',
-          googleEventId: null,
-          // Google Calendar chưa nối (Task B2): mọi lịch là skipped.
-          calendarStatus: 'skipped',
-          reminderSentAt: null,
-          scheduledAt: now,
         },
-        rules.consultants,
-      );
-      await this.writer.enqueue(tx, 'confirmed', appointment);
-      return { appointment, changed: true };
-    });
+        rules,
+        now,
+      ),
+    );
 
     if (result.changed) {
       this.logger.log(`${result.appointment.code}: ${customerCode} đặt ${service.code} lúc ${request.startsAt}`);
     }
-    return toAppointmentDto(result.appointment, now, rules.leadMinutes);
+    return toAppointmentDto(result.appointment, now, rules);
   }
 
   /** `booking.my.list`: giờ hẹn mới nhất trước. Chưa đọc được cài đặt vẫn xem được (không cho đổi / huỷ). */
@@ -154,7 +126,7 @@ export class BookingService {
       this.store.listByCustomer(customerCode, MY_LIST_LIMIT),
     ]);
     const now = this.clock.now();
-    return { items: rows.map((row) => toAppointmentDto(row, now, rules?.leadMinutes ?? null)) };
+    return { items: rows.map((row) => toAppointmentDto(row, now, rules)) };
   }
 
   /** `booking.get`: lịch của người khác hay mã lạ đều trả APPOINTMENT_NOT_FOUND như nhau. */
@@ -165,7 +137,7 @@ export class BookingService {
       this.store.findByCode(normalizeCode(request.code), customerCode),
     ]);
     if (!appointment) throw notFound();
-    return toAppointmentDto(appointment, this.clock.now(), rules?.leadMinutes ?? null);
+    return toAppointmentDto(appointment, this.clock.now(), rules);
   }
 
   /** `booking.reschedule`: giữ mã lịch; cùng giờ cũ thì không ghi gì, không gửi thư. */
@@ -180,7 +152,7 @@ export class BookingService {
       return this.writer.move(tx, appointment, startsAt, rules, now);
     });
     if (result.changed) this.logger.log(`${result.appointment.code}: ${customerCode} đổi giờ sang ${request.startsAt}`);
-    return toAppointmentDto(result.appointment, now, rules.leadMinutes);
+    return toAppointmentDto(result.appointment, now, rules);
   }
 
   /** `booking.cancel`: bắt buộc lý do; `cancelled_by = customer`. Huỷ lần hai: INVALID_APPOINTMENT_STATUS (như Python). */
@@ -194,7 +166,7 @@ export class BookingService {
       return this.writer.cancel(tx, own, reason, 'customer', now);
     });
     this.logger.log(`${appointment.code}: ${customerCode} huỷ lịch`);
-    return toAppointmentDto(appointment, now, rules.leadMinutes);
+    return toAppointmentDto(appointment, now, rules);
   }
 
   private activeService(rules: BookingRules, code: string) {

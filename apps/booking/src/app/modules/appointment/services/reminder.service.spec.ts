@@ -12,16 +12,40 @@ const setup = () => {
   const db = new InMemoryBookingDb(() => clock.now());
   const store = new InMemoryAppointmentStore(db);
   const writer = new AppointmentWriter();
-  const booking = new BookingService(store, writer, new FakeSettings(rulesOf()).asGateway(), clock);
-  const reminders = new ReminderService(store, writer, clock);
+  const settings = new FakeSettings(rulesOf());
+  const booking = new BookingService(store, writer, settings.asGateway(), clock);
+  const reminders = new ReminderService(store, writer, clock, settings.asGateway());
   const book = (code: string, startsAt: string) =>
     booking.create({ ...customer(code), serviceCode: 'soi_da', startsAt });
-  return { clock, db, booking, reminders, book };
+  return { clock, db, settings, booking, reminders, book };
 };
 
 const reminderRows = (db: InMemoryBookingDb) => db.outbox.filter((row) => row.kind === 'reminder');
 
 describe('ReminderService: nhắc lịch', () => {
+  it('thư nhắc có tên phòng theo ghế; chưa đọc được Cài đặt thì vẫn nhắc, chỉ không có tên phòng', async () => {
+    const { clock, db, settings, reminders, book } = setup();
+    const first = await book('KH0001', at('2026-12-02', '10:00'));
+    const second = await book('KH0002', at('2026-12-02', '10:00'));
+
+    clock.set(at('2026-12-01', '10:15'));
+    settings.rules = null;
+    await expect(reminders.sendDueReminders()).resolves.toBe(2);
+    const payloadOf = (code: string) => reminderRows(db).find((row) => row.appointmentCode === code)?.payload;
+    expect(payloadOf(first.code)).toMatchObject({ kind: 'reminder', roomName: null });
+
+    settings.rules = rulesOf();
+    db.get(second.code).reminderSentAt = null;
+    await reminders.sendDueReminders();
+    expect(
+      reminderRows(db)
+        .filter((row) => row.appointmentCode === second.code)
+        .at(-1)?.payload,
+    ).toMatchObject({
+      roomName: 'Phòng tư vấn 2',
+    });
+  });
+
   it('nhắc lịch bắt đầu trong 24 giờ tới, ghi reminder_sent_at và thư reminder; lượt sau không nhắc lại', async () => {
     const { clock, db, reminders, book } = setup();
     const due = await book('KH0001', at('2026-12-02', '10:00'));

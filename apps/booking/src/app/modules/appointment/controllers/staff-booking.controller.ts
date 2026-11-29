@@ -5,7 +5,8 @@ import { RequestParams } from '@common/decorators/request-param.decorator';
 import { TcpLoggingInterceptor } from '@common/interceptors/tcp-logging.interceptor';
 import { Response } from '@common/interfaces/tcp/common/response.interface';
 import {
-  BookingAppointmentTcpResponse,
+  BookingStaffAppointmentTcpResponse,
+  BookingStaffCreateTcpRequest,
   BookingStaffListTcpRequest,
   BookingStaffListTcpResponse,
   BookingStaffUpdateTcpRequest,
@@ -23,10 +24,17 @@ export class StaffBookingController {
     return Response.success(await this.staffBookingService.list(request));
   }
 
+  @MessagePattern(TCP_REQUEST_MESSAGE.BOOKING.STAFF_CREATE, Transport.TCP)
+  async create(
+    @RequestParams() request: BookingStaffCreateTcpRequest,
+  ): Promise<Response<BookingStaffAppointmentTcpResponse>> {
+    return Response.success(await this.staffBookingService.create(request));
+  }
+
   @MessagePattern(TCP_REQUEST_MESSAGE.BOOKING.STAFF_UPDATE, Transport.TCP)
   async update(
     @RequestParams() request: BookingStaffUpdateTcpRequest,
-  ): Promise<Response<BookingAppointmentTcpResponse>> {
+  ): Promise<Response<BookingStaffAppointmentTcpResponse>> {
     return Response.success(await this.staffBookingService.update(request));
   }
 }

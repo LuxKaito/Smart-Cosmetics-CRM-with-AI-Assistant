@@ -1,6 +1,7 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { ERROR_CODE } from '@common/constants/enum/error-code.enum';
-import { AppointmentCancelledBy } from '@common/interfaces/gateway/booking/booking.dto';
+import { AppointmentCancelledBy, AppointmentSource } from '@common/interfaces/gateway/booking/booking.dto';
+import { BookingServiceSettingDto } from '@common/interfaces/gateway/settings/settings.dto';
 import { rpcError } from '@common/utils/rpc.util';
 import { MINUTE_MS, parseInstant, truncateToMinute, vnDateOf } from '../../../common/vn-time.util';
 import { Appointment } from '../entities/appointment.entity';
@@ -9,7 +10,7 @@ import { AppointmentCodeTakenError, AppointmentTx, NewAppointment } from '../rep
 import { APPOINTMENT_CODE_ATTEMPTS, nextAppointmentCode } from '../utils/appointment-code.util';
 import { BookingRules, bookingError } from '../utils/booking-rules.util';
 import { notificationPayloadOf, PreviousTime } from '../utils/notification.util';
-import { findFreeSeat, startProblemOf, StartCheckOptions } from '../utils/slot.util';
+import { findFreeSeat, isSeatFree, startProblemOf, StartCheckOptions } from '../utils/slot.util';
 
 /** Kết quả một lệnh ghi: `changed = false` khi gọi lặp (không ghi gì, không có thư). */
 export interface WriteResult {
@@ -27,6 +28,10 @@ export const parseStart = (value: string | null | undefined): Date => {
   return truncateToMinute(parsed);
 };
 
+/** Ghi chú của lịch: bỏ khoảng trắng hai đầu, tối đa NOTE_MAX ký tự; rỗng là null. */
+export const noteOf = (note: string | null | undefined): string | null =>
+  (note ?? '').trim().slice(0, NOTE_MAX) || null;
+
 /** Lý do huỷ / đổi bắt buộc (BFF đã kiểm ít nhất 3 ký tự; ở đây chặn lần cuối chuỗi rỗng). */
 export const requireReason = (reason: string | null | undefined): string => {
   const trimmed = (reason ?? '').trim().slice(0, REASON_MAX);
@@ -36,6 +41,29 @@ export const requireReason = (reason: string | null | undefined): string => {
 
 const endOf = (startsAt: Date, minutes: number): Date => new Date(startsAt.getTime() + minutes * MINUTE_MS);
 
+/** Một lịch mới cần đặt: khách (BFF đã lấy từ token / user-access), dịch vụ `active`, giờ bắt đầu, nguồn. */
+export interface BookingDraft {
+  customerCode: string;
+  customerName: string;
+  customerEmail: string | null;
+  customerPhone: string | null;
+  service: BookingServiceSettingDto;
+  startsAt: Date;
+  note: string | null;
+  source: AppointmentSource;
+}
+
+/** Tuỳ chọn của nhân viên đặt hộ: bỏ luật đặt trước / quá xa (StartCheckOptions); `seat`: chỉ thử đúng ghế này. */
+export interface BookOptions extends StartCheckOptions {
+  seat?: number;
+}
+
+/** Phần thêm của một dòng outbox: giờ cũ (`rescheduled`), tên phòng theo ghế (dòng "Phòng: …" của thư). */
+export interface EnqueueExtra {
+  previous?: PreviousTime;
+  rooms?: readonly string[] | null;
+}
+
 /**
  * Phần ghi dùng chung của khách và nhân viên: giữ ghế, sinh mã, đổi giờ, huỷ, ghi outbox. Mọi hàm chạy BÊN TRONG
  * transaction (`tx`); bên gọi đã khoá khách / dòng lịch theo đúng thứ tự của AppointmentTx.
@@ -43,23 +71,98 @@ const endOf = (startsAt: Date, minutes: number): Date => new Date(startsAt.getTi
 @Injectable()
 export class AppointmentWriter {
   /** Ghi dòng outbox cùng transaction; khách không có email thì không có thư. */
-  async enqueue(tx: AppointmentTx, kind: OutboxKind, appointment: Appointment, previous?: PreviousTime): Promise<void> {
-    const payload = notificationPayloadOf(kind, appointment, previous ?? null);
+  async enqueue(
+    tx: AppointmentTx,
+    kind: OutboxKind,
+    appointment: Appointment,
+    extra: EnqueueExtra = {},
+  ): Promise<void> {
+    const payload = notificationPayloadOf(kind, appointment, extra.previous ?? null, extra.rooms ?? null);
     if (payload) await tx.enqueueNotification(kind, appointment.code, payload);
+  }
+
+  /**
+   * Đặt lịch mới, dùng chung cho khách (web / chatbot) và nhân viên đặt hộ. Thứ tự như Python: kiểm giờ (đã qua, đặt
+   * trước, quá xa, ngoài giờ) → khoá khách, khoá ngày → cùng khách, cùng dịch vụ, cùng giờ đã có thì trả lịch đó (gọi lặp,
+   * KHÔNG ghi thư lần hai) → giới hạn số lịch → trùng giờ với lịch khác của khách → dò ghế, sinh mã, ghi lịch + thư
+   * `confirmed`.
+   * Khoá ngày lấy TRƯỚC khi kiểm trùng giờ: nhân viên đổi giờ (chỉ khoá dòng rồi khoá ngày, không khoá khách) một lịch khác
+   * của cùng khách sang cùng giờ sẽ phải chờ, nên khách không bao giờ có hai lịch chồng giờ (Python giữ luật này bằng EXCLUDE).
+   * `options.seat` (nhân viên bấm một ô): phải trong 1…consultants, chỉ thử đúng ghế đó.
+   */
+  async book(
+    tx: AppointmentTx,
+    draft: BookingDraft,
+    rules: BookingRules,
+    now: Date,
+    options: BookOptions = {},
+  ): Promise<WriteResult> {
+    const { service, startsAt, customerCode } = draft;
+    const problem = startProblemOf(startsAt, service.minutes, rules, now, options);
+    if (problem) throw bookingError(problem, problemDetails(problem, rules));
+    const seat = options.seat;
+    if (seat !== undefined && !(Number.isInteger(seat) && seat >= 1 && seat <= rules.consultants)) {
+      throw rpcError(ERROR_CODE.VALIDATION_ERROR, HttpStatus.BAD_REQUEST, { field: 'seat', max: rules.consultants });
+    }
+    const endsAt = endOf(startsAt, service.minutes);
+
+    await tx.lockCustomer(customerCode);
+    await tx.lockDay(vnDateOf(startsAt));
+    const same = await tx.findSameBooking(customerCode, service.code, startsAt);
+    if (same) return { appointment: same, changed: false };
+    if ((await tx.countActive(customerCode, now)) >= rules.maxActivePerCustomer) {
+      throw bookingError('TOO_MANY', problemDetails('TOO_MANY', rules));
+    }
+    if (await tx.findCustomerOverlap(customerCode, startsAt, endsAt)) throw bookingError('OVERLAP_SELF');
+    const appointment = await this.insertOnFreeSeat(
+      tx,
+      {
+        customerCode,
+        customerName: draft.customerName,
+        customerEmail: draft.customerEmail,
+        customerPhone: draft.customerPhone,
+        serviceCode: service.code,
+        serviceName: service.name,
+        durationMinutes: service.minutes,
+        servicePrepare: [...service.prepare],
+        startsAt,
+        endsAt,
+        status: 'confirmed',
+        note: draft.note,
+        cancelReason: null,
+        cancelledBy: null,
+        cancelledAt: null,
+        source: draft.source,
+        googleEventId: null,
+        // Google Calendar chưa nối (Task B2): mọi lịch là skipped.
+        calendarStatus: 'skipped',
+        reminderSentAt: null,
+        scheduledAt: now,
+      },
+      rules.consultants,
+      seat,
+    );
+    await this.enqueue(tx, 'confirmed', appointment, { rooms: rules.rooms });
+    return { appointment, changed: true };
   }
 
   /**
    * Thêm lịch mới trên ghế còn rảnh (port `_insert_on_free_seat` + `_next_code` của Python): dò ghế → mã = số lớn nhất của
    * ngày + 1 → INSERT; trùng mã thì thử số kế tiếp. Bên gọi PHẢI đang giữ khoá ngày (`tx.lockDay`), nên mã được tính
-   * sau khi giữ khoá.
+   * sau khi giữ khoá. `wantedSeat`: chỉ thử đúng ghế này, bận thì SEAT_TAKEN (409) chứ không chuyển sang ghế khác.
    */
   async insertOnFreeSeat(
     tx: AppointmentTx,
     data: Omit<NewAppointment, 'code' | 'seat'>,
     consultants: number,
+    wantedSeat?: number,
   ): Promise<Appointment> {
     const date = vnDateOf(data.startsAt);
-    const seat = findFreeSeat(await tx.findBusy(data.startsAt, data.endsAt), data.startsAt, data.endsAt, consultants);
+    const busy = await tx.findBusy(data.startsAt, data.endsAt);
+    if (wantedSeat !== undefined && !isSeatFree(busy, wantedSeat, data.startsAt, data.endsAt)) {
+      throw bookingError('SEAT_TAKEN', { seat: wantedSeat });
+    }
+    const seat = wantedSeat ?? findFreeSeat(busy, data.startsAt, data.endsAt, consultants);
     if (seat === null) throw bookingError('SLOT_TAKEN');
     const maxNumber = await tx.maxCodeNumber(date);
     for (let skip = 0; ; skip += 1) {
@@ -100,7 +203,7 @@ export class AppointmentWriter {
     const previous: PreviousTime = { startsAt: appointment.startsAt, endsAt: appointment.endsAt };
     Object.assign(appointment, { seat, startsAt, endsAt, scheduledAt: now, reminderSentAt: null });
     const saved = await tx.save(appointment);
-    await this.enqueue(tx, 'rescheduled', saved, previous);
+    await this.enqueue(tx, 'rescheduled', saved, { previous, rooms: rules.rooms });
     return { appointment: saved, changed: true };
   }
 

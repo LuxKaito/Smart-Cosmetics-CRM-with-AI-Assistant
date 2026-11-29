@@ -33,6 +33,7 @@ const settings = (consultants: number): ShopSettingsTcpResponse => ({
     close: '20:00',
     slotMinutes: 30,
     consultants,
+    rooms: Array.from({ length: consultants }, (_, index) => `Phòng tư vấn ${index + 1}`),
     leadMinutes: 120,
     maxDaysAhead: 14,
     maxActivePerCustomer: 2,

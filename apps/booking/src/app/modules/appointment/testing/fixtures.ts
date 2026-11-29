@@ -8,12 +8,13 @@ import { BookingRules } from '../utils/booking-rules.util';
 
 // Dữ liệu và bản giả dùng chung của bộ test booking (không module nào của ứng dụng import).
 
-/** Quy tắc như cài đặt khởi tạo: 09:00–20:00, khung 30 phút, 2 chuyên viên, đặt trước 120 phút, 14 ngày, 2 lịch. */
+/** Quy tắc như cài đặt khởi tạo: 09:00–20:00, khung 30 phút, 2 phòng tư vấn, đặt trước 120 phút, 14 ngày, 2 lịch. */
 export const rulesOf = (overrides: Partial<BookingRules> = {}): BookingRules => ({
   openMinutes: 9 * 60,
   closeMinutes: 20 * 60,
   slotMinutes: 30,
   consultants: 2,
+  rooms: ['Phòng tư vấn 1', 'Phòng tư vấn 2'],
   leadMinutes: 120,
   maxDaysAhead: 14,
   maxActivePerCustomer: 2,

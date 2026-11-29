@@ -63,3 +63,10 @@ export const parseInstant = (value: string | null | undefined): Date | null => {
   const parsed = new Date(value.trim());
   return Number.isNaN(parsed.getTime()) ? null : parsed;
 };
+
+/** Số phút tính từ 00:00 → "HH:mm" (ngược với minutesOf). */
+export const timeOfMinutes = (minutes: number): string => `${pad(Math.floor(minutes / 60))}:${pad(minutes % 60)}`;
+
+/** Số ngày từ `from` tới `to` (yyyy-mm-dd); âm khi `to` trước `from`. */
+export const daysBetween = (from: string, to: string): number =>
+  Math.round((Date.parse(`${to}T00:00:00.000Z`) - Date.parse(`${from}T00:00:00.000Z`)) / DAY_MS);

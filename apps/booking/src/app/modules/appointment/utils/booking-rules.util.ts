@@ -12,7 +12,10 @@ export interface BookingRules {
   openMinutes: number;
   closeMinutes: number;
   slotMinutes: number;
+  /** Số phòng tư vấn nhận lịch cùng lúc = số ghế (1…consultants). */
   consultants: number;
+  /** Tên phòng theo ghế: ghế i là `rooms[i - 1]`; có thể ngắn hơn `consultants` (xem roomNameOf). */
+  rooms: string[];
   leadMinutes: number;
   maxDaysAhead: number;
   maxActivePerCustomer: number;
@@ -35,8 +38,22 @@ const isService = (value: unknown): value is BookingServiceSettingDto => {
 };
 
 /**
+ * Tên phòng của các ghế: `booking.rooms` của catalog. Catalog chưa cập nhật (chưa trả `rooms`) thì sinh "Phòng tư vấn
+ * 1…n" từ `consultants`, đúng như catalog mới làm với dòng cài đặt cũ; trả null ở đây sẽ làm mọi thao tác đặt lịch 503.
+ */
+const roomsOf = (rooms: unknown, consultants: number): string[] =>
+  Array.isArray(rooms) && rooms.length > 0 && rooms.every((room) => typeof room === 'string' && room.trim() !== '')
+    ? rooms.map((room: string) => room.trim())
+    : Array.from({ length: consultants }, (_, index) => `Phòng tư vấn ${index + 1}`);
+
+/** Tên phòng của ghế `seat`; ghế vượt số phòng hiện có (admin vừa bớt phòng) hiện "Phòng {ghế}". */
+export const roomNameOf = (seat: number, rooms: readonly string[] | null | undefined): string =>
+  rooms?.[seat - 1] ?? `Phòng ${seat}`;
+
+/**
  * Quy tắc đặt lịch từ cài đặt cửa hàng; null khi thiếu hoặc sai một con số (khi đó coi như chưa đọc được cài đặt, không
- * đoán). Dịch vụ sai dạng bị bỏ qua từng mục; `description`, `prepare` thiếu thì là rỗng.
+ * đoán). Dịch vụ sai dạng bị bỏ qua từng mục; `description`, `prepare` thiếu thì là rỗng. Số ghế là `consultants`
+ * (catalog luôn trả bằng số phòng).
  */
 export const bookingRulesOf = (settings: ShopSettingsDto | null | undefined): BookingRules | null => {
   const booking = settings?.booking;
@@ -59,6 +76,7 @@ export const bookingRulesOf = (settings: ShopSettingsDto | null | undefined): Bo
     closeMinutes,
     slotMinutes: booking.slotMinutes,
     consultants: booking.consultants,
+    rooms: roomsOf(booking.rooms, booking.consultants),
     leadMinutes: booking.leadMinutes,
     maxDaysAhead: booking.maxDaysAhead,
     maxActivePerCustomer: booking.maxActivePerCustomer,
@@ -90,7 +108,7 @@ export const findActiveService = (rules: BookingRules, code: string): BookingSer
 /**
  * Lý do cụ thể của một lỗi nghiệp vụ, đặt trong `details.reason` (máy đọc; BFF, chatbot chọn câu trả lời). Tên lấy theo
  * mã lỗi của code Python để dễ đối chiếu: PAST, TOO_SOON, TOO_FAR, OUTSIDE_HOURS, SLOT_TAKEN, OVERLAP_SELF, TOO_MANY,
- * NOT_ACTIVE, TOO_LATE, TOO_EARLY.
+ * NOT_ACTIVE, TOO_LATE, TOO_EARLY. SEAT_TAKEN (không có ở Python): nhân viên đặt hộ vào đúng một ghế mà ghế đó đã có lịch.
  */
 export type BookingProblem =
   | 'PAST'
@@ -98,6 +116,7 @@ export type BookingProblem =
   | 'TOO_FAR'
   | 'OUTSIDE_HOURS'
   | 'SLOT_TAKEN'
+  | 'SEAT_TAKEN'
   | 'OVERLAP_SELF'
   | 'TOO_MANY'
   | 'NOT_ACTIVE'
@@ -115,6 +134,7 @@ const PROBLEMS: Record<BookingProblem, { code: ErrorCode; status: HttpStatus }> 
   OUTSIDE_HOURS: { code: 'SLOT_UNAVAILABLE', status: HttpStatus.UNPROCESSABLE_ENTITY },
   // Hết chỗ, hoặc khách đã có lịch khác chồng giờ: xung đột, 409.
   SLOT_TAKEN: { code: 'SLOT_UNAVAILABLE', status: HttpStatus.CONFLICT },
+  SEAT_TAKEN: { code: 'SLOT_UNAVAILABLE', status: HttpStatus.CONFLICT },
   OVERLAP_SELF: { code: 'SLOT_UNAVAILABLE', status: HttpStatus.CONFLICT },
   // Vượt số lịch tối đa: 422.
   TOO_MANY: { code: 'BOOKING_LIMIT_REACHED', status: HttpStatus.UNPROCESSABLE_ENTITY },

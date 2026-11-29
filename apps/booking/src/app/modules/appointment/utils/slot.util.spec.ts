@@ -39,7 +39,7 @@ describe('findFreeSeat: giờ trống tính theo ghế', () => {
     expect(findFreeSeat(taken, vn(DAY, '10:30'), vn(DAY, '11:15'), 1, 'a-1')).toBe(1);
   });
 
-  it('ghế ngoài 1…consultants (admin vừa giảm số chuyên viên) không được tính', () => {
+  it('ghế ngoài 1…consultants (admin vừa bớt phòng tư vấn) không được tính', () => {
     expect(findFreeSeat([busy(3, DAY, '09:00', '09:30')], vn(DAY, '09:00'), vn(DAY, '09:30'), 1)).toBe(1);
   });
 });

@@ -26,3 +26,32 @@ export const resolveAppointmentDate = (date: string | undefined, now: Date = new
     ]);
   return date;
 };
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const dayNumber = (date: string): number => Date.parse(`${date}T00:00:00.000Z`) / DAY_MS;
+
+/**
+ * Khoảng ngày nhân viên xem (`GET /staff/appointments`), tính cả hai đầu, giờ Việt Nam:
+ * - có `from` / `to`: dùng hai ngày đó; chỉ gửi một trong hai thì khoảng là đúng ngày đó;
+ * - không có cả hai: `date` (cách gọi cũ, một ngày), bỏ trống nốt thì hôm nay.
+ * Ngày sai lịch, `to` trước `from`, dài hơn `maxDays` ngày: VALIDATION_ERROR 400.
+ */
+export const resolveAppointmentRange = (
+  query: { from?: string; to?: string; date?: string },
+  maxDays: number,
+  now: Date = new Date(),
+): { from: string; to: string } => {
+  const from = query.from || query.to;
+  const to = query.to || query.from;
+  if (!from) {
+    const day = resolveAppointmentDate(query.date, now);
+    return { from: day, to: day };
+  }
+  const invalid = (message: string) => new BffBusinessError('VALIDATION_ERROR', HttpStatus.BAD_REQUEST, [message]);
+  if (!isRealDate(from)) throw invalid('from phải là ngày có thật, dạng YYYY-MM-DD');
+  if (!isRealDate(to)) throw invalid('to phải là ngày có thật, dạng YYYY-MM-DD');
+  const days = dayNumber(to) - dayNumber(from) + 1;
+  if (days < 1) throw invalid('to không được trước from');
+  if (days > maxDays) throw invalid(`Chỉ xem được tối đa ${maxDays} ngày một lần (from → to, tính cả hai đầu)`);
+  return { from, to };
+};

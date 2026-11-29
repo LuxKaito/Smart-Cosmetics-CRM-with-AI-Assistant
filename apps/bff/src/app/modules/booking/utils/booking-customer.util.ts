@@ -44,6 +44,24 @@ export const chatbotCustomerOf = (customer: CustomerSummaryTcpResponse): Booking
   };
 };
 
+/**
+ * Khách mà nhân viên đặt hộ: tra ở user-access theo mã KH. Chỉ khách ĐÃ CÓ TÀI KHOẢN: không thấy là 404
+ * CUSTOMER_NOT_FOUND, bị khoá là 422 CUSTOMER_BLOCKED. Tên, email, điện thoại lấy hết từ kết quả tra (khác web: không có
+ * token khách để lấy), nên tra lỗi thì không đặt (lỗi 503 của user-access được ném tiếp, không nuốt).
+ */
+export const staffBookedCustomerOf = (
+  customer: CustomerSummaryTcpResponse | null,
+): Pick<BookingCustomerTcpRequest, 'customerCode' | 'customerName' | 'customerEmail' | 'customerPhone'> => {
+  if (!customer) throw new BffBusinessError('CUSTOMER_NOT_FOUND', HttpStatus.NOT_FOUND);
+  if (customer.isBlocked) throw new BffBusinessError('CUSTOMER_BLOCKED', HttpStatus.UNPROCESSABLE_ENTITY);
+  return {
+    customerCode: customer.customerCode,
+    customerName: textOrNull(customer.name) ?? customer.customerCode,
+    customerEmail: textOrNull(customer.email),
+    customerPhone: textOrNull(customer.phone),
+  };
+};
+
 /** Người thực hiện thao tác của nhân viên: users.id và email đăng nhập (ghi log, `cancelled_by = staff`). */
 export const staffActorOf = (user: AuthorizedUser): BookingActor => ({
   role: 'staff',
