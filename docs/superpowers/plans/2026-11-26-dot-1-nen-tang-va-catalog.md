@@ -12,7 +12,7 @@
 
 ## Global Constraints
 
-- Không dùng MongoDB. Mỗi dịch vụ một database và một tài khoản riêng; biến môi trường có tiền tố theo dịch vụ (`CATALOG_DB_*`, `ORDER_DB_*`, `USER_ACCESS_DB_*`).
+- Mỗi dịch vụ một database PostgreSQL và một tài khoản riêng; biến môi trường có tiền tố theo dịch vụ (`CATALOG_DB_*`, `ORDER_DB_*`, `USER_ACCESS_DB_*`).
 - Entity nằm trong `apps/<dịch vụ>/src/app/modules/<miền>/entities`; không tạo `libs/entities`, `libs/schemas`.
 - Kiểu trả về TCP là DTO trong `libs/interfaces`, không phải entity.
 - Phản hồi REST: `{ success, message, data }`; lỗi: `{ success: false, message, data: { code, details } }`.
@@ -33,7 +33,6 @@ Trong đợt này: mục 11 của spec (trừ việc commit), hạ tầng Postgr
 
 **Files:** `package.json`, `nx.json`, `eslint.config.mjs`, `.gitattributes`, `.env`, `.env.example`, `docker-compose.provider.yaml`, `libs/configuration/src/lib/{base,app,tcp}.config.ts`, `apps/cosmetics → apps/order`, `apps/bff/src/{main.ts,app/*,configuration/index.ts}`, mọi `project.json` (tags).
 
-- [ ] Gỡ MongoDB: bỏ `MongoProvider`, `MONGO_CONFIG`, xóa `mongo.config.ts`, bỏ biến `MONGODB_*`.
 - [ ] `npm i uuid @nestjs/typeorm typeorm pg` và `npm i -D exceljs`.
 - [ ] Đổi tên file compose (bỏ ký tự U+200E); đổi `cosmetics` → `order` (thư mục, project, biến môi trường, `TCP_SERVICES.ORDER_SERVICE`).
 - [ ] Sửa chính tả `BaseConfiguration`, `AppConfiguration`; cổng HTTP của dịch vụ đọc từ cấu hình.
