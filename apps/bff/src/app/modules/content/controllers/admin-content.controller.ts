@@ -16,21 +16,30 @@ import {
   BannerListQueryDto,
   BannerListResponseDto,
   BannerPayloadDto,
+  BannerReorderDto,
+  BannerSlotsResponseDto,
   BannerUpdateDto,
   ContentDeleteResponseDto,
   PostDetailResponseDto,
   PostListResponseDto,
   PostPayloadDto,
+  PostPinsDto,
+  PostPinsResponseDto,
   PostUpdateDto,
 } from '@common/interfaces/gateway/content/content.dto';
 import { ResponseDto } from '@common/interfaces/gateway/response.interface';
 import { TcpClient } from '@common/interfaces/tcp/common/tcp-client.interface';
 import {
   AdminBannerCreateTcpRequest,
+  AdminBannerReorderTcpRequest,
+  AdminBannerSlotsTcpRequest,
+  AdminBannerSlotsTcpResponse,
   AdminBannerUpdateTcpRequest,
   AdminPostCreateTcpRequest,
   AdminPostGetByIdTcpRequest,
   AdminPostListTcpRequest,
+  AdminPostSetPinsTcpRequest,
+  AdminPostSetPinsTcpResponse,
   AdminPostUpdateTcpRequest,
   BannerDetailTcpResponse,
   BannerListTcpRequest,
@@ -60,7 +69,8 @@ export class AdminContentController {
   @Permissions([PERMISSION.CONTENT_UPDATE])
   @ApiOperation({
     summary:
-      'Mọi bài viết (cả bản nháp), lọc theo loại (category), trạng thái (status), tiêu đề (search); không kèm nội dung',
+      'Mọi bài viết (cả bản nháp), lọc theo loại (category), trạng thái (status: DRAFT|SCHEDULED|PUBLISHED), ' +
+      'tiêu đề (search), bài ghim (pinned=true); không kèm nội dung',
   })
   @ApiOkResponse({ type: PostListResponseDto })
   getPosts(@Query() query: AdminPostListQueryDto, @ProcessId() processId: string) {
@@ -98,6 +108,24 @@ export class AdminContentController {
       .pipe(map((response) => created<PostDetailResponseDto>(response.data)));
   }
 
+  // Khai trước 'posts/:id' để ':id' không bắt mất đường dẫn 'posts/pins'.
+  @Put('posts/pins')
+  @Permissions([PERMISSION.CONTENT_UPDATE])
+  @ApiOperation({
+    summary:
+      'Ghim bài lên "Góc làm đẹp" của trang chủ: gửi toàn bộ danh sách theo thứ tự hiển thị ([] để bỏ hết); ' +
+      'tối đa 8 bài đang hiện, không phải trang chính sách, sai thì POST_PINS_INVALID',
+  })
+  @ApiOkResponse({ type: PostPinsResponseDto })
+  setPostPins(@Body() body: PostPinsDto, @ProcessId() processId: string) {
+    return this.catalogClient
+      .send<AdminPostSetPinsTcpResponse, AdminPostSetPinsTcpRequest>(TCP_REQUEST_MESSAGE.CONTENT.ADMIN_POST_SET_PINS, {
+        data: { ids: body.ids },
+        processId,
+      })
+      .pipe(map((response) => new ResponseDto<PostPinsResponseDto>({ data: response.data })));
+  }
+
   @Put('posts/:id')
   @Permissions([PERMISSION.CONTENT_UPDATE])
   @ApiOperation({ summary: 'Sửa bài viết; xuất bản hoặc gỡ bằng trường status' })
@@ -126,9 +154,28 @@ export class AdminContentController {
 
   // ---------- banner ----------
 
+  @Get('slots')
+  @Permissions([PERMISSION.CONTENT_UPDATE])
+  @ApiOperation({
+    summary:
+      'Các ô ảnh của trang chủ theo thứ tự trên trang: giới hạn, tỉ lệ ảnh, kích thước gợi ý, cách hiển thị khi trống, ' +
+      'số ảnh đang hiện và đang lên lịch; kèm số bài ghim ở "Góc làm đẹp"',
+  })
+  @ApiOkResponse({ type: BannerSlotsResponseDto })
+  getSlots(@ProcessId() processId: string) {
+    return this.catalogClient
+      .send<AdminBannerSlotsTcpResponse, AdminBannerSlotsTcpRequest>(TCP_REQUEST_MESSAGE.CONTENT.ADMIN_BANNER_SLOTS, {
+        data: {},
+        processId,
+      })
+      .pipe(map((response) => new ResponseDto<BannerSlotsResponseDto>({ data: response.data })));
+  }
+
   @Get('banners')
   @Permissions([PERMISSION.CONTENT_UPDATE])
-  @ApiOperation({ summary: 'Mọi banner (cả banner đang tắt), theo vị trí và thứ tự' })
+  @ApiOperation({
+    summary: 'Mọi banner (cả banner đang tắt), theo ô và thứ tự, kèm trạng thái tính ra (displayStatus)',
+  })
   @ApiOkResponse({ type: BannerListResponseDto })
   getBanners(@Query() query: BannerListQueryDto, @ProcessId() processId: string) {
     return this.catalogClient
@@ -141,7 +188,12 @@ export class AdminContentController {
 
   @Post('banners')
   @Permissions([PERMISSION.CONTENT_CREATE])
-  @ApiOperation({ summary: 'Thêm banner; ảnh tải lên trước qua POST /media/upload rồi gửi imageUrl và publicId' })
+  @ApiOperation({
+    summary:
+      'Thêm banner; ảnh tải lên trước qua POST /media/upload rồi gửi imageUrl và publicId. Ô đã đủ ảnh trong khoảng ' +
+      'thời gian này thì BANNER_SLOT_FULL (409), endsAt <= startsAt thì BANNER_SCHEDULE_INVALID, ô HOT sai liên kết ' +
+      'danh mục thì BANNER_LINK_INVALID',
+  })
   @ApiCreatedResponse({ type: BannerDetailResponseDto })
   createBanner(@Body() body: BannerPayloadDto, @ProcessId() processId: string) {
     return this.catalogClient
@@ -152,9 +204,29 @@ export class AdminContentController {
       .pipe(map((response) => created<BannerDetailResponseDto>(response.data)));
   }
 
+  // Khai trước 'banners/:id' để ':id' không bắt mất đường dẫn 'banners/reorder'.
+  @Put('banners/reorder')
+  @Permissions([PERMISSION.CONTENT_UPDATE])
+  @ApiOperation({
+    summary:
+      'Đổi thứ tự một ô: ids là toàn bộ banner của ô (cả banner đang tắt) theo thứ tự mới; trả lại banner của ô đã xếp',
+  })
+  @ApiOkResponse({ type: BannerListResponseDto })
+  reorderBanners(@Body() body: BannerReorderDto, @ProcessId() processId: string) {
+    return this.catalogClient
+      .send<BannerListTcpResponse, AdminBannerReorderTcpRequest>(TCP_REQUEST_MESSAGE.CONTENT.ADMIN_BANNER_REORDER, {
+        data: { position: body.position, ids: body.ids },
+        processId,
+      })
+      .pipe(map((response) => new ResponseDto<BannerListResponseDto>({ data: response.data })));
+  }
+
   @Put('banners/:id')
   @Permissions([PERMISSION.CONTENT_UPDATE])
-  @ApiOperation({ summary: 'Sửa banner: ảnh, liên kết, vị trí, thứ tự, bật tắt' })
+  @ApiOperation({
+    summary:
+      'Sửa banner: ảnh, liên kết, ô, thứ tự, khung giờ, bật tắt; bật lại hoặc đổi giờ khi ô đã đủ thì BANNER_SLOT_FULL (409)',
+  })
   @ApiOkResponse({ type: BannerDetailResponseDto })
   updateBanner(@Param('id') id: string, @Body() body: BannerUpdateDto, @ProcessId() processId: string) {
     return this.catalogClient

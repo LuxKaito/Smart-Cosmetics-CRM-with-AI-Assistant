@@ -9,7 +9,8 @@
 //  3. đặt đơn SEPAY → xem mã QR → giả lập SePay gửi webhook có chữ ký → đơn chuyển "đã thanh toán"
 //  4. nhân viên xác nhận đơn COD (hoá đơn PDF tải lên media) → đang giao → đã giao → khách đánh giá sản phẩm
 //  5. quản trị viên xem tổng quan, sản phẩm, khoản tiền chưa khớp; nhân viên không xác nhận được đơn chờ thanh toán;
-//     bài viết HTML được làm sạch, gỡ xuất bản thì 404; banner BRAND và bộ lọc sản phẩm có ở API công khai;
+//     bài viết HTML được làm sạch, gỡ xuất bản thì 404; ghim bài có ở ?pinned=true; banner BRAND và bộ lọc sản phẩm
+//     có ở API công khai; banner BESTSELLER hẹn giờ tương lai chưa hiện cho khách;
 //     `category` chỉ nhận NEWS|REVIEW|POLICY; trang /news, /reviews, /stores, /policies/returns của frontend (FRONTEND_URL)
 //     trả 200, route tiếng Việt cũ chuyển hướng 308
 //  5b. flash sale: giá flash ở máy chủ, quá giới hạn mỗi đơn bị chặn, đặt đơn trừ suất, huỷ đơn trả suất
@@ -404,6 +405,35 @@ check(
   publicPost.status === 200 && !/script|onerror/i.test(publicPost.data?.post?.content ?? ''),
   brief(publicPost),
 );
+
+// Ghim bài lên "Góc làm đẹp": PUT pins thay cả danh sách, nên giữ các bài đang ghim rồi trả lại như cũ ở cuối bước.
+const pinnedBefore = await new Session().call('GET', '/content/posts?pinned=true&limit=8');
+const existingPins = (pinnedBefore.data?.items ?? []).map((p) => p._id);
+const pinIds = [postId, ...existingPins.filter((id) => id !== postId)].slice(0, 8);
+const pinned = await admin.call('PUT', '/admin/content/posts/pins', { ids: pinIds });
+check(
+  'ghim bài viết lên trang chủ',
+  pinned.status === 200 && pinned.data?.items?.[0]?._id === postId && pinned.data.items[0].pinnedOrder === 0,
+  brief(pinned),
+);
+const pinnedList = await new Session().call('GET', '/content/posts?pinned=true&limit=8');
+check(
+  'bài ghim có ở ?pinned=true, đứng đầu',
+  pinnedList.status === 200 && pinnedList.data?.items?.[0]?._id === postId,
+  `${brief(pinnedList)} ${(pinnedList.data?.items ?? []).length} bài`,
+);
+const slots = await admin.call('GET', '/admin/content/slots');
+check(
+  'danh sách ô trang chủ kèm số bài ghim',
+  slots.status === 200 &&
+    (slots.data?.items ?? []).map((s) => s.position).join(',') === 'HERO,PROMO,HOT,BESTSELLER,BRAND' &&
+    slots.data?.postPins?.limit === 8 &&
+    slots.data.postPins.count >= 1,
+  brief(slots),
+);
+const unpinned = await admin.call('PUT', '/admin/content/posts/pins', { ids: existingPins });
+check('trả lại danh sách ghim như cũ', unpinned.status === 200, brief(unpinned));
+
 await admin.call('PUT', `/admin/content/posts/${postId}`, { status: 'DRAFT' });
 const draftPost = await new Session().call('GET', `/content/posts/${postSlug}`);
 check('gỡ xuất bản → trang công khai 404', draftPost.status === 404, brief(draftPost));
@@ -415,6 +445,42 @@ check(
   brands.status === 200 && (brands.data?.items ?? []).length > 0,
   `${(brands.data?.items ?? []).length} banner`,
 );
+
+// Banner hẹn giờ: ô Bán chạy (1 ảnh) nhận ảnh lên lịch ở tương lai xa; khách chưa thấy ảnh đó. Nếu đã có ảnh
+// BESTSELLER đang bật không hết hạn (chiếm ô mọi lúc) thì ô phải báo đầy (409) thay vì nhận thêm.
+const scheduledStart = new Date(Date.now() + 365 * 24 * 3600 * 1000);
+const scheduledBanner = await admin.call('POST', '/admin/content/banners', {
+  title: `Banner hẹn giờ E2E ${tag}`,
+  imageUrl: '/images/e2e-scheduled.png',
+  position: 'BESTSELLER',
+  startsAt: scheduledStart.toISOString(),
+  endsAt: new Date(scheduledStart.getTime() + 24 * 3600 * 1000).toISOString(),
+});
+const scheduledId = scheduledBanner.data?.banner?._id;
+if (scheduledBanner.status === 409) {
+  check(
+    'ô Bán chạy đã có ảnh không hết hạn → báo BANNER_SLOT_FULL',
+    scheduledBanner.json?.data?.code === 'BANNER_SLOT_FULL' && scheduledBanner.json?.data?.details?.limit === 1,
+    brief(scheduledBanner),
+  );
+} else {
+  check(
+    'tạo banner BESTSELLER hẹn giờ tương lai',
+    [200, 201].includes(scheduledBanner.status) && scheduledBanner.data?.banner?.displayStatus === 'SCHEDULED',
+    brief(scheduledBanner),
+  );
+  const publicBestsellers = await new Session().call('GET', '/content/banners?position=BESTSELLER');
+  check(
+    'banner chưa tới giờ không có ở /content/banners',
+    publicBestsellers.status === 200 && !(publicBestsellers.data?.items ?? []).some((b) => b._id === scheduledId),
+    `${(publicBestsellers.data?.items ?? []).length} banner`,
+  );
+}
+if (scheduledId) {
+  const removedBanner = await admin.call('DELETE', `/admin/content/banners/${scheduledId}`);
+  check('xoá banner hẹn giờ thử', removedBanner.status === 200, brief(removedBanner));
+}
+
 const filters = await new Session().call('GET', '/products/filters');
 check(
   'bộ lọc sản phẩm từ catalog',

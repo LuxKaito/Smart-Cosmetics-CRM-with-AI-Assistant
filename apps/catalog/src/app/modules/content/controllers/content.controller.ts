@@ -6,10 +6,14 @@ import { TcpLoggingInterceptor } from '@common/interceptors/tcp-logging.intercep
 import { Response } from '@common/interfaces/tcp/common/response.interface';
 import {
   AdminBannerCreateTcpRequest,
+  AdminBannerReorderTcpRequest,
+  AdminBannerSlotsTcpResponse,
   AdminBannerUpdateTcpRequest,
   AdminPostCreateTcpRequest,
   AdminPostGetByIdTcpRequest,
   AdminPostListTcpRequest,
+  AdminPostSetPinsTcpRequest,
+  AdminPostSetPinsTcpResponse,
   AdminPostUpdateTcpRequest,
   BannerDetailTcpResponse,
   BannerListTcpRequest,
@@ -23,6 +27,7 @@ import {
 } from '@common/interfaces/tcp/content';
 import { BannerService } from '../services/banner.service';
 import { PostService } from '../services/post.service';
+import { POST_PIN_LIMIT } from '../utils/content-input.util';
 
 /** Thông điệp TCP của phần nội dung. Quyền `CONTENT_*` của các thông điệp quản trị đã được kiểm ở BFF. */
 @Controller()
@@ -77,6 +82,13 @@ export class ContentController {
     return Response.success(await this.postService.remove(id));
   }
 
+  @MessagePattern(TCP_REQUEST_MESSAGE.CONTENT.ADMIN_POST_SET_PINS, Transport.TCP)
+  async setPostPins(
+    @RequestParams() request: AdminPostSetPinsTcpRequest,
+  ): Promise<Response<AdminPostSetPinsTcpResponse>> {
+    return Response.success(await this.postService.setPins(request));
+  }
+
   // ---------- quản trị: banner ----------
 
   @MessagePattern(TCP_REQUEST_MESSAGE.CONTENT.ADMIN_BANNER_GET_LIST, Transport.TCP)
@@ -101,5 +113,19 @@ export class ContentController {
   @MessagePattern(TCP_REQUEST_MESSAGE.CONTENT.ADMIN_BANNER_DELETE, Transport.TCP)
   async removeBanner(@RequestParams() id: ContentDeleteTcpRequest): Promise<Response<ContentDeleteTcpResponse>> {
     return Response.success(await this.bannerService.remove(id));
+  }
+
+  /** Các ô trang chủ kèm số ảnh đang hiện / lên lịch, và số bài ghim ở "Góc làm đẹp". */
+  @MessagePattern(TCP_REQUEST_MESSAGE.CONTENT.ADMIN_BANNER_SLOTS, Transport.TCP)
+  async getBannerSlots(): Promise<Response<AdminBannerSlotsTcpResponse>> {
+    const [items, count] = await Promise.all([this.bannerService.getSlots(), this.postService.countPins()]);
+    return Response.success({ items, postPins: { limit: POST_PIN_LIMIT, count } });
+  }
+
+  @MessagePattern(TCP_REQUEST_MESSAGE.CONTENT.ADMIN_BANNER_REORDER, Transport.TCP)
+  async reorderBanners(
+    @RequestParams() request: AdminBannerReorderTcpRequest,
+  ): Promise<Response<BannerListTcpResponse>> {
+    return Response.success(await this.bannerService.reorder(request));
   }
 }

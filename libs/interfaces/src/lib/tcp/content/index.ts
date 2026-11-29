@@ -4,12 +4,16 @@ import {
   BannerListQueryDto,
   BannerListResponseDto,
   BannerPayloadDto,
+  BannerReorderDto,
+  BannerSlotsResponseDto,
   BannerUpdateDto,
   ContentDeleteResponseDto,
   PostDetailResponseDto,
   PostListQueryDto,
   PostListResponseDto,
   PostPayloadDto,
+  PostPinsDto,
+  PostPinsResponseDto,
   PostUpdateDto,
 } from '../../gateway/content/content.dto';
 
@@ -54,3 +58,14 @@ export interface AdminBannerUpdateTcpRequest {
   id: string;
   payload: BannerUpdateDto;
 }
+
+/** Định nghĩa các ô trang chủ kèm số ảnh đang hiện / lên lịch và số bài đang ghim; không có tham số. */
+export type AdminBannerSlotsTcpRequest = Record<string, never>;
+export type AdminBannerSlotsTcpResponse = BannerSlotsResponseDto;
+
+/** Đổi thứ tự cả ô; trả lại banner của ô theo thứ tự mới (như BannerListTcpResponse). */
+export type AdminBannerReorderTcpRequest = BannerReorderDto;
+
+/** Thay toàn bộ danh sách bài ghim trên trang chủ. */
+export type AdminPostSetPinsTcpRequest = PostPinsDto;
+export type AdminPostSetPinsTcpResponse = PostPinsResponseDto;

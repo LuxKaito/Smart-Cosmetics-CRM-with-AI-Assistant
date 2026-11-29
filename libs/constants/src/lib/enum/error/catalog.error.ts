@@ -13,6 +13,11 @@ export const CATALOG_ERRORS = {
   POST_NOT_FOUND: 'Không tìm thấy bài viết.',
   POST_SLUG_EXISTS: 'Đường dẫn (slug) này đã được dùng cho bài viết khác.',
   BANNER_NOT_FOUND: 'Không tìm thấy banner.',
+  BANNER_SLOT_FULL:
+    'Ô này đã đủ số ảnh tối đa trong khoảng thời gian đã chọn. Hãy tắt hoặc hẹn giờ ảnh khác, hoặc đổi thời gian hiển thị.',
+  BANNER_SCHEDULE_INVALID: 'Thời gian hiển thị không hợp lệ: giờ kết thúc phải sau giờ bắt đầu.',
+  BANNER_LINK_INVALID: 'Ảnh ô "Có gì HOT?" phải liên kết tới một danh mục sản phẩm có thật (/collections/...).',
+  POST_PINS_INVALID: 'Chỉ ghim được tối đa 8 bài đã đăng, không trùng nhau và không phải trang chính sách.',
 
   // --- Flash sale
   FLASH_SALE_NOT_FOUND: 'Không tìm thấy chương trình flash sale.',

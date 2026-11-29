@@ -29,7 +29,11 @@ export class ContentController {
   constructor(@Inject(TCP_SERVICES.CATALOG_SERVICE) private readonly catalogClient: TcpClient) {}
 
   @Get('posts')
-  @ApiOperation({ summary: 'Bài viết đã xuất bản, mới nhất trước; lọc theo loại bằng category=NEWS|REVIEW' })
+  @ApiOperation({
+    summary:
+      'Bài viết đã xuất bản và đã tới ngày đăng, mới nhất trước; lọc theo loại bằng category=NEWS|REVIEW; ' +
+      'pinned=true: bài ghim trên trang chủ theo pinnedOrder',
+  })
   @ApiOkResponse({ type: PostListResponseDto })
   getPosts(@Query() query: PostListQueryDto, @ProcessId() processId: string) {
     return this.catalogClient
@@ -53,7 +57,11 @@ export class ContentController {
   }
 
   @Get('banners')
-  @ApiOperation({ summary: 'Banner đang bật, theo vị trí và thứ tự; lọc bằng position=HERO|BRAND|PROMO' })
+  @ApiOperation({
+    summary:
+      'Banner đang hiện (bật và trong khung giờ), theo ô và thứ tự, tối đa bằng giới hạn của ô; ' +
+      'lọc bằng position=HERO|PROMO|HOT|BESTSELLER|BRAND',
+  })
   @ApiOkResponse({ type: BannerListResponseDto })
   getBanners(@Query() query: BannerListQueryDto, @ProcessId() processId: string) {
     return this.catalogClient
