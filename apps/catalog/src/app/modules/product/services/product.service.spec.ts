@@ -57,7 +57,7 @@ describe('ProductService.getFilters', () => {
 describe('ProductService.getList', () => {
   it('lọc nhiều thương hiệu: gộp brand và brands (mảng hoặc chuỗi cách nhau bằng dấu phẩy), sắp theo % giảm', async () => {
     const findPage = jest.fn().mockResolvedValue([[], 0]);
-    const categoryService = { getIndex: jest.fn().mockResolvedValue({ chainOf: () => [] }) };
+    const categoryService = { getIndex: jest.fn().mockResolvedValue({ chainOf: () => [], slugChainOf: () => [] }) };
     const service = new ProductService(
       { findPage } as unknown as ProductRepository,
       categoryService as unknown as CategoryService,
@@ -151,7 +151,7 @@ describe('ProductService: giá flash sale ở API công khai và ảnh chụp g�
       findPage: jest.fn().mockResolvedValue([[product], 1]),
       findByCodes: jest.fn().mockResolvedValue([product]),
     } as unknown as ProductRepository;
-    const categoryService = { getIndex: jest.fn().mockResolvedValue({ chainOf: () => [] }) };
+    const categoryService = { getIndex: jest.fn().mockResolvedValue({ chainOf: () => [], slugChainOf: () => [] }) };
     return new ProductService(repository, categoryService as unknown as CategoryService, {} as SettingsService, cache);
   };
 

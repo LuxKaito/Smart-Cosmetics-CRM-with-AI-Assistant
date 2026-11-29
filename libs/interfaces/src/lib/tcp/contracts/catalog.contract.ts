@@ -22,6 +22,11 @@ export interface FlashSaleSnapshot {
 /** Thông tin hiện tại của một sản phẩm; mã không tồn tại thì không có trong kết quả. */
 export interface ProductSnapshotTcpResponse {
   code: string;
+  /**
+   * Slug trang sản phẩm (`/products/{slug}`), để bên gọi dựng link. Catalog luôn gửi; khai không bắt buộc để dữ liệu
+   * mẫu trong test của các bên không phải đổi.
+   */
+  slug?: string;
   name: string;
   brand: string | null;
   imageUrl: string | null;

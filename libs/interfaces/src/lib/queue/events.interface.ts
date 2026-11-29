@@ -42,6 +42,11 @@ export interface CustomerUpdatedEvent {
 /** product-upserted */
 export interface ProductUpsertedEvent {
   code: string;
+  /**
+   * Slug trang sản phẩm của cửa hàng (`/products/{slug}`); ai-bridge dựng product_url của chatbot từ đây. Trường mới nên
+   * bên phát cũ có thể không gửi (khi đó dùng mã SP, frontend chuyển hướng mã sang slug).
+   */
+  slug?: string;
   name: string;
   nameEn: string | null;
   brand: string | null;

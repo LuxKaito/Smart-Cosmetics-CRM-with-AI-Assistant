@@ -193,6 +193,9 @@ export class FavoriteProductDto {
   @ApiProperty()
   code: string;
 
+  @ApiPropertyOptional({ nullable: true, description: 'Slug trang sản phẩm (/products/{slug}); null thì link dùng mã' })
+  slug: string | null;
+
   @ApiProperty()
   name: string;
 

@@ -14,6 +14,8 @@ import {
 import {
   CatalogProductSnapshotTcpResponse,
   CategorySummaryTcpResponse,
+  CollectionGetTcpRequest,
+  CollectionGetTcpResponse,
   ProductDetailTcpRequest,
   ProductDetailTcpResponse,
   ProductFiltersTcpResponse,
@@ -48,6 +50,11 @@ export class ProductController {
   @MessagePattern(TCP_REQUEST_MESSAGE.CATALOG.CATEGORY_GET_SUMMARY, Transport.TCP)
   async getCategorySummary(): Promise<Response<CategorySummaryTcpResponse>> {
     return Response.success(await this.categoryService.getSummary());
+  }
+
+  @MessagePattern(TCP_REQUEST_MESSAGE.CATALOG.CATEGORY_GET_COLLECTION, Transport.TCP)
+  async getCollection(@RequestParams() slug: CollectionGetTcpRequest): Promise<Response<CollectionGetTcpResponse>> {
+    return Response.success(await this.categoryService.getCollection(slug));
   }
 
   @MessagePattern(TCP_REQUEST_MESSAGE.CATALOG.PRODUCT_GET_FILTERS, Transport.TCP)

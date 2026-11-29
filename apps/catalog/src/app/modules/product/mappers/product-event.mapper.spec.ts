@@ -5,6 +5,7 @@ const product = (over: Partial<Product> = {}): Product =>
   Object.assign(new Product(), {
     id: '10',
     code: 'SP000010',
+    slug: 'phan-bat-sang-cheeryep',
     name: 'Phấn Bắt Sáng Cheeryep',
     nameEn: 'Pillow Gem Highlighting Powder',
     brand: { name: 'Cheeryep' },
@@ -32,6 +33,7 @@ describe('toProductUpsertedEvent', () => {
 
     expect(event).toEqual({
       code: 'SP000010',
+      slug: 'phan-bat-sang-cheeryep',
       name: 'Phấn Bắt Sáng Cheeryep',
       nameEn: 'Pillow Gem Highlighting Powder',
       brand: 'Cheeryep',

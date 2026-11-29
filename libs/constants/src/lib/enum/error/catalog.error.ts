@@ -3,6 +3,7 @@ export const CATALOG_ERRORS = {
   PRODUCT_NOT_FOUND: 'Không tìm thấy sản phẩm.',
   INSUFFICIENT_STOCK: 'Sản phẩm không đủ số lượng trong kho.',
   PRODUCT_SLUG_EXISTS: 'Đường dẫn (slug) này đã được dùng cho sản phẩm khác.',
+  COLLECTION_NOT_FOUND: 'Không tìm thấy danh mục sản phẩm.',
 
   // --- Đánh giá
   REVIEW_ALREADY_EXISTS: 'Bạn đã đánh giá sản phẩm này.',

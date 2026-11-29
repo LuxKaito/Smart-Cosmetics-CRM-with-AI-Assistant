@@ -120,13 +120,18 @@ export class ProductRepository {
     return [products, total];
   }
 
-  /** Tìm một sản phẩm đang bán theo mã (SP000001) hoặc slug. */
-  findActiveByCodeOrSlug(codeOrSlug: string): Promise<Product | null> {
+  /** Một sản phẩm đang bán theo mã (SP000001), kèm biến thể. */
+  findActiveByCode(code: string): Promise<Product | null> {
     return this.repository.findOne({
-      where: [
-        { code: codeOrSlug.toUpperCase(), isActive: true },
-        { slug: codeOrSlug.toLowerCase(), isActive: true },
-      ],
+      where: { code: code.toUpperCase(), isActive: true },
+      relations: { ...DETAIL_RELATIONS, variants: true },
+    });
+  }
+
+  /** Một sản phẩm đang bán theo slug (trang /products/{slug}), kèm biến thể. */
+  findActiveBySlug(slug: string): Promise<Product | null> {
+    return this.repository.findOne({
+      where: { slug: slug.toLowerCase(), isActive: true },
       relations: { ...DETAIL_RELATIONS, variants: true },
     });
   }

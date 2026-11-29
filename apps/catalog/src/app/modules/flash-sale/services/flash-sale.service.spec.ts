@@ -115,7 +115,7 @@ const setup = (options: {
   };
   const cache = { refresh: jest.fn().mockResolvedValue(undefined) };
   const products = { findByIds: jest.fn().mockResolvedValue(options.locked ?? []) };
-  const categories = { getIndex: jest.fn().mockResolvedValue({ chainOf: () => [] }) };
+  const categories = { getIndex: jest.fn().mockResolvedValue({ chainOf: () => [], slugChainOf: () => [] }) };
   const service = new FlashSaleService(
     dataSource,
     repository as unknown as FlashSaleRepository,

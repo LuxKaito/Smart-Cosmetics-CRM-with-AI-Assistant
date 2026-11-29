@@ -44,8 +44,13 @@ export const toVariantResponse = (variant: ProductVariant, product: Product): Pr
  * đổi tên cột hay thêm bảng cũng không ảnh hưởng tới hợp đồng.
  *
  * @param categoryChain tên các cấp danh mục của sản phẩm, từ cấp 1 (lấy từ `CategoryIndex.chainOf`)
+ * @param categorySlugs slug của cùng các cấp đó (`CategoryIndex.slugChainOf`), để frontend dựng link /collections/{slug}
  */
-export const toProductResponse = (product: Product, categoryChain: string[]): ProductResponseDto => {
+export const toProductResponse = (
+  product: Product,
+  categoryChain: string[],
+  categorySlugs: string[] = [],
+): ProductResponseDto => {
   const images = [...(product.images ?? [])]
     .sort((a, b) => Number(b.isPrimary) - Number(a.isPrimary) || a.sortOrder - b.sortOrder)
     .map((image) => image.url);
@@ -70,6 +75,7 @@ export const toProductResponse = (product: Product, categoryChain: string[]): Pr
     category: level2 ?? level1,
     subcategory: level3,
     categories: categoryChain,
+    category_slugs: categorySlugs,
     category_level_1: level1,
     category_level_2: level2,
     category_level_3: level3,

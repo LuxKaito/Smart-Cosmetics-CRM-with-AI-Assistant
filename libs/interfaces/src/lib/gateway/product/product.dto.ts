@@ -50,13 +50,24 @@ export class ProductListQueryDto {
   @MaxLength(120)
   search?: string;
 
-  @ApiPropertyOptional({ description: 'Tên danh mục cấp 1 hoặc cấp 2' })
+  @ApiPropertyOptional({
+    description:
+      'Slug trang danh mục (`/collections/{slug}`): sản phẩm của danh mục đó và mọi danh mục con; `all` = không lọc. ' +
+      'Có collection thì bỏ qua category / subcategory.',
+    example: 'ma-hong',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(255)
+  collection?: string;
+
+  @ApiPropertyOptional({ description: 'Tên danh mục cấp 1 hoặc cấp 2 (cách cũ, còn nhận để tương thích)' })
   @IsOptional()
   @IsString()
   @MaxLength(120)
   category?: string;
 
-  @ApiPropertyOptional({ description: 'Tên danh mục cấp 3 hoặc cấp 4' })
+  @ApiPropertyOptional({ description: 'Tên danh mục cấp 3 hoặc cấp 4 (cách cũ, còn nhận để tương thích)' })
   @IsOptional()
   @IsString()
   @MaxLength(120)
@@ -246,6 +257,12 @@ export class ProductResponseDto {
   @ApiProperty({ type: [String], description: 'Tên các cấp danh mục, từ cấp 1' })
   categories: string[];
 
+  @ApiProperty({
+    type: [String],
+    description: 'Slug các cấp danh mục, cùng thứ tự với `categories`; link trang danh mục là /collections/{slug}',
+  })
+  category_slugs: string[];
+
   @ApiPropertyOptional()
   category_level_1?: string;
 
@@ -380,6 +397,66 @@ export class ProductFiltersResponseDto {
   priceRange: PriceRangeDto;
 }
 
+/** Một trang danh mục trong menu, bộ lọc, breadcrumb. */
+export class CollectionLinkDto {
+  @ApiProperty({ example: 'Má Hồng' })
+  name: string;
+
+  @ApiProperty({ example: 'ma-hong' })
+  slug: string;
+}
+
+/** Một danh mục cấp 2–4 trong `collections` của `GET /products/categories`. */
+export class CollectionSummaryDto {
+  @ApiProperty({ example: 'ma-hong' })
+  slug: string;
+
+  @ApiProperty({ example: 'Má Hồng' })
+  name: string;
+
+  @ApiProperty({ minimum: 2, maximum: 4 })
+  level: number;
+
+  @ApiPropertyOptional({
+    nullable: true,
+    description: 'Slug danh mục cha; null với danh mục cấp 2',
+    example: 'trang-diem-mat',
+  })
+  parent_slug: string | null;
+}
+
+/** `GET /products/collections/{slug}`: tiêu đề, breadcrumb và danh mục con của trang `/collections/{slug}`. */
+export class CollectionResponseDto {
+  @ApiProperty({ example: 'ma-hong' })
+  slug: string;
+
+  @ApiProperty({ example: 'Má Hồng' })
+  name: string;
+
+  @ApiProperty({ description: 'Cấp của danh mục; 0 với `all` (tất cả sản phẩm)' })
+  level: number;
+
+  @ApiProperty({
+    type: [CollectionLinkDto],
+    description: 'Từ danh mục cấp 2 tới chính danh mục này (gồm cả nó); rỗng với `all`',
+  })
+  breadcrumb: CollectionLinkDto[];
+
+  @ApiProperty({
+    type: [CollectionLinkDto],
+    description: 'Danh mục con trực tiếp (không gồm "Chưa phân loại"); với `all` là các danh mục cấp 2',
+  })
+  children: CollectionLinkDto[];
+
+  @ApiProperty({
+    type: [CollectionLinkDto],
+    description:
+      'Tối đa 8 loại sản phẩm bán chạy nhất bên dưới danh mục (cấp 4; danh mục cấp 3 không có loại cụ thể thì dùng chính nó), ' +
+      'chỉ tính sản phẩm đang bán còn hàng, bỏ dụng cụ / phụ kiện và loại có dưới 4 sản phẩm. Dùng cho tab "Chăm sóc toàn diện".',
+  })
+  popular_types: CollectionLinkDto[];
+}
+
 export class CategorySummaryResponseDto {
   @ApiProperty({ type: [String], description: 'Tên danh mục cấp 2' })
   categories: string[];
@@ -397,4 +474,10 @@ export class CategorySummaryResponseDto {
     example: { 'Trang Điểm': { 'Trang Điểm Mặt': ['Kem Lót', 'Kem Nền'] } },
   })
   typesBySubcategory: Record<string, Record<string, string[]>>;
+
+  @ApiProperty({
+    type: [CollectionSummaryDto],
+    description: 'Mọi trang danh mục cấp 2–4 (không gồm "Chưa phân loại"), cha đứng trước con',
+  })
+  collections: CollectionSummaryDto[];
 }

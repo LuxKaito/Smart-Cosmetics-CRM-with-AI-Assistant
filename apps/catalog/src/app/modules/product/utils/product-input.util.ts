@@ -1,4 +1,4 @@
-import { slugify } from '@common/utils/string.util';
+import { PRODUCT_CODE_PATTERN } from './catalog-slug.util';
 
 /** Dữ liệu sản phẩm sau khi chuẩn hoá. Trường `undefined` nghĩa là payload không gửi, giữ nguyên giá trị đang có. */
 export interface NormalizedProductInput {
@@ -36,7 +36,6 @@ export interface NormalizeResult {
 
 const CODE_PREFIX = 'SP';
 const CODE_DIGITS = 6;
-const MAX_SLUG_LENGTH = 280;
 const MAX_INT = 2_000_000_000;
 const MAX_IMAGES = 20;
 const MAX_URL_LENGTH = 1000;
@@ -50,14 +49,6 @@ export const formatProductCode = (sequence: number): string =>
 export const productCodeNumber = (code: string): number | null => {
   const match = /^SP(\d+)$/i.exec(code.trim());
   return match ? Number(match[1]) : null;
-};
-
-/** Slug mặc định sinh từ tên và thương hiệu (mục 6.9 của tài liệu thiết kế); bên gọi tự xử lý trùng. */
-export const productSlugBase = (name: string, brand: string | null): string => {
-  const nameSlug = slugify(name);
-  const brandSlug = brand ? slugify(brand) : '';
-  const withBrand = brandSlug && !`-${nameSlug}-`.includes(`-${brandSlug}-`) ? `${nameSlug}-${brandSlug}` : nameSlug;
-  return withBrand.slice(0, MAX_SLUG_LENGTH).replace(/-+$/, '');
 };
 
 const isText = (value: unknown): value is string | number => typeof value === 'string' || typeof value === 'number';
@@ -136,12 +127,15 @@ export const normalizeProductInput = (payload: unknown, options: { partial: bool
   optionalText('ingredients', ['ingredients'], MAX_LONG_TEXT, cleanBlock);
   optionalText('usageInstructions', ['usage_instructions', 'usageInstructions'], MAX_LONG_TEXT, cleanBlock);
 
-  // --- Slug tự đặt; để trống thì hệ thống tự sinh (khi tạo) hoặc giữ slug cũ (khi sửa).
+  // --- Slug tự đặt; để trống thì hệ thống sinh từ tên (xem catalog-slug.util và AdminProductService.resolveSlug).
   const rawSlug = first('slug');
   if (rawSlug !== undefined) {
     const slug = isText(rawSlug) ? String(rawSlug).trim() : '';
     if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) || slug.length > 300) {
       errors.push('slug: chỉ gồm chữ thường không dấu, số và dấu gạch ngang, tối đa 300 ký tự');
+    } else if (PRODUCT_CODE_PATTERN.test(slug)) {
+      // /products/sp000123 được đọc là mã SP, nên slug dạng mã sẽ không bao giờ mở được trang của chính nó.
+      errors.push('slug: không được có dạng mã sản phẩm (SP + 6 chữ số)');
     } else value.slug = slug;
   }
 
