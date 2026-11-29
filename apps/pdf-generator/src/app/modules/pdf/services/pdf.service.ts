@@ -1,4 +1,4 @@
-import { HttpStatus, Injectable, Logger } from '@nestjs/common';
+import { HttpStatus, Injectable, Logger, OnApplicationBootstrap } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { existsSync } from 'fs';
 import puppeteer, { Browser } from 'puppeteer-core';
@@ -24,7 +24,7 @@ const BROWSER_ARGS = [
 ];
 
 @Injectable()
-export class PdfService {
+export class PdfService implements OnApplicationBootstrap {
   private readonly logger = new Logger(PdfService.name);
   private readonly timeoutMs: number;
   private readonly maxConcurrency: number;
@@ -34,6 +34,18 @@ export class PdfService {
   constructor(private readonly configService: ConfigService) {
     this.timeoutMs = this.configService.get<number>('PDF_CONFIG.RENDER_TIMEOUT_MS') as number;
     this.maxConcurrency = this.configService.get<number>('PDF_CONFIG.MAX_CONCURRENCY') as number;
+  }
+
+  /**
+   * Làm nóng trình duyệt ngay khi dịch vụ chạy: lần in đầu sau khi container khởi động phải nạp Chromium và font từ đĩa
+   * (đo được khoảng 29 giây, vượt thời hạn 20 giây order chờ hoá đơn), các lần sau chỉ khoảng 2 giây. In thử một trang
+   * trống ở nền, không chặn khởi động; lỗi chỉ ghi log (lần in thật vẫn tự mở trình duyệt như thường).
+   */
+  onApplicationBootstrap(): void {
+    const startedAt = Date.now();
+    void this.htmlToPdf('<!DOCTYPE html><html><body>.</body></html>')
+      .then(() => this.logger.log(`Đã làm nóng trình duyệt in PDF sau ${Date.now() - startedAt} ms`))
+      .catch((error: Error) => this.logger.warn(`Làm nóng trình duyệt in PDF lỗi: ${error.message}`));
   }
 
   /** In một trang HTML thành PDF khổ A4. Mỗi lần in mở một trình duyệt riêng và luôn đóng lại, kể cả khi lỗi. */
