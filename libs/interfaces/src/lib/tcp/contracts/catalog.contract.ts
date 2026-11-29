@@ -4,6 +4,21 @@ import { ProductUpsertedEvent } from '../../queue/events.interface';
 /** Yêu cầu của catalog.product.get_by_codes: danh sách mã SP. */
 export type GetProductsByCodesTcpRequest = string[];
 
+/**
+ * Dòng flash sale đang chạy của một sản phẩm, gửi kèm ảnh chụp sản phẩm. Catalog chỉ gửi khi đợt đang ACTIVE và giá
+ * flash còn thấp hơn giá bán thường; order tự quyết dòng nào hưởng giá flash (còn đủ suất, không quá giới hạn mỗi đơn).
+ */
+export interface FlashSaleSnapshot {
+  /** Khoá chính của dòng flash_sale_items, gửi lại trong StockItem.flashSaleItemId lúc giữ hàng. */
+  itemId: string;
+  flashPrice: number;
+  /** Số suất còn lại (quota − sold); 0 khi hết suất. */
+  remaining: number;
+  perOrderLimit: number;
+  /** ISO 8601. */
+  endsAt: string;
+}
+
 /** Thông tin hiện tại của một sản phẩm; mã không tồn tại thì không có trong kết quả. */
 export interface ProductSnapshotTcpResponse {
   code: string;
@@ -14,14 +29,27 @@ export interface ProductSnapshotTcpResponse {
   originalPrice: number | null;
   stockQuantity: number;
   isActive: boolean;
+  /**
+   * Flash sale đang chạy của sản phẩm; null khi không có. `salePrice` vẫn là giá bán thường. Catalog luôn gửi trường
+   * này; khai không bắt buộc để các bên chỉ đọc giá thường (và dữ liệu mẫu trong test) không phải đổi.
+   */
+  flashSale?: FlashSaleSnapshot | null;
 }
 
 export interface StockItem {
   productCode: string;
   quantity: number;
+  /**
+   * Có khi dòng được tính giá flash: catalog trừ suất của dòng flash này trong cùng transaction giữ hàng, không trừ
+   * được (hết suất, hết giờ, đã dừng) thì lỗi FLASH_SALE_UNAVAILABLE.
+   */
+  flashSaleItemId?: string;
 }
 
-/** catalog.stock.reserve. Hết hàng thì lỗi INSUFFICIENT_STOCK với details: { productCode, available }. */
+/**
+ * catalog.stock.reserve. Hết hàng thì lỗi INSUFFICIENT_STOCK với details: { productCode, available }; dòng flash không
+ * còn hưởng được giá flash thì FLASH_SALE_UNAVAILABLE (409) với details: { productCode }.
+ */
 export interface ReserveStockTcpRequest {
   orderCode: string;
   customerCode: string;

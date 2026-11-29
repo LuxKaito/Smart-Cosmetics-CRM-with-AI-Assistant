@@ -8,6 +8,7 @@ import {
 } from '@common/interfaces/tcp/contracts/catalog.contract';
 import { CommitStockTcpRequest } from '@common/interfaces/tcp/stock';
 import { rpcError } from '@common/utils/rpc.util';
+import { FlashSaleCacheService } from '../../flash-sale/services/flash-sale-cache.service';
 import { Product } from '../../product/entities/product.entity';
 import { ProductEventService } from '../../product/services/product-event.service';
 import { RESERVATION_STATUS, StockReservation } from '../entities/stock-reservation.entity';
@@ -16,12 +17,41 @@ import { findShortage, normalizeOrderCode, normalizeStockItems } from '../utils/
 interface ClosedReservation {
   product_id: string;
   quantity: number;
+  flash_sale_item_id: string | null;
+  flash_quantity: number | null;
 }
 
 export interface StockOperationResult extends StockOperationTcpResponse {
   /** Khoá chính của các sản phẩm vừa đổi số tồn, để bên gọi phát sự kiện sau khi transaction đã xong. */
   productIds: string[];
+  /** true khi số đã bán của một dòng flash sale vừa đổi: nạp lại bộ nhớ đệm flash sale sau khi transaction xong. */
+  flashChanged?: boolean;
 }
+
+/**
+ * Trừ suất flash của một dòng (quy tắc 5 của kế hoạch flash sale). Mọi điều kiện nằm trong câu lệnh: dòng thuộc đúng
+ * sản phẩm, đợt chưa dừng và đang trong khung giờ, giá flash còn thấp hơn giá bán thường hiện tại (quy tắc 8), không quá
+ * giới hạn mỗi đơn, còn đủ suất. Không khớp điều nào thì không dòng nào đổi.
+ */
+export const TAKE_FLASH_QUOTA_SQL = `UPDATE flash_sale_items i
+    SET sold = i.sold + $1, updated_at = now()
+   FROM flash_sales s
+  WHERE i.id = $2
+    AND i.product_id = $3
+    AND s.id = i.flash_sale_id
+    AND s.is_active
+    AND s.starts_at <= now()
+    AND s.ends_at > now()
+    AND $1 <= i.per_order_limit
+    AND i.sold + $1 <= i.quota
+    AND i.flash_price < $4`;
+
+/** Trả suất flash (quy tắc 6); không xuống dưới 0 dù dữ liệu có lệch. */
+export const RETURN_FLASH_QUOTA_SQL = `UPDATE flash_sale_items
+    SET sold = GREATEST(sold - $1, 0), updated_at = now()
+  WHERE id = $2`;
+
+const compareIds = (a: string, b: string) => (BigInt(a) < BigInt(b) ? -1 : BigInt(a) > BigInt(b) ? 1 : 0);
 
 /**
  * Giữ, trả và chốt tồn kho theo mã đơn (mục 6.5, 7.4, 7.7 của tài liệu thiết kế).
@@ -35,6 +65,7 @@ export class StockService {
   constructor(
     private readonly dataSource: DataSource,
     private readonly productEventService: ProductEventService,
+    private readonly flashSaleCache: FlashSaleCacheService,
   ) {}
 
   /**
@@ -62,7 +93,7 @@ export class StockService {
       // rồi mới đọc được số tồn đã trừ; mọi transaction khoá theo cùng một thứ tự nên không khoá chéo nhau.
       const products = await queryRunner.manager
         .createQueryBuilder(Product, 'p')
-        .select(['p.id', 'p.code', 'p.stockQuantity', 'p.isActive'])
+        .select(['p.id', 'p.code', 'p.stockQuantity', 'p.isActive', 'p.salePrice'])
         .where('p.code IN (:...codes)', { codes: items.map((item) => item.productCode) })
         .orderBy('p.id', 'ASC')
         .setLock('pessimistic_write')
@@ -101,6 +132,23 @@ export class StockService {
         }
       }
 
+      // Trừ suất flash sau khi đã khoá mọi dòng sản phẩm, theo thứ tự id sản phẩm như lúc trả: hai đơn cùng sản phẩm đã
+      // phải chờ nhau ở bước khoá trên, nên không khoá chéo nhau ở bảng flash_sale_items.
+      const flashItems = items
+        .filter((item) => item.flashSaleItemId)
+        .map((item) => ({ item, product: byCode.get(item.productCode) as Product }))
+        .sort((a, b) => compareIds(a.product.id, b.product.id));
+      for (const { item, product } of flashItems) {
+        const taken = await queryRunner.query(
+          TAKE_FLASH_QUOTA_SQL,
+          [item.quantity, item.flashSaleItemId, product.id, product.salePrice],
+          true,
+        );
+        if (taken.affected !== 1) {
+          throw rpcError(ERROR_CODE.FLASH_SALE_UNAVAILABLE, HttpStatus.CONFLICT, { productCode: item.productCode });
+        }
+      }
+
       await queryRunner.manager.insert(
         StockReservation,
         items.map((item) => ({
@@ -109,14 +157,24 @@ export class StockService {
           customerCode,
           quantity: item.quantity,
           status: RESERVATION_STATUS.RESERVED,
+          flashSaleItemId: item.flashSaleItemId ?? null,
+          flashQuantity: item.flashSaleItemId ? item.quantity : 0,
         })),
       );
 
-      return { orderCode, affected: items.length, productIds: products.map((product) => product.id) };
+      return {
+        orderCode,
+        affected: items.length,
+        productIds: products.map((product) => product.id),
+        flashChanged: flashItems.length > 0,
+      };
     });
   }
 
-  /** Trả hàng đã giữ khi đơn bị huỷ hoặc saga đặt hàng hoàn tác. Chưa từng giữ hay đã trả rồi thì không làm gì. */
+  /**
+   * Trả hàng đã giữ khi đơn bị huỷ, hết hạn thanh toán hoặc saga đặt hàng hoàn tác; trả cả suất flash đã trừ.
+   * Chưa từng giữ hay đã trả rồi thì không làm gì.
+   */
   release(request: ReleaseStockTcpRequest): Promise<StockOperationResult> {
     return this.close(
       request?.orderCode,
@@ -124,10 +182,14 @@ export class StockService {
       `UPDATE products
           SET stock_quantity = stock_quantity + $1, reserved_quantity = reserved_quantity - $1, updated_at = now()
         WHERE id = $2`,
+      true,
     );
   }
 
-  /** Chốt hàng đã giữ thành đã bán khi đơn giao xong: hàng rời kho thật, nên giảm số đang giữ và tăng số đã bán. */
+  /**
+   * Chốt hàng đã giữ thành đã bán khi đơn giao xong: hàng rời kho thật, nên giảm số đang giữ và tăng số đã bán.
+   * Suất flash đã trừ lúc giữ hàng giữ nguyên (quy tắc 6).
+   */
   commit(request: CommitStockTcpRequest): Promise<StockOperationResult> {
     return this.close(
       request?.orderCode,
@@ -135,17 +197,20 @@ export class StockService {
       `UPDATE products
           SET reserved_quantity = reserved_quantity - $1, sold_count = sold_count + $1, updated_at = now()
         WHERE id = $2`,
+      false,
     );
   }
 
   /**
-   * Chuyển mọi bản ghi đang RESERVED của đơn sang trạng thái kết thúc rồi chỉnh số trên `products` đúng theo
-   * những dòng vừa chuyển. Lời gọi lặp không còn dòng RESERVED nào nên không chỉnh gì.
+   * Chuyển mọi bản ghi đang RESERVED của đơn sang trạng thái kết thúc rồi chỉnh số trên `products` (và trả suất flash
+   * khi `returnFlashQuota`) đúng theo những dòng vừa chuyển, trong cùng transaction. Lời gọi lặp (saga hoàn tác rồi tác
+   * vụ hết hạn thanh toán gọi thêm lần nữa) không còn dòng RESERVED nào nên không chỉnh gì, không trả suất hai lần.
    */
   private async close(
     rawOrderCode: unknown,
     status: RESERVATION_STATUS.RELEASED | RESERVATION_STATUS.COMMITTED,
     productUpdateSql: string,
+    returnFlashQuota: boolean,
   ): Promise<StockOperationResult> {
     const orderCode = normalizeOrderCode(rawOrderCode);
     if (!orderCode) throw rpcError(ERROR_CODE.VALIDATION_ERROR, HttpStatus.BAD_REQUEST, 'Cần orderCode.');
@@ -154,12 +219,12 @@ export class StockService {
       const closed = await queryRunner.query(
         `UPDATE stock_reservations SET status = $1, updated_at = now()
           WHERE order_code = $2 AND status = $3
-        RETURNING product_id, quantity`,
+        RETURNING product_id, quantity, flash_sale_item_id, flash_quantity`,
         [status, orderCode, RESERVATION_STATUS.RESERVED],
         true,
       );
       const rows = [...(closed.records as ClosedReservation[])].sort((a, b) =>
-        BigInt(a.product_id) < BigInt(b.product_id) ? -1 : 1,
+        compareIds(String(a.product_id), String(b.product_id)),
       );
 
       // Cập nhật theo thứ tự id, cùng thứ tự khoá với lúc giữ hàng.
@@ -167,7 +232,20 @@ export class StockService {
         await queryRunner.query(productUpdateSql, [row.quantity, row.product_id]);
       }
 
-      return { orderCode, affected: rows.length, productIds: rows.map((row) => String(row.product_id)) };
+      // Trả suất theo đúng các dòng vừa chuyển khỏi RESERVED, sau phần sản phẩm (cùng thứ tự với lúc giữ hàng).
+      const flashRows = returnFlashQuota
+        ? rows.filter((row) => row.flash_sale_item_id !== null && Number(row.flash_quantity) > 0)
+        : [];
+      for (const row of flashRows) {
+        await queryRunner.query(RETURN_FLASH_QUOTA_SQL, [Number(row.flash_quantity), row.flash_sale_item_id]);
+      }
+
+      return {
+        orderCode,
+        affected: rows.length,
+        productIds: rows.map((row) => String(row.product_id)),
+        flashChanged: flashRows.length > 0,
+      };
     });
   }
 
@@ -190,6 +268,8 @@ export class StockService {
       await queryRunner.commitTransaction();
       // Số tồn, số đã bán vừa đổi: báo cho chatbot sau khi dữ liệu đã được lưu.
       this.productEventService.emitUpserted(result.productIds);
+      // Thanh "Đã bán x/y" và số suất còn lại order đọc: nạp lại ngay, không chờ lượt nạp 15 giây.
+      if (result.flashChanged) void this.flashSaleCache.refresh();
       return result;
     } catch (error) {
       await queryRunner.rollbackTransaction();

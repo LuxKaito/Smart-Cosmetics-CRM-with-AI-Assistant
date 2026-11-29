@@ -1,4 +1,7 @@
+import { Product } from '../entities/product.entity';
 import { ProductRepository } from '../repositories/product.repository';
+import { FlashEntry } from '../../flash-sale/mappers/flash-sale.mapper';
+import { FlashSaleCacheService } from '../../flash-sale/services/flash-sale-cache.service';
 import { SettingsService } from '../../settings/services/settings.service';
 import { CategoryService } from './category.service';
 import { ProductService } from './product.service';
@@ -7,9 +10,12 @@ import { ProductService } from './product.service';
 // constructor, nên chỉ cần thay decorator @InjectRepository bằng một decorator rỗng.
 jest.mock('@nestjs/typeorm', () => ({ InjectRepository: () => () => undefined }));
 
+/** Bộ nhớ đệm flash sale rỗng: các test không nói tới flash sale. */
+const noFlashSale = { activeEntry: () => null } as unknown as FlashSaleCacheService;
+
 describe('ProductService.getFilters', () => {
   const createService = (repository: Partial<ProductRepository>) =>
-    new ProductService(repository as ProductRepository, {} as CategoryService, {} as SettingsService);
+    new ProductService(repository as ProductRepository, {} as CategoryService, {} as SettingsService, noFlashSale);
 
   it('trả thương hiệu và loại da kèm số sản phẩm đang bán', async () => {
     const service = createService({
@@ -56,6 +62,7 @@ describe('ProductService.getList', () => {
       { findPage } as unknown as ProductRepository,
       categoryService as unknown as CategoryService,
       {} as SettingsService,
+      noFlashSale,
     );
 
     await service.getList({ brand: 'CeraVe', brands: ['Eucerin', 'cerave'], sort: '-discountPercent' });
@@ -78,6 +85,7 @@ describe('ProductService.getLowStock', () => {
       { findLowStock } as unknown as ProductRepository,
       {} as CategoryService,
       { inventory } as unknown as SettingsService,
+      noFlashSale,
     );
     return { service, findLowStock, inventory };
   };
@@ -97,5 +105,89 @@ describe('ProductService.getLowStock', () => {
 
     expect(findLowStock).toHaveBeenCalledWith(20, 5);
     expect(inventory).not.toHaveBeenCalled();
+  });
+});
+
+describe('ProductService: giá flash sale ở API công khai và ảnh chụp gửi order', () => {
+  const HOUR = 60 * 60 * 1000;
+  const product = {
+    id: '7',
+    code: 'SP000007',
+    name: 'Kem chống nắng',
+    nameEn: null,
+    slug: 'kem-chong-nang',
+    sku: null,
+    brand: { name: 'Anessa' },
+    categoryId: null,
+    salePrice: 159_000,
+    originalPrice: 200_000,
+    stockQuantity: 40,
+    soldCount: 10,
+    ratingAvg: 4.8,
+    reviewCount: 3,
+    isActive: true,
+    images: [],
+    skinTypes: [],
+  } as unknown as Product;
+
+  const entry = (overrides: Partial<FlashEntry> = {}): FlashEntry => ({
+    itemId: '12',
+    productId: '7',
+    saleCode: 'FS-20261129-01',
+    flashPrice: 99_000,
+    quota: 100,
+    sold: 37,
+    perOrderLimit: 2,
+    sortOrder: 0,
+    startsAt: new Date(Date.now() - HOUR),
+    endsAt: new Date(Date.now() + HOUR),
+    saleIsActive: true,
+    ...overrides,
+  });
+
+  const setup = (flash: FlashEntry | null) => {
+    const cache = { activeEntry: jest.fn().mockReturnValue(flash) } as unknown as FlashSaleCacheService;
+    const repository = {
+      findPage: jest.fn().mockResolvedValue([[product], 1]),
+      findByCodes: jest.fn().mockResolvedValue([product]),
+    } as unknown as ProductRepository;
+    const categoryService = { getIndex: jest.fn().mockResolvedValue({ chainOf: () => [] }) };
+    return new ProductService(repository, categoryService as unknown as CategoryService, {} as SettingsService, cache);
+  };
+
+  it('danh sách: dòng còn suất hiện giá flash, giá gạch là giá gốc, % giảm tính lại, kèm flash_sale', async () => {
+    const { items } = await setup(entry()).getList({});
+
+    expect(items[0]).toMatchObject({
+      sale_price: 99_000,
+      original_price: 200_000,
+      discount_percent: 51,
+      flash_sale: { item_id: '12', flash_price: 99_000, regular_price: 159_000, remaining: 63, status: 'ACTIVE' },
+    });
+  });
+
+  it('không có flash sale: flash_sale = null, giữ giá thường', async () => {
+    const { items } = await setup(null).getList({});
+
+    expect(items[0]).toMatchObject({ sale_price: 159_000, original_price: 200_000, flash_sale: null });
+  });
+
+  it('ảnh chụp gửi order: salePrice vẫn là giá thường, flash đi riêng trong flashSale', async () => {
+    const [snapshot] = await setup(entry()).getByCodes(['SP000007']);
+
+    expect(snapshot.salePrice).toBe(159_000);
+    expect(snapshot.flashSale).toEqual({
+      itemId: '12',
+      flashPrice: 99_000,
+      remaining: 63,
+      perOrderLimit: 2,
+      endsAt: expect.any(String),
+    });
+  });
+
+  it('ảnh chụp: giá flash không còn thấp hơn giá thường (quy tắc 8) thì flashSale = null', async () => {
+    const [snapshot] = await setup(entry({ flashPrice: 159_000 })).getByCodes(['SP000007']);
+
+    expect(snapshot.flashSale).toBeNull();
   });
 });

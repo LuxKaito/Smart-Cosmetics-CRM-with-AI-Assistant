@@ -1,0 +1,214 @@
+import { RpcException } from '@nestjs/microservices';
+import {
+  checkProducts,
+  ExistingFlashItem,
+  flashSaleCodePrefix,
+  FlashSaleItemInput,
+  flashSaleStatus,
+  nextFlashSaleCode,
+  normalizeItems,
+  parseWindow,
+  planItemChanges,
+} from './flash-sale.util';
+
+const HOUR = 60 * 60 * 1000;
+const DAY = 24 * HOUR;
+const NOW = new Date('2026-11-29T08:00:00.000Z');
+const at = (offsetMs: number) => new Date(NOW.getTime() + offsetMs);
+
+/** Mã lỗi và details của một lời gọi ném rpcError. */
+const errorOf = (fn: () => unknown): { code: string; statusCode: number; details: unknown } => {
+  try {
+    fn();
+  } catch (error) {
+    if (error instanceof RpcException) return error.getError() as never;
+    throw error;
+  }
+  throw new Error('Không ném lỗi');
+};
+
+describe('flashSaleStatus (quy tắc 1)', () => {
+  const sale = (overrides = {}) => ({ isActive: true, startsAt: at(-HOUR), endsAt: at(HOUR), ...overrides });
+
+  it('suy ra UPCOMING, ACTIVE, ENDED theo giờ; mốc bắt đầu tính là đang chạy, mốc kết thúc tính là đã kết thúc', () => {
+    expect(flashSaleStatus(sale({ startsAt: at(1) }), NOW)).toBe('UPCOMING');
+    expect(flashSaleStatus(sale({ startsAt: NOW }), NOW)).toBe('ACTIVE');
+    expect(flashSaleStatus(sale({ endsAt: NOW }), NOW)).toBe('ENDED');
+  });
+
+  it('đợt đã dừng luôn là STOPPED, kể cả khi đã quá giờ hoặc chưa tới giờ', () => {
+    expect(flashSaleStatus(sale({ isActive: false }), NOW)).toBe('STOPPED');
+    expect(flashSaleStatus(sale({ isActive: false, endsAt: at(-1), startsAt: at(-2) }), NOW)).toBe('STOPPED');
+  });
+});
+
+describe('parseWindow (quy tắc 1)', () => {
+  it('nhận khung giờ hợp lệ, kể cả bắt đầu trong quá khứ khi chưa kết thúc', () => {
+    expect(parseWindow(at(-HOUR).toISOString(), at(3 * DAY).toISOString(), NOW)).toEqual({
+      startsAt: at(-HOUR),
+      endsAt: at(3 * DAY),
+    });
+  });
+
+  it.each([
+    ['không đọc được ngày', 'abc', at(HOUR).toISOString(), 'INVALID_DATE'],
+    ['bắt đầu không trước kết thúc', at(HOUR).toISOString(), at(HOUR).toISOString(), 'STARTS_AFTER_ENDS'],
+    ['dài quá 7 ngày', at(0).toISOString(), at(7 * DAY + 1).toISOString(), 'TOO_LONG'],
+    ['đã kết thúc', at(-2 * HOUR).toISOString(), at(-HOUR).toISOString(), 'ALREADY_ENDED'],
+  ])('%s: FLASH_SALE_INVALID_WINDOW', (_label, startsAt, endsAt, reason) => {
+    expect(errorOf(() => parseWindow(startsAt, endsAt, NOW))).toMatchObject({
+      code: 'FLASH_SALE_INVALID_WINDOW',
+      statusCode: 400,
+      details: { reason },
+    });
+  });
+
+  it('đúng 7 ngày vẫn hợp lệ', () => {
+    expect(() => parseWindow(at(0).toISOString(), at(7 * DAY).toISOString(), NOW)).not.toThrow();
+  });
+});
+
+describe('normalizeItems (quy tắc 2)', () => {
+  const item = (overrides = {}) => ({ product_code: 'sp000001', flash_price: 99_000, quota: 100, ...overrides });
+
+  it('viết hoa mã, giới hạn mỗi đơn mặc định 2 (không quá quota), thứ tự theo vị trí', () => {
+    expect(normalizeItems([item(), item({ product_code: 'SP000002', quota: 1 })])).toEqual([
+      { productCode: 'SP000001', flashPrice: 99_000, quota: 100, perOrderLimit: 2, sortOrder: 0 },
+      { productCode: 'SP000002', flashPrice: 99_000, quota: 1, perOrderLimit: 1, sortOrder: 1 },
+    ]);
+  });
+
+  it('một sản phẩm hai dòng: VALIDATION_ERROR', () => {
+    expect(errorOf(() => normalizeItems([item(), item({ product_code: 'SP000001' })]))).toMatchObject({
+      code: 'VALIDATION_ERROR',
+      details: { productCode: 'SP000001' },
+    });
+  });
+
+  it.each([
+    ['quota 0', { quota: 0 }, 'VALIDATION_ERROR'],
+    ['quota quá 10.000', { quota: 10_001 }, 'VALIDATION_ERROR'],
+    ['giới hạn mỗi đơn lớn hơn quota', { quota: 5, per_order_limit: 6 }, 'VALIDATION_ERROR'],
+    ['giới hạn mỗi đơn 0', { per_order_limit: 0 }, 'VALIDATION_ERROR'],
+    ['giá flash 0', { flash_price: 0 }, 'FLASH_SALE_PRICE_INVALID'],
+  ])('%s: lỗi %s', (_label, overrides, code) => {
+    expect(errorOf(() => normalizeItems([item(overrides)])).code).toBe(code);
+  });
+
+  it('danh sách rỗng: VALIDATION_ERROR', () => {
+    expect(errorOf(() => normalizeItems([])).code).toBe('VALIDATION_ERROR');
+  });
+});
+
+describe('checkProducts (quy tắc 2, 8)', () => {
+  const input = (overrides: Partial<FlashSaleItemInput> = {}): FlashSaleItemInput => ({
+    productCode: 'SP000001',
+    flashPrice: 99_000,
+    quota: 10,
+    perOrderLimit: 2,
+    sortOrder: 0,
+    ...overrides,
+  });
+  const products = new Map([
+    ['SP000001', { id: '1', code: 'SP000001', salePrice: 159_000, isActive: true }],
+    ['SP000002', { id: '2', code: 'SP000002', salePrice: 50_000, isActive: false }],
+  ]);
+
+  it('giá flash dưới giá bán thường: hợp lệ', () => {
+    expect(() => checkProducts([input()], products)).not.toThrow();
+  });
+
+  it('giá flash bằng giá thường: FLASH_SALE_PRICE_INVALID kèm giá thường', () => {
+    expect(errorOf(() => checkProducts([input({ flashPrice: 159_000 })], products))).toMatchObject({
+      code: 'FLASH_SALE_PRICE_INVALID',
+      details: { productCode: 'SP000001', regularPrice: 159_000 },
+    });
+  });
+
+  it('dòng không phải kiểm giá (giữ nguyên giá khi sửa) thì không báo lỗi giá', () => {
+    expect(() => checkProducts([input({ flashPrice: 200_000 })], products, () => false)).not.toThrow();
+  });
+
+  it('sản phẩm không có hoặc đã ngừng bán', () => {
+    expect(errorOf(() => checkProducts([input({ productCode: 'SP999999' })], products)).code).toBe('PRODUCT_NOT_FOUND');
+    expect(errorOf(() => checkProducts([input({ productCode: 'SP000002', flashPrice: 1 })], products)).code).toBe(
+      'PRODUCT_INACTIVE',
+    );
+  });
+});
+
+describe('planItemChanges (quy tắc 7)', () => {
+  const existing = (overrides: Partial<ExistingFlashItem> = {}): ExistingFlashItem => ({
+    id: '10',
+    productId: '1',
+    productCode: 'SP000001',
+    flashPrice: 99_000,
+    sold: 5,
+    ...overrides,
+  });
+  const input = (overrides: Partial<FlashSaleItemInput> = {}): FlashSaleItemInput => ({
+    productCode: 'SP000001',
+    flashPrice: 99_000,
+    quota: 10,
+    perOrderLimit: 2,
+    sortOrder: 0,
+    ...overrides,
+  });
+
+  it('dòng đã có được sửa tại chỗ theo sản phẩm (giữ khoá chính), dòng mới được thêm, dòng chưa bán bị bỏ thì xoá', () => {
+    const plan = planItemChanges(
+      'ACTIVE',
+      [existing(), existing({ id: '11', productId: '2', productCode: 'SP000002', sold: 0 })],
+      [input({ quota: 20, sortOrder: 1 }), input({ productCode: 'SP000003', sortOrder: 0 })],
+    );
+
+    expect(plan.update).toEqual([{ id: '10', input: input({ quota: 20, sortOrder: 1 }) }]);
+    expect(plan.insert.map((item) => item.productCode)).toEqual(['SP000003']);
+    expect(plan.delete.map((item) => item.id)).toEqual(['11']);
+  });
+
+  it('hạ quota dưới số đã bán: FLASH_SALE_LOCKED', () => {
+    expect(errorOf(() => planItemChanges('ACTIVE', [existing({ sold: 5 })], [input({ quota: 4 })]))).toMatchObject({
+      code: 'FLASH_SALE_LOCKED',
+      statusCode: 409,
+      details: { reason: 'QUOTA_BELOW_SOLD', productCode: 'SP000001', sold: 5 },
+    });
+  });
+
+  it('quota bằng số đã bán vẫn được (hết suất ngay)', () => {
+    expect(() => planItemChanges('ACTIVE', [existing({ sold: 5 })], [input({ quota: 5 })])).not.toThrow();
+  });
+
+  it('đổi giá flash khi đợt đang chạy: FLASH_SALE_LOCKED; đợt sắp diễn ra thì đổi được', () => {
+    expect(errorOf(() => planItemChanges('ACTIVE', [existing()], [input({ flashPrice: 89_000 })]))).toMatchObject({
+      code: 'FLASH_SALE_LOCKED',
+      details: { reason: 'PRICE_LOCKED' },
+    });
+    expect(() => planItemChanges('UPCOMING', [existing({ sold: 0 })], [input({ flashPrice: 89_000 })])).not.toThrow();
+  });
+
+  it('bỏ dòng đã bán suất: FLASH_SALE_LOCKED', () => {
+    expect(
+      errorOf(() => planItemChanges('ACTIVE', [existing({ sold: 1 })], [input({ productCode: 'SP000009' })])),
+    ).toMatchObject({ code: 'FLASH_SALE_LOCKED', details: { reason: 'ITEM_HAS_SALES', productCode: 'SP000001' } });
+  });
+
+  it.each(['ENDED', 'STOPPED'] as const)('đợt %s không sửa được', (status) => {
+    expect(errorOf(() => planItemChanges(status, [], [input()]))).toMatchObject({
+      code: 'FLASH_SALE_LOCKED',
+      details: { reason: 'SALE_CLOSED', status },
+    });
+  });
+});
+
+describe('mã đợt FS-yyyymmdd-nn', () => {
+  it('tiền tố theo ngày giờ Việt Nam', () => {
+    expect(flashSaleCodePrefix(new Date('2026-11-29T16:59:59.000Z'))).toBe('FS-20261129-');
+    expect(flashSaleCodePrefix(new Date('2026-11-29T17:00:00.000Z'))).toBe('FS-20261130-');
+  });
+
+  it('cấp số kế tiếp sau số lớn nhất cùng tiền tố, bỏ qua mã khác dạng', () => {
+    expect(nextFlashSaleCode('FS-20261129-', [])).toBe('FS-20261129-01');
+    expect(nextFlashSaleCode('FS-20261129-', ['FS-20261129-01', 'FS-20261129-07', 'FS-DEMO'])).toBe('FS-20261129-08');
+  });
+});

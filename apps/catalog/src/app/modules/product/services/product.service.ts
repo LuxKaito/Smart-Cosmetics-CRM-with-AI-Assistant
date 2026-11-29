@@ -27,6 +27,8 @@ import {
   searchTerms,
   toPagination,
 } from '../utils/product-query.util';
+import { applyFlashSale, toFlashSnapshot } from '../../flash-sale/mappers/flash-sale.mapper';
+import { FlashSaleCacheService } from '../../flash-sale/services/flash-sale-cache.service';
 import { SettingsService } from '../../settings/services/settings.service';
 import { CategoryService } from './category.service';
 
@@ -45,6 +47,7 @@ export class ProductService {
     private readonly productRepository: ProductRepository,
     private readonly categoryService: CategoryService,
     private readonly settingsService: SettingsService,
+    private readonly flashSaleCache: FlashSaleCacheService,
   ) {}
 
   async getList(query: ProductListQueryDto): Promise<ProductListResponseDto> {
@@ -67,8 +70,16 @@ export class ProductService {
       limit,
     });
 
+    // Sắp xếp, lọc theo giá ở trên vẫn chạy trên giá thường trong SQL (quy tắc 10); giá hiển thị là giá flash.
+    const now = new Date();
     return {
-      items: products.map((product) => toProductResponse(product, index.chainOf(product.categoryId))),
+      items: products.map((product) =>
+        applyFlashSale(
+          toProductResponse(product, index.chainOf(product.categoryId)),
+          this.flashSaleCache.activeEntry(product.id, now),
+          now,
+        ),
+      ),
       pagination: toPagination(page, limit, total),
     };
   }
@@ -80,7 +91,14 @@ export class ProductService {
     }
 
     const index = await this.categoryService.getIndex();
-    return { product: toProductResponse(product, index.chainOf(product.categoryId)) };
+    const now = new Date();
+    return {
+      product: applyFlashSale(
+        toProductResponse(product, index.chainOf(product.categoryId)),
+        this.flashSaleCache.activeEntry(product.id, now),
+        now,
+      ),
+    };
   }
 
   /**
@@ -102,16 +120,20 @@ export class ProductService {
 
   /**
    * Giá, tồn, tên, ảnh hiện tại của các mã SP, theo đúng thứ tự mã được hỏi. Mã không tồn tại thì không có trong
-   * kết quả; sản phẩm đã ẩn vẫn được trả kèm `isActive = false`.
+   * kết quả; sản phẩm đã ẩn vẫn được trả kèm `isActive = false`. `salePrice` luôn là giá thường; dòng flash đang chạy
+   * đi riêng trong `flashSale` để order tự quyết (giới hạn mỗi đơn, còn đủ suất).
    */
   async getByCodes(request: GetProductsByCodesTcpRequest): Promise<CatalogProductSnapshotTcpResponse[]> {
     const codes = parseProductCodes(request, MAX_CODES_PER_CALL);
 
     const products = await this.productRepository.findByCodes(codes);
     const byCode = new Map(products.map((product) => [product.code, product]));
+    const now = new Date();
     return codes.flatMap((code) => {
       const product = byCode.get(code);
-      return product ? [toProductSnapshot(product)] : [];
+      if (!product) return [];
+      const flashSale = toFlashSnapshot(this.flashSaleCache.activeEntry(product.id, now), product.salePrice, now);
+      return [{ ...toProductSnapshot(product), flashSale }];
     });
   }
 

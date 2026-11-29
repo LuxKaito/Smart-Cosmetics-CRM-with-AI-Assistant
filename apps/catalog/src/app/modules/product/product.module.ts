@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import { FlashSaleCoreModule } from '../flash-sale/flash-sale-core.module';
 import { SettingsModule } from '../settings/settings.module';
 import { AdminProductController } from './controllers/admin-product.controller';
 import { ProductController } from './controllers/product.controller';
@@ -23,6 +24,8 @@ import { ProductService } from './services/product.service';
     TypeOrmModule.forFeature([Category, Brand, SkinType, Product, ProductImage, ProductVariant]),
     // Ngưỡng "sắp hết hàng", "bán chạy" đọc từ cài đặt (inventory.*).
     SettingsModule,
+    // Giá flash gắn vào API công khai và ảnh chụp gửi order (bộ nhớ đệm các dòng flash đang chạy).
+    FlashSaleCoreModule,
   ],
   controllers: [ProductController, AdminProductController],
   providers: [
@@ -36,6 +39,7 @@ import { ProductService } from './services/product.service';
     LookupRepository,
   ],
   // Module tồn kho và đánh giá phát product-upserted sau khi đổi số tồn, số đã bán, điểm đánh giá.
-  exports: [ProductEventService, TypeOrmModule],
+  // Module flash sale dựng ProductResponse cho các sản phẩm của đợt (ProductRepository, CategoryService).
+  exports: [ProductEventService, ProductRepository, CategoryService, TypeOrmModule],
 })
 export class ProductModule {}

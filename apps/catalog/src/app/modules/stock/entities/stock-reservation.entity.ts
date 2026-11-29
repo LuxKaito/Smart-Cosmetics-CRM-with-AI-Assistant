@@ -42,4 +42,15 @@ export class StockReservation extends BaseEntity {
 
   @Column({ type: 'varchar', length: 16, default: RESERVATION_STATUS.RESERVED })
   status: RESERVATION_STATUS;
+
+  /**
+   * Dòng flash sale đã trừ suất cho bản ghi này; null khi dòng tính giá thường. Không đặt khoá ngoại: đợt flash sale
+   * chỉ xoá được khi chưa bán suất nào, và bản ghi giữ hàng cũ vẫn phải còn nguyên để làm dấu vết.
+   */
+  @Column({ type: 'bigint', nullable: true })
+  flashSaleItemId: string | null;
+
+  /** Số suất flash đã trừ (bằng `quantity` khi có `flashSaleItemId`, ngược lại 0); trả hàng giữ thì trả lại đúng số này. */
+  @Column({ type: 'int', default: 0 })
+  flashQuantity: number;
 }

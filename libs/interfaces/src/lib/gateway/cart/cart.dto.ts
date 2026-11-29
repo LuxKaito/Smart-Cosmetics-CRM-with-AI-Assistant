@@ -81,6 +81,21 @@ export class CartItemResponseDto {
 
   @ApiPropertyOptional({ nullable: true, description: 'Chưa hỗ trợ biến thể trong giỏ; luôn null' })
   selectedVariant: null;
+
+  @ApiProperty({
+    description:
+      'Dòng đang hưởng giá flash sale (priceSnapshot, sale_price là giá flash); hiện nhãn "Flash sale". Hết giờ, hết ' +
+      'suất hoặc số lượng vượt flash_sale_limit thì false và dòng về giá thường.',
+  })
+  flash_sale: boolean;
+
+  @ApiPropertyOptional({
+    nullable: true,
+    description:
+      'Giới hạn mua giá flash mỗi đơn khi sản phẩm đang có flash sale còn suất; null khi không có. Đặt hàng với số ' +
+      'lượng lớn hơn sẽ bị lỗi FLASH_SALE_LIMIT_EXCEEDED.',
+  })
+  flash_sale_limit: number | null;
 }
 
 /** Giỏ hàng trả cho frontend. Không trả băm của cart_token (lỗi của backend cũ). */

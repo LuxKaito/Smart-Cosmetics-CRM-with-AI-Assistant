@@ -125,6 +125,9 @@ export class OrderLineDto {
 
   @ApiProperty()
   lineTotal: number;
+
+  @ApiPropertyOptional({ description: 'Dòng được tính giá flash sale lúc đặt; hiện nhãn "Flash sale"' })
+  flash_sale?: boolean;
 }
 
 /** Người đặt, dạng frontend đang đọc ở trang nhân viên (`order.user`). */

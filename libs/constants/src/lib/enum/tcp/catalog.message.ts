@@ -70,6 +70,23 @@ export enum CONTENT {
   ADMIN_BANNER_DELETE = 'catalog.content.admin_banner.delete',
 }
 
+/** Flash sale: đợt có khung giờ, giá flash và số suất theo sản phẩm (BFF công khai và quản trị). */
+export enum FLASH_SALE {
+  /** Đợt đang chạy kết thúc sớm nhất, không có thì đợt sắp diễn ra gần nhất trong 7 ngày; kèm giờ máy chủ. */
+  GET_CURRENT = 'catalog.flash_sale.get_current',
+
+  // --- Quản trị (BFF admin/flash-sales)
+  /** Danh sách lọc theo trạng thái, kèm số dòng, tổng suất, đã bán. */
+  ADMIN_GET_LIST = 'catalog.flash_sale.admin.get_list',
+  ADMIN_GET_ONE = 'catalog.flash_sale.admin.get_one',
+  ADMIN_CREATE = 'catalog.flash_sale.admin.create',
+  ADMIN_UPDATE = 'catalog.flash_sale.admin.update',
+  /** Dừng ngay: is_active = false. */
+  ADMIN_STOP = 'catalog.flash_sale.admin.stop',
+  /** Chỉ xoá được khi chưa bán suất nào. */
+  ADMIN_DELETE = 'catalog.flash_sale.admin.delete',
+}
+
 /** Cài đặt cửa hàng (một dòng trong catalog_db): BFF, order, mail đọc; admin sửa qua BFF. */
 export enum SETTINGS {
   GET = 'catalog.settings.get',

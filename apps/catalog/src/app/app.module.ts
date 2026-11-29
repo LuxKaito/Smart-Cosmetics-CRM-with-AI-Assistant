@@ -4,6 +4,7 @@ import { TypeOrmProvider } from '@common/configuration/type-orm.config';
 import { KAFKA_CLIENT } from '@common/constants/enum/kafka.enum';
 import { KafkaModule } from '@common/kafka/kafka.module';
 import { ContentModule } from './modules/content/content.module';
+import { FlashSaleModule } from './modules/flash-sale/flash-sale.module';
 import { ProductModule } from './modules/product/product.module';
 import { ReviewModule } from './modules/review/review.module';
 import { SettingsModule } from './modules/settings/settings.module';
@@ -21,6 +22,7 @@ import { CONFIGURATION, ConfigurationType } from '../configuration';
     ReviewModule,
     ContentModule,
     SettingsModule,
+    FlashSaleModule,
   ],
 })
 export class AppModule {

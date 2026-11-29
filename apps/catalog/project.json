@@ -90,6 +90,13 @@
         "command": "node tools/seed/catalog-sales.js",
         "cwd": "{workspaceRoot}"
       }
+    },
+    "seed-flash-sale": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "node tools/seed/flash-sales.js",
+        "cwd": "{workspaceRoot}"
+      }
     }
   }
 }

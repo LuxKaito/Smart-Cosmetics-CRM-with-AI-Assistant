@@ -33,6 +33,31 @@ describe('normalizeStockItems', () => {
   ])('trả null khi %s', (_label, items) => {
     expect(normalizeStockItems(items as never)).toBeNull();
   });
+
+  it('giữ flashSaleItemId của dòng giá flash; dòng giá thường không có khoá này', () => {
+    expect(
+      normalizeStockItems([
+        { productCode: 'SP000002', quantity: 1 },
+        { productCode: 'SP000001', quantity: 2, flashSaleItemId: '12' },
+      ]),
+    ).toEqual([
+      { productCode: 'SP000001', quantity: 2, flashSaleItemId: '12' },
+      { productCode: 'SP000002', quantity: 1 },
+    ]);
+  });
+
+  it.each([
+    ['flashSaleItemId không phải chuỗi số', [{ productCode: 'SP000001', quantity: 1, flashSaleItemId: 'abc' }]],
+    [
+      'hai dòng trùng mã mang hai dòng flash khác nhau',
+      [
+        { productCode: 'SP000001', quantity: 1, flashSaleItemId: '12' },
+        { productCode: 'SP000001', quantity: 1 },
+      ],
+    ],
+  ])('trả null khi %s', (_label, items) => {
+    expect(normalizeStockItems(items as never)).toBeNull();
+  });
 });
 
 describe('normalizeOrderCode', () => {

@@ -10,6 +10,7 @@ export const ORDER_ERRORS = {
   QUANTITY_EXCEEDS_STOCK: 'Số lượng vượt quá tồn kho hiện có.',
   PRODUCT_INACTIVE: 'Sản phẩm đã ngừng bán.',
   CUSTOMER_REQUIRED: 'Chức năng này chỉ dành cho tài khoản khách hàng.',
+  FLASH_SALE_LIMIT_EXCEEDED: 'Số lượng vượt giới hạn mua giá flash sale cho mỗi đơn hàng.',
 
   // --- Voucher
   VOUCHER_NOT_FOUND: 'Không tìm thấy mã giảm giá.',

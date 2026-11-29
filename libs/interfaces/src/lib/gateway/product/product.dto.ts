@@ -156,6 +156,49 @@ export class ProductVariantResponseDto {
   image_url: string | null;
 }
 
+export const FLASH_SALE_STATUSES = ['UPCOMING', 'ACTIVE', 'ENDED', 'STOPPED'] as const;
+/**
+ * Trạng thái suy ra của một đợt flash sale: STOPPED khi quản trị đã dừng (`is_active` = false), còn lại theo giờ máy chủ:
+ * UPCOMING trước `starts_at`, ACTIVE trong khung giờ, ENDED từ `ends_at`.
+ */
+export type FlashSaleStatus = (typeof FLASH_SALE_STATUSES)[number];
+
+/** Thông tin flash sale của một sản phẩm (hợp đồng "FlashInfo" của kế hoạch flash sale). */
+export class FlashInfoDto {
+  @ApiProperty({ description: 'Khoá chính của dòng flash sale, dạng chuỗi', example: '12' })
+  item_id: string;
+
+  @ApiProperty({ example: 'FS-20261129-01' })
+  sale_code: string;
+
+  @ApiProperty({ example: 99000 })
+  flash_price: number;
+
+  @ApiProperty({ description: 'Giá bán thường hiện tại', example: 159000 })
+  regular_price: number;
+
+  @ApiProperty({ example: 100 })
+  quota: number;
+
+  @ApiProperty({ example: 37 })
+  sold: number;
+
+  @ApiProperty({ description: 'quota − sold; 0 khi hết suất (khi đó sản phẩm giữ giá thường)', example: 63 })
+  remaining: number;
+
+  @ApiProperty({ description: 'Số lượng tối đa được mua giá flash trong một đơn', example: 2 })
+  per_order_limit: number;
+
+  @ApiProperty({ example: '2026-11-29T01:00:00.000Z' })
+  starts_at: string;
+
+  @ApiProperty({ example: '2026-12-02T01:00:00.000Z' })
+  ends_at: string;
+
+  @ApiProperty({ enum: FLASH_SALE_STATUSES })
+  status: FlashSaleStatus;
+}
+
 /** Sản phẩm trả cho frontend. Tên trường theo `frontend_v2/src/types/product.ts`. */
 export class ProductResponseDto {
   @ApiProperty({ description: 'Mã sản phẩm, ví dụ SP000001' })
@@ -265,6 +308,16 @@ export class ProductResponseDto {
     description: 'Chỉ có ở API chi tiết sản phẩm; rỗng khi sản phẩm không có biến thể',
   })
   variants?: ProductVariantResponseDto[];
+
+  @ApiPropertyOptional({
+    type: FlashInfoDto,
+    nullable: true,
+    description:
+      'Chỉ có ở API công khai (GET /products, GET /products/:id, GET /flash-sales/current): dòng flash sale đang chạy ' +
+      'của sản phẩm, null khi không có. Khi còn suất thì sale_price = flash_price, original_price = giá gốc (hoặc giá ' +
+      'thường), discount_percent tính lại; hết suất thì giữ giá thường và remaining = 0.',
+  })
+  flash_sale?: FlashInfoDto | null;
 }
 
 export class PaginationDto {

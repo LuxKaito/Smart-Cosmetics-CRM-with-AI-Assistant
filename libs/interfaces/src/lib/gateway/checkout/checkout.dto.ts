@@ -51,6 +51,9 @@ export class CheckoutSummaryItemDto {
 
   @ApiProperty({ description: 'Giá bán đã đổi so với lúc bỏ vào giỏ' })
   priceChanged: boolean;
+
+  @ApiProperty({ description: 'Dòng tính giá flash sale (unitPrice là giá flash); hiện nhãn "Flash sale"' })
+  flash_sale: boolean;
 }
 
 export class DeliveryWindowDto {
