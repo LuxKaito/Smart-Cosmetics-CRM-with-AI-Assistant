@@ -13,6 +13,8 @@ async function bootstrap() {
 
   app.setGlobalPrefix(config.GLOBAL_PREFIX);
 
+  // Đóng trình duyệt in PDF dùng chung khi container dừng (SIGTERM), không để tiến trình Chromium treo.
+  app.enableShutdownHooks();
   await app.startAllMicroservices();
   await app.listen(config.APP_CONFIG.PORT);
   Logger.log(`🚀 pdf-generator: http://localhost:${config.APP_CONFIG.PORT}/${config.GLOBAL_PREFIX}`);

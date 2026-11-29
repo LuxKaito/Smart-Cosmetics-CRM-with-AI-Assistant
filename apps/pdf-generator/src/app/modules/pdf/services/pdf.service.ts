@@ -1,7 +1,7 @@
-import { HttpStatus, Injectable, Logger, OnApplicationBootstrap } from '@nestjs/common';
+import { HttpStatus, Injectable, Logger, OnApplicationBootstrap, OnModuleDestroy } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { existsSync } from 'fs';
-import puppeteer, { Browser } from 'puppeteer-core';
+import puppeteer, { Browser, Page } from 'puppeteer-core';
 import { ERROR_CODE } from '@common/constants/enum/error-code.enum';
 import { rpcError } from '@common/utils/rpc.util';
 import { resolveBrowserPath } from '../utils/browser-path.util';
@@ -24,12 +24,14 @@ const BROWSER_ARGS = [
 ];
 
 @Injectable()
-export class PdfService implements OnApplicationBootstrap {
+export class PdfService implements OnApplicationBootstrap, OnModuleDestroy {
   private readonly logger = new Logger(PdfService.name);
   private readonly timeoutMs: number;
   private readonly maxConcurrency: number;
   private running = 0;
   private readonly waiting: (() => void)[] = [];
+  /** Một trình duyệt dùng chung, mở sẵn và giữ chạy; mỗi lần in chỉ mở một tab riêng. */
+  private browser: Promise<Browser> | null = null;
 
   constructor(private readonly configService: ConfigService) {
     this.timeoutMs = this.configService.get<number>('PDF_CONFIG.RENDER_TIMEOUT_MS') as number;
@@ -37,32 +39,31 @@ export class PdfService implements OnApplicationBootstrap {
   }
 
   /**
-   * Làm nóng trình duyệt ngay khi dịch vụ chạy: lần in đầu sau khi container khởi động phải nạp Chromium và font từ đĩa
-   * (đo được khoảng 29 giây, vượt thời hạn 20 giây order chờ hoá đơn), các lần sau chỉ khoảng 2 giây. In thử một trang
-   * trống ở nền, không chặn khởi động; lỗi chỉ ghi log (lần in thật vẫn tự mở trình duyệt như thường).
+   * Mở sẵn trình duyệt ngay khi dịch vụ chạy. Trước đây mỗi lần in mở Chromium mới rồi đóng: lần mở mất 25–29 giây khi
+   * máy thiếu RAM (file Chromium bị đẩy khỏi bộ nhớ), vượt thời hạn 20 giây order chờ hoá đơn. Giữ một trình duyệt
+   * chạy sẵn thì mỗi lần in chỉ còn mở tab (khoảng 1–2 giây). Không chặn khởi động; lỗi chỉ ghi log.
    */
   onApplicationBootstrap(): void {
     const startedAt = Date.now();
-    void this.htmlToPdf('<!DOCTYPE html><html><body>.</body></html>')
-      .then(() => this.logger.log(`Đã làm nóng trình duyệt in PDF sau ${Date.now() - startedAt} ms`))
-      .catch((error: Error) => this.logger.warn(`Làm nóng trình duyệt in PDF lỗi: ${error.message}`));
+    void this.getBrowser()
+      .then(() => this.logger.log(`Đã mở sẵn trình duyệt in PDF sau ${Date.now() - startedAt} ms`))
+      .catch((error: Error) => this.logger.warn(`Mở sẵn trình duyệt in PDF lỗi: ${error.message}`));
   }
 
-  /** In một trang HTML thành PDF khổ A4. Mỗi lần in mở một trình duyệt riêng và luôn đóng lại, kể cả khi lỗi. */
+  async onModuleDestroy(): Promise<void> {
+    const browser = await this.browser?.catch(() => null);
+    this.browser = null;
+    await browser?.close().catch(() => undefined);
+  }
+
+  /** In một trang HTML thành PDF khổ A4 trong một tab riêng của trình duyệt dùng chung; tab luôn được đóng, kể cả khi lỗi. */
   async htmlToPdf(html: string): Promise<Buffer> {
     await this.acquire();
-    let browser: Browser | undefined;
+    let page: Page | undefined;
     let timer: NodeJS.Timeout | undefined;
     try {
-      const executablePath = this.browserPath();
       const work = (async () => {
-        browser = await puppeteer.launch({
-          executablePath,
-          headless: true,
-          args: BROWSER_ARGS,
-          timeout: this.timeoutMs,
-        });
-        const page = await browser.newPage();
+        page = await (await this.getBrowser()).newPage();
         // Hoá đơn là HTML tĩnh: tắt JavaScript và chặn mọi yêu cầu ra ngoài, để dữ liệu khách nhập
         // (tên, địa chỉ) không thể khiến trình duyệt chạy mã hay gọi tới địa chỉ nội bộ.
         await page.setJavaScriptEnabled(false);
@@ -84,12 +85,34 @@ export class PdfService implements OnApplicationBootstrap {
       throw rpcError(ERROR_CODE.PDF_RENDER_FAILED, HttpStatus.INTERNAL_SERVER_ERROR);
     } finally {
       clearTimeout(timer);
-      // Đóng trình duyệt sau mỗi lần in để không còn tiến trình Chromium treo trong container.
-      await (browser as Browser | undefined)
+      await (page as Page | undefined)
         ?.close()
-        .catch((error: Error) => this.logger.warn(`Đóng trình duyệt lỗi: ${error.message}`));
+        .catch((error: Error) => this.logger.warn(`Đóng tab in PDF lỗi: ${error.message}`));
       this.release();
     }
+  }
+
+  /** Trình duyệt dùng chung; mở lại nếu chưa có, lần mở trước lỗi, hoặc tiến trình Chromium đã sập / ngắt kết nối. */
+  private async getBrowser(): Promise<Browser> {
+    if (this.browser) {
+      const current = await this.browser.catch(() => null);
+      if (current?.connected) return current;
+      this.browser = null;
+    }
+    const launching = puppeteer
+      .launch({ executablePath: this.browserPath(), headless: true, args: BROWSER_ARGS, timeout: this.timeoutMs })
+      .then((browser) => {
+        browser.on('disconnected', () => {
+          if (this.browser === launching) this.browser = null;
+          this.logger.warn('Trình duyệt in PDF đã ngắt kết nối; lần in sau sẽ mở lại');
+        });
+        return browser;
+      });
+    this.browser = launching;
+    launching.catch(() => {
+      if (this.browser === launching) this.browser = null;
+    });
+    return launching;
   }
 
   private browserPath(): string {
@@ -104,7 +127,7 @@ export class PdfService implements OnApplicationBootstrap {
     return path;
   }
 
-  /** Hàng đợi đơn giản giới hạn số trình duyệt mở cùng lúc. */
+  /** Hàng đợi đơn giản giới hạn số tab in cùng lúc. */
   private acquire(): Promise<void> {
     if (this.running < this.maxConcurrency) {
       this.running += 1;
