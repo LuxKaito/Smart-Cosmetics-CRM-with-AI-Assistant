@@ -118,6 +118,13 @@
         "command": "node tools/seed/content-images-to-r2.js",
         "cwd": "{workspaceRoot}"
       }
+    },
+    "seed-ui-images": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "node tools/seed/ui-images-to-r2.js",
+        "cwd": "{workspaceRoot}"
+      }
     }
   }
 }

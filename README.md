@@ -42,7 +42,8 @@ npx nx run user-access:seed       # vai trò, quyền, admin, nhân viên, 400 k
 npx nx run order:seed             # 1429 đơn lịch sử DH000001…DH001429
 npx nx run catalog:seed-sales     # số đã bán (trước khi lên web + đơn) và điểm đánh giá
 npx nx run catalog:seed-content   # bài viết, banner
-npx nx run catalog:seed-content-images # chuyển ảnh banner, ảnh bìa bài viết từ public/ của frontend lên kho ảnh (R2) qua API quản trị
+npx nx run catalog:seed-content-images # chuyển ảnh banner, ảnh bìa bài viết (tệp ở tools/seed/data/content-images) lên kho ảnh (R2) qua API quản trị
+npx nx run catalog:seed-ui-images # ảnh trang trí giao diện (linh vật, banner mặc định; tools/seed/data/ui-images) lên kho ảnh, ghi bảng tra src/lib/media/uiImages.json vào frontend (--dry-run, --force)
 npx nx run catalog:seed-flash-sale # đợt flash sale mẫu FS-DEMO: 12 sản phẩm, từ đầu giờ hiện tại tới +3 ngày (cần catalog đã chạy một lần để có bảng)
 npx nx run catalog:seed-slugs         # slug ngắn cho sản phẩm và danh mục (/products/{tên}, /collections/{danh-mục}); chạy một lần
 npx nx run catalog:seed-featured-categories # 8 ô "Danh mục nổi bật": tải icon lên kho ảnh rồi lưu vào Cài đặt (cần BFF, media đang chạy)
