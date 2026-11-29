@@ -1,4 +1,8 @@
+import { BANNER_POSITIONS, BannerPosition } from './banner-slots';
 import { isBlankPostHtml, sanitizePostHtml } from './post-html.util';
+
+// Vị trí banner khai ở banner-slots.ts (cùng giới hạn, tỉ lệ của từng ô); giữ tên cũ cho nơi đang nhập từ file này.
+export { BANNER_POSITIONS, type BannerPosition };
 
 /** Giữ khớp POST_TYPE_VALUES của libs/interfaces (content.dto.ts). POLICY: trang chính sách, đọc theo slug. */
 export const POST_TYPES = ['NEWS', 'REVIEW', 'POLICY'] as const;
@@ -7,13 +11,28 @@ export type PostType = (typeof POST_TYPES)[number];
 export const POST_STATUSES = ['DRAFT', 'PUBLISHED'] as const;
 export type PostStatus = (typeof POST_STATUSES)[number];
 
+/**
+ * Trạng thái tính ra (không lưu). "Lên lịch đăng" = PUBLISHED với `publishedAt` ở tương lai; PUBLISHED không có ngày
+ * đăng (dữ liệu cũ) coi như đã đăng. Khách chỉ thấy bài PUBLISHED theo nghĩa này.
+ */
+export type PostDisplayStatus = 'DRAFT' | 'SCHEDULED' | 'PUBLISHED';
+export const postDisplayStatus = (
+  post: { status: PostStatus; publishedAt: Date | null },
+  now: Date,
+): PostDisplayStatus => {
+  if (post.status !== 'PUBLISHED') return 'DRAFT';
+  return post.publishedAt && post.publishedAt.getTime() > now.getTime() ? 'SCHEDULED' : 'PUBLISHED';
+};
+
+/** Lọc của trang quản trị: thêm SCHEDULED (không phải trạng thái lưu). */
+export const ADMIN_POST_STATUS_FILTERS = ['DRAFT', 'SCHEDULED', 'PUBLISHED'] as const;
+
+/** Số bài ghim tối đa ở "Góc làm đẹp" trên trang chủ. */
+export const POST_PIN_LIMIT = 8;
+
 /** TEXT: văn bản thuần của bài cũ (frontend dựng bố cục theo dòng); HTML: bài soạn bằng trình soạn, đã lọc khi ghi. */
 export const POST_CONTENT_FORMATS = ['TEXT', 'HTML'] as const;
 export type PostContentFormat = (typeof POST_CONTENT_FORMATS)[number];
-
-/** Giữ khớp BANNER_POSITION_VALUES của libs/interfaces. BESTSELLER: ảnh bên trái mục "Top bán chạy". */
-export const BANNER_POSITIONS = ['HERO', 'BRAND', 'PROMO', 'BESTSELLER'] as const;
-export type BannerPosition = (typeof BANNER_POSITIONS)[number];
 
 /** Trường `undefined` nghĩa là payload không gửi, giữ nguyên giá trị đang có. */
 export interface NormalizedPostInput {
@@ -39,11 +58,16 @@ export interface NormalizedBannerInput {
   position?: BannerPosition;
   sortOrder?: number;
   isActive?: boolean;
+  /** null: không giới hạn phía đó. */
+  startsAt?: Date | null;
+  endsAt?: Date | null;
+  caption?: string | null;
 }
 
 const MAX_URL_LENGTH = 1000;
 const MAX_DETAIL_IMAGES = 60;
 const MAX_CONTENT_LENGTH = 200_000;
+const MAX_BANNER_CAPTION_LENGTH = 120;
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -200,10 +224,11 @@ export const normalizeBannerInput = (
   const required = !options.partial;
   const sent = (key: string) => payload[key] !== undefined;
 
+  // Tiêu đề bắt buộc: dùng làm mô tả ảnh (alt) trên trang chủ.
   if (sent('title') || required) {
     const raw = payload['title'];
-    const title = raw === undefined || raw === null ? '' : isText(raw) ? cleanLine(raw) : null;
-    if (title === null || title.length > 255) errors.push('title: tiêu đề là chuỗi tối đa 255 ký tự');
+    const title = isText(raw) ? cleanLine(raw) : '';
+    if (title.length < 1 || title.length > 255) errors.push('title: tiêu đề bắt buộc, tối đa 255 ký tự');
     else value.title = title;
   }
 
@@ -231,7 +256,7 @@ export const normalizeBannerInput = (
 
   if (sent('position') || required) {
     const position = parseBannerPosition(payload['position']);
-    if (!position) errors.push('position: vị trí phải là HERO, BRAND hoặc PROMO');
+    if (!position) errors.push(`position: vị trí phải là một trong ${BANNER_POSITIONS.join(', ')}`);
     else value.position = position;
   }
 
@@ -246,6 +271,27 @@ export const normalizeBannerInput = (
     const raw = payload['isActive'] ?? true;
     if (typeof raw !== 'boolean') errors.push('isActive: phải là true hoặc false');
     else value.isActive = raw;
+  }
+
+  // Khoảng hiển thị; endsAt <= startsAt do BannerService kiểm trên giá trị sau khi gộp (BANNER_SCHEDULE_INVALID).
+  for (const key of ['startsAt', 'endsAt'] as const) {
+    if (!sent(key) && !required) continue;
+    const raw = payload[key];
+    if (raw === undefined || raw === null || raw === '') value[key] = null;
+    else {
+      const date = typeof raw === 'string' ? new Date(raw.trim()) : null;
+      if (!date || Number.isNaN(date.getTime())) errors.push(`${key}: thời điểm phải ở dạng ISO 8601 hoặc null`);
+      else value[key] = date;
+    }
+  }
+
+  if (sent('caption') || required) {
+    const raw = payload['caption'];
+    if (raw === undefined || raw === null || raw === '') value.caption = null;
+    else if (!isText(raw)) errors.push('caption: phải là chuỗi');
+    else if (cleanLine(raw).length > MAX_BANNER_CAPTION_LENGTH) {
+      errors.push(`caption: tối đa ${MAX_BANNER_CAPTION_LENGTH} ký tự`);
+    } else value.caption = cleanLine(raw) || null;
   }
 
   return { value, errors };

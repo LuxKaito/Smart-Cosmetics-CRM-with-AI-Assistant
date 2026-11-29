@@ -48,7 +48,18 @@ export class Post extends BaseEntity {
   @Column({ type: 'varchar', length: 64, nullable: true })
   authorUserId: string | null;
 
-  /** Thời điểm xuất bản lần đầu; giữ nguyên khi bài bị gỡ rồi đăng lại. */
+  /**
+   * Thời điểm xuất bản lần đầu; giữ nguyên khi bài bị gỡ rồi đăng lại. Ở tương lai = lên lịch đăng: khách chưa thấy
+   * bài cho tới mốc này.
+   */
   @Column({ type: 'timestamptz', nullable: true })
   publishedAt: Date | null;
+
+  /**
+   * Thứ tự ghim ở "Góc làm đẹp" trên trang chủ (0 là đầu); null là không ghim. Chỉ bài đang hiện cho khách, không phải
+   * trang chính sách; gỡ đăng hoặc đổi sang POLICY thì tự bỏ ghim.
+   */
+  @Index()
+  @Column({ type: 'int', nullable: true })
+  pinnedOrder: number | null;
 }

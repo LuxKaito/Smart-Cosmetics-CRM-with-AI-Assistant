@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional, PartialType } from '@nestjs/swagger';
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import {
   ArrayMaxSize,
   IsArray,
@@ -23,8 +23,23 @@ export const POST_TYPE_VALUES = ['NEWS', 'REVIEW', 'POLICY'] as const;
 export const POST_STATUS_VALUES = ['DRAFT', 'PUBLISHED'] as const;
 /** TEXT: văn bản thuần của bài cũ; HTML: bài soạn bằng trình soạn, catalog lọc bằng sanitize-html khi ghi. */
 export const POST_CONTENT_FORMAT_VALUES = ['TEXT', 'HTML'] as const;
-/** BESTSELLER: ảnh bên trái mục "Top bán chạy" của trang chủ. */
-export const BANNER_POSITION_VALUES = ['HERO', 'BRAND', 'PROMO', 'BESTSELLER'] as const;
+/** Lọc của trang quản trị: SCHEDULED = PUBLISHED nhưng publishedAt còn ở tương lai (không phải trạng thái lưu). */
+export const ADMIN_POST_STATUS_FILTER_VALUES = ['DRAFT', 'SCHEDULED', 'PUBLISHED'] as const;
+/** Trạng thái tính ra của bài viết: SCHEDULED = đã đặt đăng nhưng chưa tới publishedAt (khách chưa thấy). */
+export const POST_DISPLAY_STATUS_VALUES = ['DRAFT', 'SCHEDULED', 'PUBLISHED'] as const;
+/**
+ * Các ô ảnh của trang chủ theo thứ tự trên trang (BANNER_SLOTS của catalog). PROMO: hai ô cạnh băng chuyền;
+ * HOT: thẻ "LuxBerry có gì HOT?"; BESTSELLER: ảnh bên trái mục "Top bán chạy"; BRAND: dải thương hiệu.
+ */
+export const BANNER_POSITION_VALUES = ['HERO', 'PROMO', 'HOT', 'BESTSELLER', 'BRAND'] as const;
+/** Trạng thái tính ra của banner (không lưu): đang hiện, chưa tới giờ, đã hết giờ, đang tắt. */
+export const BANNER_DISPLAY_STATUS_VALUES = ['LIVE', 'SCHEDULED', 'EXPIRED', 'DISABLED'] as const;
+/** Ô trống thì: ảnh mặc định, lấy tự động, ẩn, giữ cách hiển thị hiện có. */
+export const BANNER_SLOT_FALLBACK_VALUES = ['DEFAULT_IMAGE', 'AUTO', 'HIDDEN', 'KEEP'] as const;
+
+/** Chuỗi 'true'/'false' của query string -> boolean; giá trị khác giữ nguyên để IsBoolean báo lỗi. */
+const toBoolean = ({ value }: { value: unknown }) =>
+  value === 'true' || value === true ? true : value === 'false' || value === false ? false : value;
 
 // ---------- Bài viết ----------
 
@@ -53,11 +68,20 @@ export class PostListQueryDto {
   @IsString()
   @MaxLength(60)
   category?: string;
+
+  @ApiPropertyOptional({ description: 'true: chỉ bài ghim trên trang chủ ("Góc làm đẹp"), theo pinnedOrder' })
+  @IsOptional()
+  @Transform(toBoolean)
+  @IsBoolean()
+  pinned?: boolean;
 }
 
 /** Tham số của `GET /admin/content/posts`: thêm lọc theo trạng thái và tìm theo tiêu đề. */
 export class AdminPostListQueryDto extends PostListQueryDto {
-  @ApiPropertyOptional({ enum: POST_STATUS_VALUES })
+  @ApiPropertyOptional({
+    enum: ADMIN_POST_STATUS_FILTER_VALUES,
+    description: 'SCHEDULED: đã đặt đăng, publishedAt ở tương lai; PUBLISHED: khách đang thấy',
+  })
   @IsOptional()
   @IsString()
   @MaxLength(20)
@@ -110,8 +134,17 @@ export class PostResponseDto {
   @ApiProperty({ enum: POST_STATUS_VALUES })
   status: string;
 
-  @ApiPropertyOptional({ nullable: true, description: 'ISO 8601; null khi chưa từng xuất bản' })
+  @ApiPropertyOptional({
+    nullable: true,
+    description: 'ISO 8601; null khi chưa từng xuất bản; ở tương lai kèm PUBLISHED = lên lịch đăng',
+  })
   publishedAt: string | null;
+
+  @ApiProperty({ nullable: true, description: 'Thứ tự ghim trên trang chủ (0 là đầu); null khi không ghim' })
+  pinnedOrder: number | null;
+
+  @ApiProperty({ enum: POST_DISPLAY_STATUS_VALUES })
+  displayStatus: string;
 
   @ApiProperty({ description: 'ISO 8601' })
   createdAt: string;
@@ -131,6 +164,24 @@ export class PostListResponseDto {
 export class PostDetailResponseDto {
   @ApiProperty({ type: PostResponseDto })
   post: PostResponseDto;
+}
+
+/** Thân của `PUT /admin/content/posts/pins`: toàn bộ danh sách ghim, thứ tự = thứ tự hiển thị; [] để bỏ hết. */
+export class PostPinsDto {
+  @ApiProperty({
+    type: [String],
+    description: 'Tối đa 8 bài đã đăng, không phải trang chính sách; sai thì POST_PINS_INVALID',
+  })
+  @IsArray()
+  @ArrayMaxSize(100)
+  @IsString({ each: true })
+  @MaxLength(20, { each: true })
+  ids: string[];
+}
+
+export class PostPinsResponseDto {
+  @ApiProperty({ type: [PostResponseDto], description: 'Các bài đang ghim theo pinnedOrder' })
+  items: PostResponseDto[];
 }
 
 /** Thân của `POST /admin/content/posts`. */
@@ -208,7 +259,9 @@ export class PostPayloadDto {
   @IsIn(POST_STATUS_VALUES)
   status?: string;
 
-  @ApiPropertyOptional({ description: 'ISO 8601; bỏ trống thì lấy thời điểm xuất bản lần đầu' })
+  @ApiPropertyOptional({
+    description: 'ISO 8601; bỏ trống thì lấy thời điểm xuất bản lần đầu; ngày tương lai kèm PUBLISHED = lên lịch đăng',
+  })
   @IsOptional()
   @IsISO8601()
   publishedAt?: string;
@@ -253,6 +306,18 @@ export class BannerResponseDto {
   @ApiProperty()
   isActive: boolean;
 
+  @ApiProperty({ nullable: true, description: 'ISO 8601; bắt đầu hiện (gồm mốc này); null là không giới hạn' })
+  startsAt: string | null;
+
+  @ApiProperty({ nullable: true, description: 'ISO 8601; thôi hiện từ mốc này; null là không giới hạn' })
+  endsAt: string | null;
+
+  @ApiProperty({ nullable: true, description: 'Dòng chữ nhỏ trên thẻ HOT' })
+  caption: string | null;
+
+  @ApiProperty({ enum: BANNER_DISPLAY_STATUS_VALUES, description: 'Tính tại thời điểm trả về' })
+  displayStatus: string;
+
   @ApiProperty({ description: 'ISO 8601' })
   createdAt: string;
 
@@ -270,13 +335,13 @@ export class BannerDetailResponseDto {
   banner: BannerResponseDto;
 }
 
-/** Thân của `POST /admin/content/banners`. */
+/** Thân của `POST /admin/content/banners`. Ô đã đủ ảnh trong khoảng thời gian này -> BANNER_SLOT_FULL (409). */
 export class BannerPayloadDto {
-  @ApiPropertyOptional()
-  @IsOptional()
+  @ApiProperty({ minLength: 1, maxLength: 255, description: 'Bắt buộc: mô tả ảnh (alt) trên trang chủ' })
   @IsString()
+  @MinLength(1)
   @MaxLength(255)
-  title?: string;
+  title: string;
 
   @ApiProperty()
   @IsString()
@@ -290,7 +355,9 @@ export class BannerPayloadDto {
   @MaxLength(255)
   publicId?: string | null;
 
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({
+    description: 'Ô HOT: bắt buộc /collections/{slug} của danh mục có thật, sai thì BANNER_LINK_INVALID',
+  })
   @IsOptional()
   @IsString()
   @MaxLength(1000)
@@ -300,7 +367,10 @@ export class BannerPayloadDto {
   @IsIn(BANNER_POSITION_VALUES)
   position: string;
 
-  @ApiPropertyOptional({ default: 0, minimum: 0 })
+  @ApiPropertyOptional({
+    minimum: 0,
+    description: 'Bỏ trống khi tạo thì xếp cuối ô; đổi thứ tự cả ô bằng PUT banners/reorder',
+  })
   @IsOptional()
   @IsInt()
   @Min(0)
@@ -310,10 +380,99 @@ export class BannerPayloadDto {
   @IsOptional()
   @IsBoolean()
   isActive?: boolean;
+
+  @ApiPropertyOptional({ nullable: true, description: 'ISO 8601; null hoặc bỏ trống là hiện ngay' })
+  @IsOptional()
+  @IsISO8601()
+  startsAt?: string | null;
+
+  @ApiPropertyOptional({
+    nullable: true,
+    description: 'ISO 8601; null hoặc bỏ trống là không hết hạn; phải sau startsAt, sai thì BANNER_SCHEDULE_INVALID',
+  })
+  @IsOptional()
+  @IsISO8601()
+  endsAt?: string | null;
+
+  @ApiPropertyOptional({ nullable: true, maxLength: 120, description: 'Dòng chữ nhỏ trên thẻ HOT' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  caption?: string | null;
 }
 
 /** Thân của `PUT /admin/content/banners/:id`: chỉ gửi trường cần đổi. */
 export class BannerUpdateDto extends PartialType(BannerPayloadDto) {}
+
+/** Thân của `PUT /admin/content/banners/reorder`: đúng toàn bộ banner của ô, theo thứ tự mới. */
+export class BannerReorderDto {
+  @ApiProperty({ enum: BANNER_POSITION_VALUES })
+  @IsIn(BANNER_POSITION_VALUES)
+  position: string;
+
+  @ApiProperty({
+    type: [String],
+    description: 'Mọi banner của ô (cả banner đang tắt); thiếu hoặc thừa -> VALIDATION_ERROR',
+  })
+  @IsArray()
+  @ArrayMaxSize(500)
+  @IsString({ each: true })
+  @MaxLength(20, { each: true })
+  ids: string[];
+}
+
+export class BannerSlotSizeDto {
+  @ApiProperty()
+  width: number;
+
+  @ApiProperty()
+  height: number;
+}
+
+export class BannerSlotDto {
+  @ApiProperty({ enum: BANNER_POSITION_VALUES })
+  position: string;
+
+  @ApiProperty({ description: 'Tên ô trên trang chủ' })
+  label: string;
+
+  @ApiProperty({ description: 'Số ảnh tối đa cùng hiện tại một thời điểm' })
+  limit: number;
+
+  @ApiProperty({ description: 'Rộng / cao, ví dụ 0.4 = 2:5' })
+  aspectRatio: number;
+
+  @ApiProperty({ type: BannerSlotSizeDto, description: 'Gấp đôi kích thước hiển thị lớn nhất' })
+  recommendedSize: BannerSlotSizeDto;
+
+  @ApiProperty({ enum: BANNER_SLOT_FALLBACK_VALUES, description: 'Ô không có ảnh đang hiện thì trang chủ làm gì' })
+  fallback: string;
+
+  @ApiProperty({ description: 'true: liên kết phải là /collections/{slug} (ô HOT)' })
+  requiresCollectionLink: boolean;
+
+  @ApiProperty({ description: 'Số ảnh đang hiện lúc này' })
+  liveCount: number;
+
+  @ApiProperty({ description: 'Số ảnh đang bật nhưng chưa tới giờ' })
+  scheduledCount: number;
+}
+
+export class PostPinsSummaryDto {
+  @ApiProperty({ example: 8 })
+  limit: number;
+
+  @ApiProperty({ description: 'Số bài đang ghim' })
+  count: number;
+}
+
+export class BannerSlotsResponseDto {
+  @ApiProperty({ type: [BannerSlotDto], description: 'Theo thứ tự trên trang chủ' })
+  items: BannerSlotDto[];
+
+  @ApiProperty({ type: PostPinsSummaryDto, description: 'Bài ghim ở "Góc làm đẹp"' })
+  postPins: PostPinsSummaryDto;
+}
 
 export class ContentDeleteResponseDto {
   @ApiProperty()

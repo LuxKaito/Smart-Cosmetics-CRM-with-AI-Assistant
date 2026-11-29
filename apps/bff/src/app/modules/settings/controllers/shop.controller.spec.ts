@@ -15,6 +15,7 @@ const settings: ShopSettingsDto = {
     highlights: [],
     socials: { facebook: null, instagram: null, tiktok: null, youtube: null, zalo: null },
     announcements: [],
+    featuredCategories: [],
   },
   shipping: {
     innerHcmFee: 1,

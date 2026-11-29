@@ -56,7 +56,7 @@ export enum CONTENT {
   /** Bài viết đã xuất bản, lọc theo loại (NEWS, REVIEW, POLICY). */
   POST_GET_LIST = 'catalog.content.post.get_list',
   POST_GET_BY_SLUG = 'catalog.content.post.get_by_slug',
-  /** Banner đang bật, lọc theo vị trí (HERO, BRAND, PROMO, BESTSELLER). */
+  /** Banner đang hiện (bật và trong khung giờ), lọc theo vị trí (HERO, PROMO, HOT, BESTSELLER, BRAND). */
   BANNER_GET_LIST = 'catalog.content.banner.get_list',
 
   // --- Quản trị nội dung (BFF admin/content)
@@ -66,10 +66,16 @@ export enum CONTENT {
   ADMIN_POST_CREATE = 'catalog.content.admin_post.create',
   ADMIN_POST_UPDATE = 'catalog.content.admin_post.update',
   ADMIN_POST_DELETE = 'catalog.content.admin_post.delete',
+  /** Thay toàn bộ danh sách bài ghim ở "Góc làm đẹp" (tối đa 8). */
+  ADMIN_POST_SET_PINS = 'catalog.content.admin_post.set_pins',
   ADMIN_BANNER_GET_LIST = 'catalog.content.admin_banner.get_list',
   ADMIN_BANNER_CREATE = 'catalog.content.admin_banner.create',
   ADMIN_BANNER_UPDATE = 'catalog.content.admin_banner.update',
   ADMIN_BANNER_DELETE = 'catalog.content.admin_banner.delete',
+  /** Các ô trang chủ (giới hạn, tỉ lệ ảnh…) kèm số ảnh đang hiện, đang lên lịch và số bài ghim. */
+  ADMIN_BANNER_SLOTS = 'catalog.content.admin_banner.slots',
+  /** Đổi thứ tự toàn bộ banner của một ô. */
+  ADMIN_BANNER_REORDER = 'catalog.content.admin_banner.reorder',
 }
 
 /** Flash sale: đợt có khung giờ, giá flash và số suất theo sản phẩm (BFF công khai và quản trị). */

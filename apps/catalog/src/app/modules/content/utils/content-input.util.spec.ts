@@ -35,6 +35,7 @@ describe('parseBannerPosition', () => {
     expect(parseBannerPosition('hero')).toBe('HERO');
     expect(parseBannerPosition('PROMO')).toBe('PROMO');
     expect(parseBannerPosition('bestseller')).toBe('BESTSELLER');
+    expect(parseBannerPosition('hot')).toBe('HOT');
     expect(parseBannerPosition(undefined)).toBeUndefined();
     expect(parseBannerPosition('SIDEBAR')).toBeNull();
   });
@@ -200,25 +201,67 @@ describe('normalizeBannerInput', () => {
         position: 'HERO',
         sortOrder: 0,
         isActive: true,
+        startsAt: null,
+        endsAt: null,
+        caption: null,
       },
       errors: [],
     });
   });
 
-  it('điền mặc định: thứ tự 0, đang bật, không có liên kết', () => {
-    const { value } = normalizeBannerInput({ imageUrl: 'https://cdn/x.png', position: 'PROMO' }, { partial: false });
+  it('điền mặc định: thứ tự 0, đang bật, không có liên kết, không hẹn giờ', () => {
+    const { value } = normalizeBannerInput(
+      { title: ' Ưu đãi ', imageUrl: 'https://cdn/x.png', position: 'PROMO' },
+      { partial: false },
+    );
     expect(value).toEqual({
-      title: '',
+      title: 'Ưu đãi',
       imageUrl: 'https://cdn/x.png',
       publicId: null,
       linkUrl: null,
       position: 'PROMO',
       sortOrder: 0,
       isActive: true,
+      startsAt: null,
+      endsAt: null,
+      caption: null,
+    });
+  });
+
+  it('nhận giờ bắt đầu, kết thúc (ISO) và dòng chữ nhỏ của thẻ HOT', () => {
+    const { value, errors } = normalizeBannerInput(
+      {
+        ...valid,
+        position: 'HOT',
+        startsAt: '2026-12-01T00:00:00+07:00',
+        endsAt: '2026-12-31T17:00:00.000Z',
+        caption: '  Chăm sóc da  ',
+      },
+      { partial: false },
+    );
+    expect(errors).toEqual([]);
+    expect(value).toMatchObject({
+      position: 'HOT',
+      startsAt: new Date('2026-11-30T17:00:00.000Z'),
+      endsAt: new Date('2026-12-31T17:00:00.000Z'),
+      caption: 'Chăm sóc da',
+    });
+  });
+
+  it('sửa: gửi null hoặc chuỗi rỗng thì bỏ hẹn giờ, bỏ dòng chữ nhỏ', () => {
+    expect(normalizeBannerInput({ startsAt: null, endsAt: '', caption: '' }, { partial: true })).toEqual({
+      value: { startsAt: null, endsAt: null, caption: null },
+      errors: [],
     });
   });
 
   it.each([
+    ['thiếu tiêu đề', { imageUrl: '/a.png', position: 'HERO' }, 'title'],
+    ['tiêu đề chỉ có khoảng trắng', { ...valid, title: '   ' }, 'title'],
+    ['tiêu đề quá dài', { ...valid, title: 'a'.repeat(256) }, 'title'],
+    ['giờ bắt đầu sai định dạng', { ...valid, startsAt: 'mai' }, 'startsAt'],
+    ['giờ kết thúc không phải chuỗi', { ...valid, endsAt: true }, 'endsAt'],
+    ['dòng chữ nhỏ quá dài', { ...valid, caption: 'a'.repeat(121) }, 'caption'],
     ['thiếu ảnh', { title: 'A', position: 'HERO' }, 'imageUrl'],
     ['ảnh không phải đường dẫn', { ...valid, imageUrl: 'abc' }, 'imageUrl'],
     ['vị trí lạ', { ...valid, position: 'SIDEBAR' }, 'position'],
@@ -236,5 +279,6 @@ describe('normalizeBannerInput', () => {
       errors: [],
     });
     expect(normalizeBannerInput({ linkUrl: '' }, { partial: true }).value).toEqual({ linkUrl: null });
+    expect(normalizeBannerInput({ title: '' }, { partial: true }).errors).toHaveLength(1);
   });
 });

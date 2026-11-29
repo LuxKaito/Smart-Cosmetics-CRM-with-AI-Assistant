@@ -14,8 +14,8 @@ export interface SagaOrchestrationOptions {
 
 /**
  * Đăng ký một lần ở AppModule của dịch vụ: `SagaOrchestrationModule.forRoot({ store, imports })`,
- * sau đó inject `SagaOrchestrator` ở bất cứ đâu. Thư viện không phụ thuộc cách lưu: khoá học lưu bằng Mongoose,
- * dự án này để dịch vụ tự cung cấp nơi lưu vì entity TypeORM nằm trong từng app.
+ * sau đó inject `SagaOrchestrator` ở bất cứ đâu. Thư viện không phụ thuộc cách lưu: dịch vụ tự cung cấp nơi lưu vì
+ * entity TypeORM nằm trong từng app.
  */
 @Module({})
 export class SagaOrchestrationModule {

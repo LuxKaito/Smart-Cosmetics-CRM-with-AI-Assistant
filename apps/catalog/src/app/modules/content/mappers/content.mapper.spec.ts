@@ -18,6 +18,7 @@ const post = (over: Partial<Post> = {}): Post =>
     status: 'PUBLISHED',
     authorUserId: '900001',
     publishedAt: new Date('2026-05-29T17:00:00.000Z'),
+    pinnedOrder: null,
     createdAt: new Date('2026-11-27T01:00:00.000Z'),
     updatedAt: new Date('2026-11-27T02:00:00.000Z'),
     ...over,
@@ -39,6 +40,8 @@ describe('toPostResponse', () => {
       detailImages: ['https://cdn/1.webp'],
       status: 'PUBLISHED',
       publishedAt: '2026-05-29T17:00:00.000Z',
+      pinnedOrder: null,
+      displayStatus: 'PUBLISHED',
       createdAt: '2026-11-27T01:00:00.000Z',
       updatedAt: '2026-11-27T02:00:00.000Z',
     });
@@ -61,7 +64,18 @@ describe('toPostResponse', () => {
     const dto = toPostResponse(post({ status: 'DRAFT', publishedAt: null }), { withBody: true });
 
     expect(dto.publishedAt).toBeNull();
+    expect(dto.displayStatus).toBe('DRAFT');
     expect(JSON.stringify(dto)).not.toContain('900001');
+  });
+
+  it('đã đăng nhưng ngày đăng ở tương lai thì là SCHEDULED; trả thứ tự ghim', () => {
+    const now = new Date('2026-05-29T16:00:00.000Z');
+    const dto = toPostResponse(post({ pinnedOrder: 2 }), { withBody: false, now });
+
+    expect(dto).toMatchObject({ status: 'PUBLISHED', displayStatus: 'SCHEDULED', pinnedOrder: 2 });
+    expect(toPostResponse(post(), { withBody: false, now: new Date('2026-05-29T17:00:00.000Z') }).displayStatus).toBe(
+      'PUBLISHED',
+    );
   });
 });
 
@@ -80,7 +94,7 @@ describe('toBannerResponse', () => {
       updatedAt: new Date('2026-11-27T01:00:00.000Z'),
     });
 
-    expect(toBannerResponse(banner)).toEqual({
+    expect(toBannerResponse(banner, new Date('2026-11-28T00:00:00.000Z'))).toEqual({
       _id: '3',
       title: 'Black Friday',
       imageUrl: '/banner/black-friday.png',
@@ -89,8 +103,38 @@ describe('toBannerResponse', () => {
       position: 'HERO',
       sortOrder: 2,
       isActive: true,
+      startsAt: null,
+      endsAt: null,
+      caption: null,
+      displayStatus: 'LIVE',
       createdAt: '2026-11-27T01:00:00.000Z',
       updatedAt: '2026-11-27T01:00:00.000Z',
     });
+  });
+
+  it('trả khung giờ dạng ISO và trạng thái tính theo thời điểm truyền vào', () => {
+    const banner = Object.assign(new Banner(), {
+      id: '4',
+      title: 'Giáng sinh',
+      imageUrl: '/banner/xmas.png',
+      publicId: null,
+      linkUrl: '/collections/cham-soc-da',
+      position: 'HOT',
+      sortOrder: 0,
+      isActive: true,
+      startsAt: new Date('2026-12-01T00:00:00.000Z'),
+      endsAt: new Date('2026-12-26T00:00:00.000Z'),
+      caption: 'Quà tặng',
+      createdAt: new Date('2026-11-27T01:00:00.000Z'),
+      updatedAt: new Date('2026-11-27T01:00:00.000Z'),
+    });
+
+    expect(toBannerResponse(banner, new Date('2026-11-28T00:00:00.000Z'))).toMatchObject({
+      startsAt: '2026-12-01T00:00:00.000Z',
+      endsAt: '2026-12-26T00:00:00.000Z',
+      caption: 'Quà tặng',
+      displayStatus: 'SCHEDULED',
+    });
+    expect(toBannerResponse(banner, new Date('2026-12-26T00:00:00.000Z')).displayStatus).toBe('EXPIRED');
   });
 });

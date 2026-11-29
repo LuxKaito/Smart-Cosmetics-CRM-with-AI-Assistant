@@ -25,7 +25,7 @@ const toState = (row: SagaInstance): SagaInstanceState => ({
 });
 
 /**
- * Lưu saga vào bảng saga_instances của order_db (khoá học lưu bằng Mongoose).
+ * Lưu saga vào bảng saga_instances của order_db.
  * `transaction` mà bộ điều phối chuyển tới chính là EntityManager của transaction đang mở ở bước saga,
  * nhờ đó dòng saga được ghi cùng transaction với dữ liệu đơn hàng (mục 7.7 của tài liệu thiết kế).
  */

@@ -10,7 +10,7 @@ Nhiều agent đang làm cùng lúc trong cùng thư mục làm việc này (kh�
   - dịch vụ: `apps/catalog/src` (configuration, app.module, `modules/product/{entities,repositories,services,controllers,mappers,utils}`);
   - BFF: `apps/bff/src/app/modules/product`;
   - DTO: `libs/interfaces/src/lib/gateway/product/product.dto.ts`, kiểu TCP: `libs/interfaces/src/lib/tcp/product/index.ts`.
-- Mã khóa học để tham khảo cách làm (chỉ đọc, KHÔNG cài đặt hay chạy): `../einvoice-backend-ref`, nhánh đầy đủ là `origin/tutorial` (`git -C ../einvoice-backend-ref show origin/tutorial:<đường dẫn>`). Khóa học dùng Mongoose; dự án này dùng TypeORM + PostgreSQL.
+- Mã khóa học để tham khảo cách làm (chỉ đọc, KHÔNG cài đặt hay chạy): `../einvoice-backend-ref`, nhánh đầy đủ là `origin/tutorial` (`git -C ../einvoice-backend-ref show origin/tutorial:<đường dẫn>`). Dự án dùng TypeORM + PostgreSQL.
 - Hợp đồng API mà frontend đang gọi và quy tắc nghiệp vụ của backend cũ (bảng endpoint, dạng dữ liệu, mã lỗi):
   `C:\Users\admin\.claude\projects\c--Users-admin-Desktop-Smart-Cosmetics-CRM-with-AI-Assistant-Smart-Cosmetics-Backend\8325e543-7db3-4b01-ab83-e1aaaca91916\tool-results\toolu_01SGGkg1ffmvh2JHKa7TmJt3.txt`
   Mã frontend thật: `../Smart-Cosmetics-Frontend/frontend_v2/src` (services, types). BFF phải trả đúng đường dẫn và dạng `data` mà frontend đọc, trừ những chỗ thiết kế nói đổi.

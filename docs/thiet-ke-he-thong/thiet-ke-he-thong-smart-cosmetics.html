@@ -332,14 +332,12 @@
 
     <h2>Thay đổi so với bản 1.0</h2>
     <div class="note">
-      <b>Lựa chọn chính của bản này: không dùng MongoDB.</b> Mọi dịch vụ nghiệp vụ dùng PostgreSQL, mỗi dịch vụ một
-      database riêng; Redis cho dữ liệu tạm. Lý do nằm ở mục 2 và mục 7.1. Cái giá: các bài 54–60 và 70–72 của khóa
-      (dùng Mongoose) được làm theo cách TypeORM của bài 62–64, và phần cấu hình MongoDB đã viết ở bài 54–56 được gỡ bỏ.
-      Nếu vẫn muốn thực hành Mongoose, đổi riêng dịch vụ user-access sang MongoDB là thay đổi nhỏ và không ảnh hưởng các
-      dịch vụ khác.
+      <b>Lựa chọn chính của bản này: chỉ dùng PostgreSQL.</b> Mọi dịch vụ nghiệp vụ dùng PostgreSQL, mỗi dịch vụ một
+      database riêng; Redis cho dữ liệu tạm. Lý do nằm ở mục 2 và mục 7.1. Các bài 54–60 và 70–72 của khóa được làm theo
+      cách TypeORM của bài 62–64.
     </div>
     <ul>
-      <li>Dịch vụ order và user-access chuyển từ MongoDB sang PostgreSQL; ERD viết lại theo mô hình quan hệ.</li>
+      <li>Dịch vụ order và user-access dùng PostgreSQL; ERD viết theo mô hình quan hệ.</li>
       <li>
         Saga chỉ còn dùng cho các bước đi qua nhiều dịch vụ; việc nằm trọn trong một dịch vụ gói trong một transaction.
       </li>
@@ -541,10 +539,7 @@
           <code>keycloak_db</code>, mỗi cái một tài khoản chỉ có quyền trên database đó. Không có khóa ngoại xuyên
           database; tham chiếu bằng mã (<code>SP…, KH…, DH…</code>).
         </td>
-        <td>
-          Khóa học cho <code>invoice</code> và <code>user-access</code> dùng chung một database MongoDB, và chỉ có một
-          bộ biến <code>TYPEORM_*</code>. Thiết kế này tách cấu hình theo từng dịch vụ.
-        </td>
+        <td>Khóa học chỉ có một bộ biến <code>TYPEORM_*</code>. Thiết kế này tách cấu hình theo từng dịch vụ.</td>
       </tr>
       <tr>
         <td><b>"Database riêng" là riêng về quyền sở hữu, không bắt buộc riêng máy chủ.</b></td>
@@ -561,12 +556,9 @@
         </td>
         <td>
           Đơn hàng, thanh toán, tồn kho, phân quyền đều là dữ liệu quan hệ cần transaction: PostgreSQL. Dữ liệu tạm có
-          hạn sống: Redis. Không có nhóm dữ liệu nào cần MongoDB.
+          hạn sống: Redis.
         </td>
-        <td>
-          Khóa học dùng MongoDB cho invoice để dạy Mongoose. Bài lý thuyết của chính khóa học (bài 52) xếp Order và
-          Payment vào PostgreSQL.
-        </td>
+        <td>Bài lý thuyết của chính khóa học (bài 52) xếp Order và Payment vào PostgreSQL.</td>
       </tr>
       <tr>
         <td><b>Việc trong một dịch vụ dùng transaction; việc qua nhiều dịch vụ dùng Saga.</b></td>
@@ -2464,11 +2456,9 @@ sequenceDiagram
       </tr>
     </table>
     <div class="note">
-      <b>Vì sao không dùng MongoDB cho đơn hàng.</b> Theo tài liệu MongoDB, thao tác chỉ nguyên tử trong một tài liệu;
-      transaction nhiều tài liệu không chạy trên MongoDB đơn lẻ mà cần replica set nhiều node. Khi SePay báo tiền về, hệ
-      thống phải cùng lúc lưu khoản chuyển, cộng tiền vào thanh toán, đổi trạng thái đơn và ghi lịch sử, tức là ghi bốn
-      nơi trong một lần. Bài 52 của khóa học cũng xếp Order và Payment vào PostgreSQL với lý do "transaction mạnh" và
-      "cần ACID".
+      <b>Vì sao đơn hàng cần transaction.</b> Khi SePay báo tiền về, hệ thống phải cùng lúc lưu khoản chuyển, cộng tiền
+      vào thanh toán, đổi trạng thái đơn và ghi lịch sử, tức là ghi bốn nơi trong một lần. Bài 52 của khóa học cũng xếp
+      Order và Payment vào PostgreSQL với lý do "transaction mạnh" và "cần ACID".
     </div>
 
     <h2>7.2 Nguyên tắc thiết kế</h2>
@@ -3886,8 +3876,7 @@ erDiagram
 
     <h2>10.1 Việc làm ngay ở bài 57 (bài kế tiếp)</h2>
     <div class="ok">
-      Bài 57–60 dạy hai thứ: cách lưu bằng Mongoose, và luồng BFF → TCP → DTO → mapper. Thiết kế này giữ thứ hai, thay
-      thứ nhất bằng TypeORM. Thứ tự đề xuất:
+      Bài 57–60 dạy luồng BFF → TCP → DTO → mapper; phần lưu trữ làm bằng TypeORM. Thứ tự đề xuất:
       <ol>
         <li>Xem bài 57–60 để nắm luồng tạo API qua BFF và TCP. Chưa viết mã lưu trữ.</li>
         <li>Xem và làm bài 62–64 trước (PostgreSQL bằng Docker, TypeORM provider, entity và repository).</li>
@@ -3917,13 +3906,6 @@ erDiagram
         <td>Lý thuyết thiết kế database</td>
         <td>Là căn cứ của mục 7.1.</td>
       </tr>
-      <tr>
-        <td>54–56</td>
-        <td>MongoDB, MongoProvider</td>
-        <td>
-          Mã đã viết nhưng không chạy được (thiếu gói) và <b>không dùng trong thiết kế này</b>. Gỡ bỏ theo mục 11.
-        </td>
-      </tr>
     </table>
 
     <h2>10.3 Các bài còn lại</h2>
@@ -3936,7 +3918,7 @@ erDiagram
       </tr>
       <tr>
         <td>57–58</td>
-        <td>Invoice Schema, đăng ký Schema, Repository (Mongoose)</td>
+        <td>Invoice Schema, đăng ký Schema, Repository</td>
         <td><code>8176117</code></td>
         <td>
           Chỉ xem. Thay bằng entity và repository TypeORM ở bài 64. Vẫn tổ chức <code>apps/order</code> thành
@@ -4009,7 +3991,7 @@ erDiagram
       </tr>
       <tr>
         <td>70</td>
-        <td>User Access Service, Role Module (Mongoose)</td>
+        <td>User Access Service, Role Module</td>
         <td><code>8ff4454</code></td>
         <td>
           Tạo app <code>user-access</code> dùng TypeORM: entity <code>roles, permissions, role_permissions</code>;
@@ -4021,13 +4003,13 @@ erDiagram
         <td>Seeding bằng Nx task</td>
         <td><code>4214bdb</code></td>
         <td>
-          Khóa học nạp JSON vào MongoDB. Viết lại <code>tools/seed</code> cho PostgreSQL: nạp vai trò và quyền; nạp sản
-          phẩm cho catalog từ <code>smart-cosmetics-chatbot/data/seed</code>.
+          Viết <code>tools/seed</code> cho PostgreSQL: nạp vai trò và quyền; nạp sản phẩm cho catalog từ
+          <code>smart-cosmetics-chatbot/data/seed</code>.
         </td>
       </tr>
       <tr>
         <td>72</td>
-        <td>User Management APIs (Mongoose)</td>
+        <td>User Management APIs</td>
         <td><code>aa08629</code></td>
         <td>
           Entity <code>users, user_roles, shipping_addresses, favorite_products, email_verification_tokens</code>; BFF
@@ -4169,10 +4151,9 @@ erDiagram
           <code>sagaInvoiceSteps</code>, <code>compensation</code>)
         </td>
         <td>
-          Tạo lib <code>libs/saga-orchestration</code> theo khóa học, nhưng
-          <b>phần lưu trạng thái viết lại bằng TypeORM</b> (khóa học dùng Mongoose): entity <code>saga_instances</code>.
-          Ba saga ở mục 6.5 và 6.6; saga xác nhận đơn giữ đúng dạng saga của khóa (tạo PDF, tải tệp, cập nhật). Thêm tác
-          vụ khôi phục saga dở dang và tác vụ quét hết hạn thanh toán.
+          Tạo lib <code>libs/saga-orchestration</code> theo khóa học, nhưng <b>phần lưu trạng thái bằng TypeORM</b>:
+          entity <code>saga_instances</code>. Ba saga ở mục 6.5 và 6.6; saga xác nhận đơn giữ đúng dạng saga của khóa
+          (tạo PDF, tải tệp, cập nhật). Thêm tác vụ khôi phục saga dở dang và tác vụ quét hết hạn thanh toán.
         </td>
       </tr>
       <tr>
@@ -4292,25 +4273,13 @@ erDiagram
       <tr>
         <td>1</td>
         <td>
-          Mã đã import <code>@nestjs/mongoose</code> và <code>mongoose</code> nhưng chưa cài gói, nên app không khởi
-          động được. Thiết kế này không dùng MongoDB.
-        </td>
-        <td>
-          Gỡ <code>MongoProvider</code> và <code>MONGO_CONFIG</code> khỏi app và lớp cấu hình; xóa
-          <code>libs/configuration/src/lib/mongo.config.ts</code>; bỏ dịch vụ <code>mongodb</code> trong compose; xóa
-          biến <code>MONGODB_*</code> trong <code>.env</code>.
-        </td>
-      </tr>
-      <tr>
-        <td>2</td>
-        <td>
           <code>uuid</code> được dùng trong <code>string.util.ts</code> nhưng chưa khai báo trong
           <code>package.json</code>; hiện có trong <code>node_modules</code> chỉ nhờ gói khác kéo theo.
         </td>
         <td><code>npm i uuid</code></td>
       </tr>
       <tr>
-        <td>3</td>
+        <td>2</td>
         <td>
           Tên file <code>docker-compose.provider.yaml</code> có một ký tự ẩn (U+200E) ở đầu, nên lệnh
           <code>docker compose -f docker-compose.provider.yaml</code> không tìm thấy file.
@@ -4318,7 +4287,7 @@ erDiagram
         <td>Đổi tên file, bỏ ký tự ẩn.</td>
       </tr>
       <tr>
-        <td>4</td>
+        <td>3</td>
         <td>App tên <code>cosmetics</code> là tên cả hệ thống, không phải một nghiệp vụ.</td>
         <td>
           Đổi thành <code>order</code>: thư mục app, <code>project.json</code>, biến môi trường
@@ -4327,43 +4296,43 @@ erDiagram
         </td>
       </tr>
       <tr>
-        <td>5</td>
+        <td>4</td>
         <td>Sai chính tả tên lớp <code>BaseConfiguation</code>, <code>AppConfiguation</code>.</td>
         <td>Đổi thành <code>BaseConfiguration</code>, <code>AppConfiguration</code> và sửa các chỗ import.</td>
       </tr>
       <tr>
-        <td>6</td>
+        <td>5</td>
         <td>
           <code>apps/cosmetics/src/main.ts</code> đọc cổng thẳng từ <code>process.env</code>, không qua lớp cấu hình.
         </td>
         <td>Đọc từ <code>AppModule.CONFIGURATION</code> như BFF.</td>
       </tr>
       <tr>
-        <td>7</td>
+        <td>6</td>
         <td><code>nx.json</code> đặt <code>defaultBase: "master"</code> trong khi nhánh chính là <code>main</code>.</td>
         <td>Đổi thành <code>main</code>.</td>
       </tr>
       <tr>
-        <td>8</td>
+        <td>7</td>
         <td>Mật khẩu database viết thẳng trong file compose.</td>
         <td>Chuyển sang biến môi trường; thêm <code>.env.example</code> chỉ chứa tên biến.</td>
       </tr>
       <tr>
-        <td>9</td>
+        <td>8</td>
         <td>
           CORS của BFF đang là <code>origin: '*'</code>. Frontend gửi cookie nên trình duyệt sẽ từ chối cấu hình này.
         </td>
         <td>Đặt danh sách nguồn cho phép từ biến môi trường và bật <code>credentials: true</code>.</td>
       </tr>
       <tr>
-        <td>10</td>
+        <td>9</td>
         <td>Luật ranh giới module của Nx đang để mở hoàn toàn; <code>tags</code> của các project để trống.</td>
         <td>Gắn tag <code>type:app</code>, <code>type:lib</code> và khai báo ràng buộc theo mục 5.5.</td>
       </tr>
       <tr>
-        <td>11</td>
+        <td>10</td>
         <td>Thay đổi của các bài 40–56 chưa được commit.</td>
-        <td>Commit phần TCP và decorator trước, rồi mới gỡ phần MongoDB và đổi tên app.</td>
+        <td>Commit phần TCP và decorator trước, rồi mới đổi tên app.</td>
       </tr>
     </table>
 
@@ -4612,20 +4581,6 @@ erDiagram
           >
         </td>
         <td>Đã đọc trang gốc</td>
-      </tr>
-      <tr>
-        <td>Transaction nhiều tài liệu của MongoDB cần replica set nhiều node</td>
-        <td>
-          MongoDB Manual – Transactions: production considerations<br /><span class="small"
-            >mongodb.com/docs/manual/core/transactions-production-consideration</span
-          >
-        </td>
-        <td>Đã đọc trang gốc</td>
-      </tr>
-      <tr>
-        <td>Nhúng hay tham chiếu; nguyên tử ở mức một tài liệu</td>
-        <td>MongoDB Manual – Embedding vs references</td>
-        <td>Qua kết quả tìm kiếm</td>
       </tr>
       <tr>
         <td>Keycloak chạy trên cơ sở dữ liệu quan hệ; database của <code>start-dev</code> chỉ cho phát triển</td>
