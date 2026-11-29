@@ -1,7 +1,17 @@
+import { RpcException } from '@nestjs/microservices';
 import { SettingsService } from '../../settings/services/settings.service';
+import { ProductVariant } from '../entities/product-variant.entity';
+import { Product } from '../entities/product.entity';
 import { LookupRepository } from '../repositories/lookup.repository';
 import { ProductRepository } from '../repositories/product.repository';
-import { AdminProductService } from './admin-product.service';
+import {
+  ADD_VARIANT_STOCK_SQL,
+  AdminProductService,
+  SET_VARIANT_STOCK_SQL,
+  STOCK_VARIANTS_SQL,
+  SYNC_PRODUCT_FROM_VARIANTS_SQL,
+  VARIANT_IN_USE_SQL,
+} from './admin-product.service';
 import { CategoryService } from './category.service';
 import { ProductCodeService } from './product-code.service';
 import { ProductEventService } from './product-event.service';
@@ -10,6 +20,16 @@ import { ProductEventService } from './product-event.service';
 jest.mock('@nestjs/typeorm', () => ({ InjectRepository: () => () => undefined }));
 jest.mock('./product-event.service', () => ({ ProductEventService: class {} }));
 jest.mock('./product-code.service', () => ({ ProductCodeService: class {} }));
+
+const errorPayload = async (promise: Promise<unknown>) => {
+  try {
+    await promise;
+  } catch (error) {
+    if (error instanceof RpcException) return error.getError();
+    throw error;
+  }
+  throw new Error('Không ném lỗi');
+};
 
 describe('AdminProductService.getList: ngưỡng thống kê lấy từ Cài đặt', () => {
   it('thống kê "sắp hết hàng" và "bán chạy" dùng inventory.* của cài đặt, không dùng hằng số', async () => {
@@ -38,6 +58,12 @@ describe('AdminProductService.getList: ngưỡng thống kê lấy từ Cài đ�
     await service.getList({});
 
     expect(stats).toHaveBeenCalledWith(4, 25);
+
+    // Bộ lọc của thẻ "Sắp hết hàng": cùng ngưỡng với số trên thẻ.
+    await service.getList({ stock: 'low' });
+    expect(productRepository.findPage).toHaveBeenLastCalledWith(
+      expect.objectContaining({ stockState: 'low', lowStockThreshold: 4 }),
+    );
   });
 });
 
@@ -169,5 +195,448 @@ describe('AdminProductService.update: mô tả HTML khi quản trị sửa mô t
     await service.update({ code: 'SP000007', payload: { sale_price: 120000 } });
 
     for (const call of manager.update.mock.calls) expect(call[2]).not.toHaveProperty('descriptionHtml');
+  });
+});
+
+describe('AdminProductService: biến thể (đơn vị bán)', () => {
+  const variantRow = (id: string, title: string, salePrice: number, stockQuantity: number) =>
+    Object.assign(new ProductVariant(), {
+      id,
+      productId: '5',
+      title,
+      sku: null,
+      salePrice,
+      originalPrice: null,
+      stockQuantity,
+      imageUrl: null,
+    });
+
+  /** Transaction giả có biến thể; `inUse` = các biến thể đang bị đơn giữ hàng hoặc flash sale đang mở dùng. */
+  const setup = (variants: ProductVariant[], inUse: Record<string, string> = {}) => {
+    const current = {
+      id: '5',
+      code: 'SP002126',
+      name: 'Sữa chống nắng',
+      slug: 'sua',
+      description: null,
+      salePrice: 170000,
+      originalPrice: 210000,
+      stockQuantity: 72,
+    };
+    const queries: { sql: string; params: unknown[] }[] = [];
+    const manager = {
+      findOne: jest.fn(async (_entity: unknown, options: { where: { code?: string; slug?: string } }) =>
+        options.where.code ? current : null,
+      ),
+      find: jest.fn(async (entity: unknown) => (entity === ProductVariant ? variants : [])),
+      insert: jest.fn().mockResolvedValue({ identifiers: [{ id: '99' }] }),
+      update: jest.fn().mockResolvedValue(undefined),
+      delete: jest.fn().mockResolvedValue(undefined),
+      query: jest.fn(async (sql: string, params: unknown[] = []) => {
+        queries.push({ sql, params });
+        if (sql === VARIANT_IN_USE_SQL) {
+          const reason = inUse[String(params[1])];
+          return reason ? [{ reason }] : [];
+        }
+        return [];
+      }),
+    };
+    const queryRunner = {
+      manager,
+      connect: jest.fn(),
+      startTransaction: jest.fn(),
+      commitTransaction: jest.fn(),
+      rollbackTransaction: jest.fn(),
+      release: jest.fn(),
+    };
+    const index = { chainOf: () => [], slugChainOf: () => [] };
+    const events = { emitUpserted: jest.fn() };
+    const service = new AdminProductService(
+      { createQueryRunner: () => queryRunner } as never,
+      { findByCode: jest.fn().mockResolvedValue({ code: current.code, images: [], skinTypes: [], variants }) } as never,
+      {} as LookupRepository,
+      { getIndex: jest.fn().mockResolvedValue(index), invalidate: jest.fn() } as unknown as CategoryService,
+      { next: jest.fn().mockResolvedValue('SP000099') } as unknown as ProductCodeService,
+      events as unknown as ProductEventService,
+      {} as SettingsService,
+    );
+    return { service, manager, queries, queryRunner, events };
+  };
+
+  it('sửa / tạo / xoá biến thể theo danh sách gửi lên, rồi tính lại tổng kho và giá mặc định trong cùng transaction', async () => {
+    const { service, manager, queries, events } = setup([
+      variantRow('31', '15ml', 170000, 4),
+      variantRow('32', '50ml', 354000, 68),
+    ]);
+
+    await service.update({
+      code: 'SP002126',
+      payload: {
+        sale_price: 1,
+        stock: 999,
+        variants: [
+          { variantId: '31', title: '15ml', salePrice: 175000, originalPrice: 210000, stockQuantity: 10 },
+          { title: '100ml', salePrice: 600000, stockQuantity: 5 },
+        ],
+      },
+    });
+
+    expect(manager.find).toHaveBeenCalledWith(
+      ProductVariant,
+      expect.objectContaining({ where: { productId: '5' }, order: { id: 'ASC' }, lock: { mode: 'pessimistic_write' } }),
+    );
+    expect(manager.update).toHaveBeenCalledWith(
+      ProductVariant,
+      '31',
+      // Chỉ ghi các cột đổi (tên giữ nguyên thì không ghi).
+      { salePrice: 175000, originalPrice: 210000, stockQuantity: 10 },
+    );
+    expect(manager.insert).toHaveBeenCalledWith(
+      ProductVariant,
+      expect.objectContaining({ productId: '5', title: '100ml', salePrice: 600000, stockQuantity: 5 }),
+    );
+    expect(manager.delete).toHaveBeenCalledWith(ProductVariant, ['32']);
+    expect(queries.filter((query) => query.sql === SYNC_PRODUCT_FROM_VARIANTS_SQL)).toEqual([
+      { sql: SYNC_PRODUCT_FROM_VARIANTS_SQL, params: ['5'] },
+    ]);
+    expect(SYNC_PRODUCT_FROM_VARIANTS_SQL).toMatch(/sum\(stock_quantity\)/);
+    // Giá cấp sản phẩm = biến thể bán được VÀ còn hàng đầu tiên theo id; hết hàng cả thì bán được đầu tiên; không có
+    // biến thể bán được thì id nhỏ nhất (như priceSourceOf).
+    expect(SYNC_PRODUCT_FROM_VARIANTS_SQL).toMatch(
+      /ORDER BY \(is_sellable AND coalesce\(sale_price, 0\) > 0\) DESC, \(stock_quantity > 0\) DESC, id\s+LIMIT 1/,
+    );
+    // Giá, tồn kho cấp sản phẩm gửi kèm bị bỏ qua: chỉ biến thể quyết định.
+    for (const call of manager.update.mock.calls.filter((call) => call[0] !== ProductVariant)) {
+      expect(call[2]).not.toHaveProperty('salePrice');
+      expect(call[2]).not.toHaveProperty('stockQuantity');
+    }
+    expect(events.emitUpserted).toHaveBeenCalledWith(['5']);
+  });
+
+  it('bỏ biến thể đang có đơn giữ hàng (hoặc flash sale đang mở): 409 VARIANT_IN_USE, không ghi gì', async () => {
+    const { service, manager, queryRunner, queries } = setup(
+      [variantRow('31', '15ml', 170000, 4), variantRow('32', '50ml', 354000, 68)],
+      { '32': 'RESERVED' },
+    );
+
+    await expect(
+      errorPayload(
+        service.update({
+          code: 'SP002126',
+          payload: { variants: [{ variantId: '31', title: '15ml', salePrice: 170000, stockQuantity: 4 }] },
+        }),
+      ),
+    ).resolves.toMatchObject({
+      code: 'VARIANT_IN_USE',
+      statusCode: 409,
+      details: { variantId: '32', reason: 'RESERVED' },
+    });
+    // Kiểm "đang dùng" xét cả bản ghi cũ chưa có biến thể (thuộc biến thể mặc định 31).
+    expect(queries.find((query) => query.sql === VARIANT_IN_USE_SQL)?.params).toEqual(['5', '32', '31']);
+    expect(manager.delete).not.toHaveBeenCalled();
+    expect(queryRunner.rollbackTransaction).toHaveBeenCalled();
+  });
+
+  it('expectedStockQuantity khác tồn kho hiện tại (đọc dưới khoá): 409 VARIANT_STOCK_CHANGED kèm số hiện tại, không ghi gì', async () => {
+    const { service, manager } = setup([variantRow('31', '15ml', 170000, 3)]);
+
+    await expect(
+      errorPayload(
+        service.update({
+          code: 'SP002126',
+          payload: {
+            variants: [
+              { variantId: '31', title: '15ml', salePrice: 170000, stockQuantity: 10, expectedStockQuantity: 4 },
+            ],
+          },
+        }),
+      ),
+    ).resolves.toMatchObject({
+      code: 'VARIANT_STOCK_CHANGED',
+      statusCode: 409,
+      details: { variantId: '31', current: 3 },
+    });
+    expect(manager.update).not.toHaveBeenCalledWith(ProductVariant, expect.anything(), expect.anything());
+  });
+
+  it('expectedStockQuantity khớp: ghi tồn kho mới; stockQuantity bằng tồn kho hiện tại thì không ghi cột tồn kho', async () => {
+    const { service, manager } = setup([variantRow('31', '15ml', 170000, 4), variantRow('32', '50ml', 354000, 68)]);
+
+    await service.update({
+      code: 'SP002126',
+      payload: {
+        variants: [
+          { variantId: '31', title: '15ml', salePrice: 170000, stockQuantity: 9, expectedStockQuantity: 4 },
+          { variantId: '32', title: '50ml', salePrice: 350000, stockQuantity: 68 },
+        ],
+      },
+    });
+
+    expect(manager.update).toHaveBeenCalledWith(ProductVariant, '31', expect.objectContaining({ stockQuantity: 9 }));
+    const call50 = manager.update.mock.calls.find((call) => call[0] === ProductVariant && call[1] === '32');
+    expect(call50?.[2]).toMatchObject({ salePrice: 350000 });
+    expect(call50?.[2]).not.toHaveProperty('stockQuantity');
+  });
+
+  it('ô tồn kho không sửa (stockQuantity = expectedStockQuantity) mà kho vừa đổi: không 409, không ghi tồn kho, không tính lại sản phẩm', async () => {
+    // Form mở lúc 15ml còn 4; trong lúc đó có đơn giữ 1 (còn 3). Quản trị chỉ lưu lại form, không đụng ô tồn kho.
+    const { service, manager, queries } = setup([
+      variantRow('31', '15ml', 170000, 3),
+      variantRow('32', '50ml', 354000, 68),
+    ]);
+
+    await service.update({
+      code: 'SP002126',
+      payload: {
+        variants: [
+          { variantId: '31', title: '15ml', salePrice: 170000, stockQuantity: 4, expectedStockQuantity: 4 },
+          { variantId: '32', title: '50ml', salePrice: 354000, stockQuantity: 68, expectedStockQuantity: 68 },
+        ],
+      },
+    });
+
+    expect(manager.update.mock.calls.filter((call) => call[0] === ProductVariant)).toEqual([]);
+    expect(queries.some((query) => query.sql === SYNC_PRODUCT_FROM_VARIANTS_SQL)).toBe(false);
+  });
+
+  it('lưu lại form không đổi gì ở biến thể có giá gốc 0 hoặc bằng giá bán (form hiện trống): không ghi gì', async () => {
+    const zero = Object.assign(variantRow('31', '15ml', 59000, 4), { originalPrice: 0 });
+    const equal = Object.assign(variantRow('32', '50ml', 59000, 2), { originalPrice: 59000 });
+    const { service, manager, queries } = setup([zero, equal]);
+
+    await service.update({
+      code: 'SP002126',
+      payload: {
+        variants: [
+          {
+            variantId: '31',
+            title: '15ml',
+            salePrice: 59000,
+            originalPrice: null,
+            stockQuantity: 4,
+            expectedStockQuantity: 4,
+          },
+          {
+            variantId: '32',
+            title: '50ml',
+            salePrice: 59000,
+            originalPrice: null,
+            stockQuantity: 2,
+            expectedStockQuantity: 2,
+          },
+        ],
+      },
+    });
+
+    expect(manager.update.mock.calls.filter((call) => call[0] === ProductVariant)).toEqual([]);
+    expect(queries.some((query) => query.sql === SYNC_PRODUCT_FROM_VARIANTS_SQL)).toBe(false);
+  });
+
+  it('ô tồn kho không sửa nhưng sửa giá: ghi giá, không ghi tồn kho, rồi tính lại sản phẩm', async () => {
+    const { service, manager, queries } = setup([variantRow('31', '15ml', 170000, 3)]);
+
+    await service.update({
+      code: 'SP002126',
+      payload: {
+        variants: [{ variantId: '31', title: '15ml', salePrice: 165000, stockQuantity: 4, expectedStockQuantity: 4 }],
+      },
+    });
+
+    const call = manager.update.mock.calls.find((item) => item[0] === ProductVariant && item[1] === '31');
+    expect(call?.[2]).toMatchObject({ salePrice: 165000 });
+    expect(call?.[2]).not.toHaveProperty('stockQuantity');
+    expect(queries.filter((query) => query.sql === SYNC_PRODUCT_FROM_VARIANTS_SQL)).toHaveLength(1);
+  });
+
+  it('chỉ đổi tên biến thể: ghi tên, không cần tính lại tồn kho, giá sản phẩm', async () => {
+    const { service, manager, queries } = setup([variantRow('31', '15ml', 170000, 4)]);
+
+    await service.update({
+      code: 'SP002126',
+      payload: {
+        variants: [{ variantId: '31', title: '15 ml', salePrice: 170000, stockQuantity: 4, expectedStockQuantity: 4 }],
+      },
+    });
+
+    expect(manager.update).toHaveBeenCalledWith(ProductVariant, '31', { title: '15 ml' });
+    expect(queries.some((query) => query.sql === SYNC_PRODUCT_FROM_VARIANTS_SQL)).toBe(false);
+  });
+
+  it('"Đang bán" tắt: ghi is_sellable, cho phép giá 0đ/1đ ở dòng không bán; dòng đang bán vẫn phải > 0', async () => {
+    const { service, manager, queries } = setup([
+      variantRow('31', '15ml', 170000, 4),
+      variantRow('32', 'Tester', 0, 0),
+    ]);
+
+    await service.update({
+      code: 'SP002126',
+      payload: {
+        variants: [
+          { variantId: '31', title: '15ml', salePrice: 170000, stockQuantity: 4, expectedStockQuantity: 4 },
+          {
+            variantId: '32',
+            title: 'Tester',
+            salePrice: 0,
+            stockQuantity: 0,
+            expectedStockQuantity: 0,
+            isSellable: false,
+          },
+          { title: 'Hàng tặng', salePrice: 1, stockQuantity: 10, isSellable: false },
+        ],
+      },
+    });
+
+    expect(manager.update).toHaveBeenCalledWith(ProductVariant, '32', { isSellable: false });
+    expect(manager.insert).toHaveBeenCalledWith(
+      ProductVariant,
+      expect.objectContaining({ title: 'Hàng tặng', salePrice: 1, isSellable: false }),
+    );
+    expect(queries.filter((query) => query.sql === SYNC_PRODUCT_FROM_VARIANTS_SQL)).toHaveLength(1);
+
+    await expect(
+      errorPayload(
+        service.update({
+          code: 'SP002126',
+          payload: { variants: [{ variantId: '32', title: 'Tester', salePrice: 0, stockQuantity: 0 }] },
+        }),
+      ),
+    ).resolves.toMatchObject({ code: 'VALIDATION_ERROR' });
+  });
+
+  it('variants rỗng: 400 VARIANT_REQUIRED', async () => {
+    const { service } = setup([variantRow('31', '15ml', 170000, 4)]);
+
+    await expect(errorPayload(service.update({ code: 'SP002126', payload: { variants: [] } }))).resolves.toMatchObject({
+      code: 'VARIANT_REQUIRED',
+      statusCode: 400,
+    });
+  });
+
+  it('giá gốc không lớn hơn giá bán: VALIDATION_ERROR', async () => {
+    const { service } = setup([variantRow('31', '15ml', 170000, 4)]);
+
+    await expect(
+      errorPayload(
+        service.update({
+          code: 'SP002126',
+          payload: {
+            variants: [{ variantId: '31', title: '15ml', salePrice: 170000, originalPrice: 170000, stockQuantity: 4 }],
+          },
+        }),
+      ),
+    ).resolves.toMatchObject({ code: 'VALIDATION_ERROR' });
+  });
+
+  it('form cũ (không gửi variants) ở sản phẩm nhiều biến thể: giá đổi thì ghi vào biến thể mặc định; tồn kho đổi thì VARIANT_REQUIRED', async () => {
+    const { service, manager, queries } = setup([
+      variantRow('31', '15ml', 170000, 4),
+      variantRow('32', '50ml', 354000, 68),
+    ]);
+
+    await service.update({ code: 'SP002126', payload: { sale_price: 160000, stock: 72 } });
+
+    expect(manager.update).toHaveBeenCalledWith(ProductVariant, '31', expect.objectContaining({ salePrice: 160000 }));
+    expect(queries.some((query) => query.sql === SYNC_PRODUCT_FROM_VARIANTS_SQL)).toBe(true);
+
+    await expect(errorPayload(service.update({ code: 'SP002126', payload: { stock: 80 } }))).resolves.toMatchObject({
+      code: 'VARIANT_REQUIRED',
+    });
+  });
+
+  it('form cũ lưu lại không đổi gì (giá gốc null vì không cao hơn giá bán): không đụng biến thể nào', async () => {
+    const { service, manager, queries } = setup([
+      variantRow('31', '30ml', 175000, 4),
+      variantRow('32', '100ml', 345000, 9),
+    ]);
+    const current = await manager.findOne(Product, { where: { code: 'SP002126' } });
+    Object.assign(current as object, { salePrice: 345000, originalPrice: 345000 });
+
+    await service.update({ code: 'SP002126', payload: { sale_price: 345000, original_price: null, stock: 72 } });
+
+    expect(manager.update.mock.calls.filter((call) => call[0] === ProductVariant)).toEqual([]);
+    expect(queries.some((query) => query.sql === SYNC_PRODUCT_FROM_VARIANTS_SQL)).toBe(false);
+  });
+
+  it('thêm sản phẩm không gửi variants: tạo biến thể "Mặc định" từ giá và tồn kho của form', async () => {
+    const { service, manager, queries } = setup([]);
+
+    await service.create({ name: 'Son Kem Lì', sale_price: 150000, original_price: 180000, stock: 12 });
+
+    expect(manager.insert).toHaveBeenCalledWith(
+      ProductVariant,
+      expect.objectContaining({
+        productId: '99',
+        title: 'Mặc định',
+        salePrice: 150000,
+        originalPrice: 180000,
+        stockQuantity: 12,
+      }),
+    );
+    expect(queries.some((query) => query.sql === SYNC_PRODUCT_FROM_VARIANTS_SQL)).toBe(true);
+  });
+
+  it('thêm sản phẩm giá 0 không tạo được biến thể: VALIDATION_ERROR', async () => {
+    const { service } = setup([]);
+
+    await expect(errorPayload(service.create({ name: 'Son Kem Lì', sale_price: 0 }))).resolves.toMatchObject({
+      code: 'VALIDATION_ERROR',
+    });
+  });
+});
+
+describe('AdminProductService.updateStock: tồn kho theo biến thể', () => {
+  const setup = (variants: { id: string }[]) => {
+    const query = jest.fn(async (sql: string) => {
+      if (sql === STOCK_VARIANTS_SQL) return variants;
+      if (sql === SET_VARIANT_STOCK_SQL || sql === ADD_VARIANT_STOCK_SQL) return [{ id: '31' }];
+      return [];
+    });
+    const queryRunner = {
+      manager: { query },
+      connect: jest.fn(),
+      startTransaction: jest.fn(),
+      commitTransaction: jest.fn(),
+      rollbackTransaction: jest.fn(),
+      release: jest.fn(),
+    };
+    const index = { chainOf: () => [], slugChainOf: () => [] };
+    const product = { id: '5', code: 'SP002126', images: [], skinTypes: [], stockQuantity: 72 };
+    const service = new AdminProductService(
+      { createQueryRunner: () => queryRunner } as never,
+      { findByCode: jest.fn().mockResolvedValue(product) } as never,
+      {} as LookupRepository,
+      { getIndex: jest.fn().mockResolvedValue(index) } as unknown as CategoryService,
+      {} as ProductCodeService,
+      { emitUpserted: jest.fn() } as unknown as ProductEventService,
+      {} as SettingsService,
+    );
+    return { service, query };
+  };
+
+  it('sản phẩm nhiều biến thể mà không gửi variantId: 400 VARIANT_REQUIRED', async () => {
+    const { service } = setup([{ id: '31' }, { id: '32' }]);
+
+    await expect(errorPayload(service.updateStock({ code: 'SP002126', delta: 5 }))).resolves.toMatchObject({
+      code: 'VARIANT_REQUIRED',
+    });
+  });
+
+  it('cộng vào đúng biến thể (an toàn khi đang có đơn) rồi tính lại tổng kho và giá sản phẩm', async () => {
+    const { service, query } = setup([{ id: '31' }, { id: '32' }]);
+
+    await service.updateStock({ code: 'SP002126', variantId: '32', delta: 5 });
+
+    expect(query).toHaveBeenCalledWith(ADD_VARIANT_STOCK_SQL, [5, '32', '5']);
+    expect(ADD_VARIANT_STOCK_SQL).toMatch(/stock_quantity \+ \$1 >= 0/);
+    // Biến thể làm nguồn giá có thể vừa hết hàng / có hàng lại: đồng bộ cả giá, không chỉ tổng tồn kho.
+    expect(query).toHaveBeenCalledWith(SYNC_PRODUCT_FROM_VARIANTS_SQL, ['5']);
+  });
+
+  it('sản phẩm một biến thể: bỏ trống variantId được', async () => {
+    const { service, query } = setup([{ id: '31' }]);
+
+    await service.updateStock({ code: 'SP002126', stock: 9 });
+
+    expect(query).toHaveBeenCalledWith(SET_VARIANT_STOCK_SQL, [9, '31', '5']);
   });
 });

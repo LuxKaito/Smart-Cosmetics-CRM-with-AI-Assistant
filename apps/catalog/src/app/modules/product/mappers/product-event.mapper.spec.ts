@@ -56,7 +56,97 @@ describe('toProductUpsertedEvent', () => {
       usageInstructions: 'Dùng cọ',
       benefits: 'Bắt sáng',
       shortDescription: 'Mô tả ngắn',
+      variants: [],
     });
+  });
+
+  it('mang các biến thể theo id kèm giá, tồn kho và cờ còn bán (giá 0 hoặc hết hàng = không còn bán)', () => {
+    const event = toProductUpsertedEvent(
+      product({
+        variants: [
+          {
+            id: '22',
+            title: '50ml',
+            sku: null,
+            salePrice: 354000,
+            originalPrice: 395000,
+            stockQuantity: 68,
+            imageUrl: null,
+          },
+          {
+            id: '21',
+            title: '15ml',
+            sku: 'A1',
+            salePrice: 170000,
+            originalPrice: 170000,
+            stockQuantity: 0,
+            imageUrl: null,
+          },
+          {
+            id: '23',
+            title: 'Tester (KHÔNG BÁN)',
+            sku: null,
+            salePrice: 0,
+            originalPrice: null,
+            stockQuantity: 5,
+            imageUrl: null,
+          },
+        ],
+      } as never),
+      [],
+    );
+
+    expect(event.variants).toEqual([
+      {
+        variantId: '21',
+        title: '15ml',
+        sku: 'A1',
+        salePrice: 170000,
+        originalPrice: null,
+        stockQuantity: 0,
+        available: false,
+      },
+      {
+        variantId: '22',
+        title: '50ml',
+        sku: null,
+        salePrice: 354000,
+        originalPrice: 395000,
+        stockQuantity: 68,
+        available: true,
+      },
+      {
+        variantId: '23',
+        title: 'Tester (KHÔNG BÁN)',
+        sku: null,
+        salePrice: 0,
+        originalPrice: null,
+        stockQuantity: 5,
+        available: false,
+      },
+    ]);
+  });
+
+  it('biến thể "Không bán" (hàng tặng 1đ còn 55 trong kho): available false để chatbot không mời mua', () => {
+    const event = toProductUpsertedEvent(
+      product({
+        variants: [
+          {
+            id: '11762',
+            title: '1 Túi (HÀNG TẶNG KHÔNG BÁN)',
+            sku: null,
+            salePrice: 1,
+            originalPrice: null,
+            stockQuantity: 55,
+            imageUrl: null,
+            isSellable: false,
+          },
+        ],
+      } as never),
+      [],
+    );
+
+    expect(event.variants?.[0]).toMatchObject({ variantId: '11762', stockQuantity: 55, available: false });
   });
 
   it('sản phẩm chỉ có danh mục cấp 1 hoặc cấp 2 thì hai trường trùng nhau; không có danh mục thì null', () => {

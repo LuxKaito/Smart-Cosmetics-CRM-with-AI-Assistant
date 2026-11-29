@@ -13,8 +13,9 @@ import {
 } from '@common/interfaces/tcp/contracts/catalog.contract';
 import { CatalogProductSnapshotTcpResponse } from '@common/interfaces/tcp/product';
 import { rpcError } from '@common/utils/rpc.util';
-import { toLowStockProduct, toProductSnapshot } from '../mappers/product-snapshot.mapper';
-import { toProductResponse } from '../mappers/product.mapper';
+import { toProductSnapshot } from '../mappers/product-snapshot.mapper';
+import { toLowStockVariant } from '../utils/stock-alert.util';
+import { toProductResponse, withoutVariants } from '../mappers/product.mapper';
 import { ProductRepository } from '../repositories/product.repository';
 import { PRODUCT_CODE_PATTERN } from '../utils/catalog-slug.util';
 import { CategoryIndex } from '../utils/category-index';
@@ -28,7 +29,7 @@ import {
   searchTerms,
   toPagination,
 } from '../utils/product-query.util';
-import { applyFlashSale, toFlashSnapshot } from '../../flash-sale/mappers/flash-sale.mapper';
+import { applyFlashSale } from '../../flash-sale/mappers/flash-sale.mapper';
 import { FlashSaleCacheService } from '../../flash-sale/services/flash-sale-cache.service';
 import { SettingsService } from '../../settings/services/settings.service';
 import { CategoryService } from './category.service';
@@ -74,11 +75,14 @@ export class ProductService {
     // Sắp xếp, lọc theo giá ở trên vẫn chạy trên giá thường trong SQL (quy tắc 10); giá hiển thị là giá flash.
     const now = new Date();
     return {
+      // Thẻ sản phẩm chỉ cần price_min / price_max, không cần mảng biến thể.
       items: products.map((product) =>
-        applyFlashSale(
-          toProductResponse(product, index.chainOf(product.categoryId), index.slugChainOf(product.categoryId)),
-          this.flashSaleCache.activeEntry(product.id, now),
-          now,
+        withoutVariants(
+          applyFlashSale(
+            toProductResponse(product, index.chainOf(product.categoryId), index.slugChainOf(product.categoryId)),
+            this.flashSaleCache.activeEntry(product.id, now),
+            now,
+          ),
         ),
       ),
       pagination: toPagination(page, limit, total),
@@ -127,8 +131,8 @@ export class ProductService {
 
   /**
    * Giá, tồn, tên, ảnh hiện tại của các mã SP, theo đúng thứ tự mã được hỏi. Mã không tồn tại thì không có trong
-   * kết quả; sản phẩm đã ẩn vẫn được trả kèm `isActive = false`. `salePrice` luôn là giá thường; dòng flash đang chạy
-   * đi riêng trong `flashSale` để order tự quyết (giới hạn mỗi đơn, còn đủ suất).
+   * kết quả; sản phẩm đã ẩn vẫn được trả kèm `isActive = false`. Giá, tồn kho theo biến thể ở `variants`; giá luôn là
+   * giá thường, dòng flash đang chạy đi riêng ở đúng biến thể được gắn suất để order tự quyết (giới hạn mỗi đơn, đủ suất).
    */
   async getByCodes(request: GetProductsByCodesTcpRequest): Promise<CatalogProductSnapshotTcpResponse[]> {
     const codes = parseProductCodes(request, MAX_CODES_PER_CALL);
@@ -139,14 +143,14 @@ export class ProductService {
     return codes.flatMap((code) => {
       const product = byCode.get(code);
       if (!product) return [];
-      const flashSale = toFlashSnapshot(this.flashSaleCache.activeEntry(product.id, now), product.salePrice, now);
-      return [{ ...toProductSnapshot(product), flashSale }];
+      return [toProductSnapshot(product, this.flashSaleCache.activeEntry(product.id, now), now)];
     });
   }
 
   /**
-   * Sản phẩm sắp hết hàng (trang tổng quan của admin). Không gửi `threshold` thì dùng `inventory.lowStockThreshold`
-   * của trang Cài đặt, cùng ngưỡng với thống kê "sắp hết hàng" của danh sách sản phẩm.
+   * PHÂN LOẠI sắp hết hàng (trang tổng quan của admin): còn 1..ngưỡng, mỗi dòng một phân loại kèm tên phân loại. Không
+   * gửi `threshold` thì dùng `inventory.lowStockThreshold` của trang Cài đặt, cùng ngưỡng và cùng điều kiện với thẻ
+   * "Sắp hết hàng" của danh sách sản phẩm (stock-alert.util).
    */
   async getLowStock(request: LowStockTcpRequest): Promise<LowStockProductTcpResponse[]> {
     const threshold = Number.isFinite(request?.threshold)
@@ -154,11 +158,11 @@ export class ProductService {
       : (await this.settingsService.inventory()).lowStockThreshold;
     const limit = Number.isFinite(request?.limit) ? Math.trunc(request.limit) : DEFAULT_LOW_STOCK_LIMIT;
 
-    const products = await this.productRepository.findLowStock(
+    const rows = await this.productRepository.findLowStock(
       Math.max(0, threshold),
       Math.min(MAX_LOW_STOCK_LIMIT, Math.max(1, limit)),
     );
-    return products.map(toLowStockProduct);
+    return rows.map(toLowStockVariant);
   }
 
   /**

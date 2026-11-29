@@ -139,6 +139,20 @@
         "command": "node tools/seed/rebrand-products.js",
         "cwd": "{workspaceRoot}"
       }
+    },
+    "seed-variants-backfill": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "node tools/seed/variants-backfill.js",
+        "cwd": "{workspaceRoot}"
+      }
+    },
+    "seed-variants-sellable": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "node tools/seed/variants-sellable.js",
+        "cwd": "{workspaceRoot}"
+      }
     }
   }
 }

@@ -1,6 +1,13 @@
 import { ProductResponseDto, ProductVariantResponseDto } from '@common/interfaces/gateway/product/product.dto';
 import { ProductVariant } from '../entities/product-variant.entity';
 import { Product } from '../entities/product.entity';
+import {
+  isSellableVariant,
+  priceSourceOf,
+  sortVariants,
+  variantPriceRange,
+  variantPricing,
+} from '../utils/product-variant.util';
 
 const discountPercent = (salePrice: number, originalPrice: number | null): number => {
   if (!originalPrice || originalPrice <= salePrice) return 0;
@@ -10,33 +17,41 @@ const discountPercent = (salePrice: number, originalPrice: number | null): numbe
 /** Dữ liệu nguồn ghép các lựa chọn (màu, dung tích…) thành tên biến thể bằng dấu này. */
 const VARIANT_OPTION_SEPARATOR = ' / ';
 
-const byId = (a: { id: string }, b: { id: string }) =>
-  BigInt(a.id) < BigInt(b.id) ? -1 : BigInt(a.id) > BigInt(b.id) ? 1 : 0;
-
 /**
  * Biến thể -> DTO theo tên trường frontend đọc. Biến thể không có giá riêng thì lấy giá của sản phẩm.
- * `available` và `inventory_quantity` là số của riêng biến thể trong dữ liệu đã nạp; hệ thống giữ tồn kho theo sản phẩm
- * (mục 7.4 của tài liệu thiết kế) nên các số này chỉ để hiển thị.
+ * `stock_quantity` (và bản sao cũ `inventory_quantity`) là số CÒN BÁN ĐƯỢC của biến thể: giữ hàng khi đặt trừ đúng biến
+ * thể (StockService). `flash_sale` = null ở đây; API công khai gắn suất flash vào đúng biến thể (applyFlashSale).
  */
 export const toVariantResponse = (variant: ProductVariant, product: Product): ProductVariantResponseDto => {
   const [option1, option2, option3] = variant.title.split(VARIANT_OPTION_SEPARATOR).map((option) => option.trim());
-  const salePrice = variant.salePrice ?? product.salePrice;
-  const originalPrice = variant.salePrice === null ? product.originalPrice : variant.originalPrice;
+  const { salePrice, originalPrice } = variantPricing(variant, product);
+  const isSellable = isSellableVariant({ salePrice, isSellable: variant.isSellable });
 
   return {
     product_id: product.code,
-    variant_id: variant.id,
+    variant_id: String(variant.id),
     variant_title: variant.title,
     option1: option1 || null,
     option2: option2 || null,
     option3: option3 || null,
     sale_price: salePrice,
-    original_price: originalPrice !== null && originalPrice > salePrice ? originalPrice : null,
-    available: variant.stockQuantity > 0,
+    original_price: originalPrice,
+    available: isSellable && variant.stockQuantity > 0,
+    is_sellable: isSellable,
+    stock_quantity: variant.stockQuantity,
     inventory_quantity: variant.stockQuantity,
     sku: variant.sku,
     image_url: variant.imageUrl,
+    flash_sale: null,
   };
+};
+
+/** Bỏ mảng biến thể khỏi phản hồi (API danh sách); price_min / price_max, default_variant_id vẫn giữ. */
+export const withoutVariants = <T extends ProductResponseDto>(response: T): T => {
+  if (!('variants' in response)) return response;
+  const rest = { ...response };
+  delete rest.variants;
+  return rest;
 };
 
 /**
@@ -56,6 +71,10 @@ export const toProductResponse = (
     .map((image) => image.url);
 
   const hasDiscount = product.originalPrice !== null && product.originalPrice > product.salePrice;
+  const variants = product.variants
+    ? sortVariants(product.variants).map((variant) => toVariantResponse(variant, product))
+    : null;
+  const range = variantPriceRange(variants ?? [], product.salePrice);
   const skinTypes = (product.skinTypes ?? []).map((skinType) => skinType.name);
   const [level1, level2, level3, level4] = categoryChain;
 
@@ -70,6 +89,11 @@ export const toProductResponse = (
     sale_price: product.salePrice,
     original_price: hasDiscount ? product.originalPrice : null,
     discount_percent: discountPercent(product.salePrice, product.originalPrice),
+    // Biến thể trang chi tiết chọn sẵn = biến thể làm nguồn giá cấp sản phẩm (bán được và còn hàng trước, `priceSourceOf`):
+    // giá thẻ (`sale_price`, cột đã đồng bộ theo cùng quy tắc) là giá của biến thể này.
+    default_variant_id: product.variants ? (priceSourceOf(product.variants)?.id ?? null) : null,
+    price_min: range.min,
+    price_max: range.max,
     image_url: images[0] ?? null,
     images,
     category: level2 ?? level1,
@@ -97,9 +121,7 @@ export const toProductResponse = (
     isActive: product.isActive,
     // Cột `select: false`, chỉ được nạp ở API chi tiết (xem `ProductRepository`); danh sách không có khoá này.
     ...(product.descriptionHtml !== undefined ? { descriptionHtml: product.descriptionHtml } : {}),
-    // Quan hệ chỉ được nạp ở API chi tiết; API danh sách không trả trường này để phản hồi gọn.
-    ...(product.variants
-      ? { variants: [...product.variants].sort(byId).map((variant) => toVariantResponse(variant, product)) }
-      : {}),
+    // Có khi quan hệ được nạp; API danh sách bỏ mảng này (withoutVariants) để phản hồi gọn.
+    ...(variants ? { variants } : {}),
   };
 };

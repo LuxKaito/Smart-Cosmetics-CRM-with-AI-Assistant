@@ -1,4 +1,4 @@
-import { findShortage, normalizeOrderCode, normalizeStockItems } from './stock.util';
+import { normalizeOrderCode, normalizeStockItems, stockLineKey } from './stock.util';
 
 describe('normalizeStockItems', () => {
   it('chuẩn hoá mã (bỏ khoảng trắng, viết hoa) và sắp theo mã để thứ tự khoá dòng luôn giống nhau', () => {
@@ -60,6 +60,38 @@ describe('normalizeStockItems', () => {
   });
 });
 
+describe('normalizeStockItems: biến thể', () => {
+  it('giữ variantId; hai biến thể của cùng sản phẩm là hai dòng, cùng biến thể thì gộp', () => {
+    expect(
+      normalizeStockItems([
+        { productCode: 'SP002126', variantId: '15132', quantity: 1 },
+        { productCode: 'SP002126', variantId: '15131', quantity: 2 },
+        { productCode: 'sp002126', variantId: '15132', quantity: 1 },
+      ]),
+    ).toEqual([
+      { productCode: 'SP002126', variantId: '15131', quantity: 2 },
+      { productCode: 'SP002126', variantId: '15132', quantity: 2 },
+    ]);
+  });
+
+  it('dòng không có variantId giữ nguyên dạng cũ (biến thể mặc định do catalog chọn)', () => {
+    expect(normalizeStockItems([{ productCode: 'SP000001', quantity: 1, variantId: undefined }])).toEqual([
+      { productCode: 'SP000001', quantity: 1 },
+    ]);
+  });
+
+  it('variantId không phải chuỗi số: null', () => {
+    expect(normalizeStockItems([{ productCode: 'SP000001', quantity: 1, variantId: '1 OR 1=1' }])).toBeNull();
+  });
+
+  it('stockLineKey phân biệt sản phẩm và biến thể', () => {
+    expect(stockLineKey({ productCode: 'SP000001', variantId: '7' })).not.toBe(
+      stockLineKey({ productCode: 'SP000001' }),
+    );
+    expect(stockLineKey({ productCode: 'SP000001', variantId: null })).toBe(stockLineKey({ productCode: 'SP000001' }));
+  });
+});
+
 describe('normalizeOrderCode', () => {
   it('bỏ khoảng trắng và viết hoa', () => {
     expect(normalizeOrderCode(' dh000123 ')).toBe('DH000123');
@@ -67,48 +99,5 @@ describe('normalizeOrderCode', () => {
 
   it.each([undefined, null, '', '   ', 123])('trả null với %p', (value) => {
     expect(normalizeOrderCode(value)).toBeNull();
-  });
-});
-
-describe('findShortage', () => {
-  const stock = new Map([
-    ['SP000001', 5],
-    ['SP000002', 0],
-  ]);
-
-  it('trả null khi mọi dòng đều đủ tồn, kể cả khi lấy đúng bằng số tồn', () => {
-    expect(findShortage([{ productCode: 'SP000001', quantity: 5 }], stock)).toBeNull();
-  });
-
-  it('trả dòng đầu tiên thiếu hàng kèm số còn bán được', () => {
-    expect(
-      findShortage(
-        [
-          { productCode: 'SP000001', quantity: 6 },
-          { productCode: 'SP000002', quantity: 1 },
-        ],
-        stock,
-      ),
-    ).toEqual({ productCode: 'SP000001', available: 5, requested: 6 });
-  });
-
-  it('một dòng thiếu là đủ để từ chối cả đơn', () => {
-    expect(
-      findShortage(
-        [
-          { productCode: 'SP000001', quantity: 1 },
-          { productCode: 'SP000002', quantity: 1 },
-        ],
-        stock,
-      ),
-    ).toEqual({ productCode: 'SP000002', available: 0, requested: 1 });
-  });
-
-  it('sản phẩm không có trong bảng tồn coi như còn 0', () => {
-    expect(findShortage([{ productCode: 'SP999999', quantity: 1 }], stock)).toEqual({
-      productCode: 'SP999999',
-      available: 0,
-      requested: 1,
-    });
   });
 });

@@ -7,7 +7,7 @@ import { FlashSaleItem } from '../entities/flash-sale-item.entity';
 import { FlashSale } from '../entities/flash-sale.entity';
 import { FlashSaleRepository } from '../repositories/flash-sale.repository';
 import { FlashSaleCacheService } from './flash-sale-cache.service';
-import { FlashSaleService } from './flash-sale.service';
+import { FlashSaleService, LOCK_FLASH_VARIANTS_SQL } from './flash-sale.service';
 
 // @nestjs/typeorm 12 chỉ phát hành dạng ESM nên Jest (CommonJS) không nạp được; test tự truyền đồ giả vào constructor.
 jest.mock('@nestjs/typeorm', () => ({ InjectRepository: () => () => undefined }));
@@ -184,9 +184,61 @@ describe('FlashSaleService.adminCreate', () => {
     expect(saved.code).toMatch(/^FS-\d{8}-02$/);
     expect(productBuilder.setLock).toHaveBeenCalledWith('pessimistic_read');
     expect(manager.insert.mock.calls[0][1]).toEqual([
-      { flashSaleId: '3', productId: '1', flashPrice: 99_000, quota: 100, sold: 0, perOrderLimit: 2, sortOrder: 0 },
+      {
+        flashSaleId: '3',
+        productId: '1',
+        variantId: null,
+        flashPrice: 99_000,
+        quota: 100,
+        sold: 0,
+        perOrderLimit: 2,
+        sortOrder: 0,
+      },
     ]);
     expect(cache.refresh).toHaveBeenCalled();
+  });
+
+  describe('suất gắn với biến thể', () => {
+    // SP002126 (id 5): 15ml (31, mặc định) 170.000đ còn 4; 50ml (32) 354.000đ còn 68.
+    const variants = [
+      { id: '31', product_id: '5', title: '15ml', sale_price: 170_000, stock_quantity: 4 },
+      { id: '32', product_id: '5', title: '50ml', sale_price: 354_000, stock_quantity: 68 },
+    ];
+    const withVariants = () => {
+      const context = setup({ locked: [product('5', 'SP002126', { salePrice: 170_000 })] });
+      context.manager.query.mockImplementation(async (sql: string) =>
+        sql === LOCK_FLASH_VARIANTS_SQL ? variants : [],
+      );
+      return context;
+    };
+
+    it('khoá biến thể FOR SHARE sau sản phẩm; lưu variant_id; giá flash so với giá của biến thể', async () => {
+      const { service, manager } = withVariants();
+
+      await service.adminCreate(
+        payload([{ product_code: 'SP002126', variantId: '32', flash_price: 300_000, quota: 50 } as never]),
+      );
+
+      expect(manager.query).toHaveBeenCalledWith(LOCK_FLASH_VARIANTS_SQL, [['5']]);
+      expect(LOCK_FLASH_VARIANTS_SQL).toMatch(/ORDER BY id\s+FOR SHARE/);
+      expect(manager.insert.mock.calls[0][1]).toEqual([
+        expect.objectContaining({ productId: '5', variantId: '32', flashPrice: 300_000, quota: 50 }),
+      ]);
+    });
+
+    it('bỏ trống variantId: gắn biến thể mặc định; suất vượt tồn kho biến thể thì FLASH_SALE_QUOTA_EXCEEDS_STOCK kèm variantId', async () => {
+      const { service, manager } = withVariants();
+
+      await service.adminCreate(payload([{ product_code: 'SP002126', flash_price: 150_000, quota: 4 }]));
+      expect(manager.insert.mock.calls[0][1][0]).toMatchObject({ variantId: '31' });
+
+      const again = withVariants();
+      await expect(
+        errorPayload(
+          again.service.adminCreate(payload([{ product_code: 'SP002126', flash_price: 150_000, quota: 5 }])),
+        ),
+      ).resolves.toMatchObject({ code: 'FLASH_SALE_QUOTA_EXCEEDS_STOCK', details: { variantId: '31', stock: 4 } });
+    });
   });
 });
 
@@ -319,6 +371,55 @@ describe('FlashSaleService.getCurrent', () => {
       ['SP000001', 99_000, 63],
       ['SP000002', 159_000, 0],
     ]);
+  });
+
+  it('dòng gắn biến thể khác mặc định: giá sản phẩm giữ nguyên, flash_sale báo đúng biến thể và giá của nó', async () => {
+    const { service, repository } = setup({
+      locked: [
+        product('5', 'SP002126', {
+          salePrice: 170_000,
+          variants: [
+            {
+              id: '31',
+              title: '15ml',
+              sku: null,
+              salePrice: 170_000,
+              originalPrice: null,
+              stockQuantity: 4,
+              imageUrl: null,
+            },
+            {
+              id: '32',
+              title: '50ml',
+              sku: null,
+              salePrice: 354_000,
+              originalPrice: 395_000,
+              stockQuantity: 68,
+              imageUrl: null,
+            },
+          ],
+        } as never),
+      ],
+    });
+    repository.findActiveEndingFirst.mockResolvedValue(
+      sale({ items: [item({ id: '30', productId: '5', variantId: '32', flashPrice: 300_000, sold: 2 } as never)] }),
+    );
+
+    const result = await service.getCurrent();
+
+    expect(result.flash_sale?.items[0]).toMatchObject({
+      _id: 'SP002126',
+      sale_price: 170_000,
+      flash_sale: {
+        item_id: '30',
+        variant_id: '32',
+        variant_title: '50ml',
+        flash_price: 300_000,
+        regular_price: 354_000,
+      },
+    });
+    // Danh sách (không phải trang chi tiết) không kèm mảng biến thể.
+    expect(result.flash_sale?.items[0]).not.toHaveProperty('variants');
   });
 
   it('chỉ có đợt sắp diễn ra: gắn flash_sale (UPCOMING) nhưng giữ giá thường', async () => {
