@@ -30,7 +30,7 @@ export interface OrderPlaceContext {
   customerCode: string;
   cartId: string;
   paymentMethod: PAYMENT_METHOD;
-  /** Hàng cần giữ ở catalog. */
+  /** Hàng cần giữ ở catalog; dòng giá flash mang `flashSaleItemId` để catalog trừ suất. */
   items: StockItem[];
   /** Có sau bước CREATE_ORDER. */
   orderId?: string;
@@ -167,6 +167,7 @@ export class OrderPlaceSaga {
           unitPrice: item.unitPrice,
           originalUnitPrice: item.originalUnitPrice,
           lineTotal: item.lineTotal,
+          flashSaleItemId: item.flashSaleItemId ?? null,
         })),
       );
 

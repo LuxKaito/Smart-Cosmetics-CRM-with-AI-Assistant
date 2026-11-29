@@ -36,4 +36,11 @@ export class OrderItem extends BaseEntity {
 
   @Column({ type: 'int' })
   lineTotal: number;
+
+  /**
+   * Dòng flash sale (khoá bên catalog) mà dòng này được hưởng giá; null khi tính giá thường. Chỉ để hiện nhãn
+   * "Flash sale" trên đơn: suất được trả theo bản ghi giữ hàng bên catalog, không theo cột này.
+   */
+  @Column({ type: 'varchar', length: 20, nullable: true })
+  flashSaleItemId: string | null;
 }

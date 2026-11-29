@@ -33,6 +33,7 @@ export const toOrderDto = (order: Order, withHistory = false): OrderResponseDto 
     priceSnapshot: item.unitPrice,
     originalPriceSnapshot: item.originalUnitPrice,
     lineTotal: item.lineTotal,
+    flash_sale: !!item.flashSaleItemId,
   })),
   shippingAddress: {
     fullName: order.shipFullName,

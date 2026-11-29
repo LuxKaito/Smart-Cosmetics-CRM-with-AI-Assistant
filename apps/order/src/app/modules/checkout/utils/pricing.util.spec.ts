@@ -1,4 +1,11 @@
-import { calculateShipping, calculateTotal, isInnerProvince, priceLines, ShippingRules } from './pricing.util';
+import {
+  calculateShipping,
+  calculateTotal,
+  effectiveUnitPrice,
+  isInnerProvince,
+  priceLines,
+  ShippingRules,
+} from './pricing.util';
 
 /** Giá trị khởi tạo của catalog (settings-defaults.ts): đúng các chuỗi order từng viết cứng. */
 const DEFAULT_INNER = ['Hồ Chí Minh', 'Sài Gòn', 'HCM', 'TPHCM', 'SG'];
@@ -46,6 +53,100 @@ describe('priceLines', () => {
     const result = priceLines([line({ salePrice: 90_000, priceSnapshot: 100_000 }), line({ productCode: 'SP000002' })]);
 
     expect(result.items.map((item) => item.priceChanged)).toEqual([true, false]);
+  });
+});
+
+describe('priceLines với dòng flash sale', () => {
+  it('đơn giá là giá flash, phần chênh với giá gốc tính vào giảm giá sản phẩm; không báo "giá đã đổi"', () => {
+    const result = priceLines([
+      line({
+        quantity: 2,
+        salePrice: 159_000,
+        originalPrice: null,
+        priceSnapshot: 159_000,
+        flashSaleItemId: '12',
+        flashPrice: 99_000,
+      }),
+      line({ productCode: 'SP000002', quantity: 1, salePrice: 50_000 }),
+    ]);
+
+    expect(result.items[0]).toMatchObject({
+      unitPrice: 99_000,
+      originalUnitPrice: 159_000,
+      lineTotal: 198_000,
+      lineDiscount: 120_000,
+      priceChanged: false,
+      flashSaleItemId: '12',
+    });
+    expect(result.items[1].flashSaleItemId).toBeUndefined();
+    expect(result.subtotal).toBe(368_000);
+    expect(result.itemDiscount).toBe(120_000);
+    // Voucher và phí giao hàng tính trên tiền hàng sau giảm như mọi dòng khác (quy tắc 9).
+    expect(result.merchandiseTotal).toBe(248_000);
+  });
+});
+
+describe('effectiveUnitPrice (quy tắc 3, 4, 8)', () => {
+  const NOW = new Date('2026-11-29T08:00:00.000Z');
+  const flash = (overrides = {}) => ({
+    itemId: '12',
+    flashPrice: 99_000,
+    remaining: 10,
+    perOrderLimit: 2,
+    endsAt: '2026-11-29T09:00:00.000Z',
+    ...overrides,
+  });
+  const snapshot = (flashSale: ReturnType<typeof flash> | null | undefined) => ({ salePrice: 159_000, flashSale });
+
+  it('còn suất, trong giới hạn: giá flash và khoá dòng flash', () => {
+    expect(effectiveUnitPrice(snapshot(flash()), 2, NOW)).toEqual({
+      unitPrice: 99_000,
+      flashSaleItemId: '12',
+      limitExceeded: false,
+      perOrderLimit: 2,
+    });
+  });
+
+  it('không có flash (null hoặc catalog cũ không gửi trường): giá thường', () => {
+    expect(effectiveUnitPrice(snapshot(null), 1, NOW)).toEqual({
+      unitPrice: 159_000,
+      flashSaleItemId: null,
+      limitExceeded: false,
+      perOrderLimit: null,
+    });
+    expect(effectiveUnitPrice(snapshot(undefined), 1, NOW).unitPrice).toBe(159_000);
+  });
+
+  it('số lượng vượt giới hạn mỗi đơn: báo limitExceeded, không tự tính giá flash', () => {
+    expect(effectiveUnitPrice(snapshot(flash()), 3, NOW)).toMatchObject({
+      unitPrice: 159_000,
+      flashSaleItemId: null,
+      limitExceeded: true,
+      perOrderLimit: 2,
+    });
+  });
+
+  it('còn suất ít hơn số lượng: cả dòng tính giá thường (không chia nửa flash nửa thường)', () => {
+    expect(effectiveUnitPrice(snapshot(flash({ remaining: 1 })), 2, NOW)).toMatchObject({
+      unitPrice: 159_000,
+      flashSaleItemId: null,
+      limitExceeded: false,
+    });
+  });
+
+  it('hết suất: giá thường, không xét giới hạn mỗi đơn', () => {
+    expect(effectiveUnitPrice(snapshot(flash({ remaining: 0 })), 5, NOW)).toMatchObject({
+      unitPrice: 159_000,
+      limitExceeded: false,
+    });
+  });
+
+  it('đã qua giờ kết thúc: giá thường ngay', () => {
+    expect(effectiveUnitPrice(snapshot(flash({ endsAt: NOW.toISOString() })), 1, NOW).unitPrice).toBe(159_000);
+  });
+
+  it('giá flash không thấp hơn giá thường (quy tắc 8): giá thường', () => {
+    expect(effectiveUnitPrice(snapshot(flash({ flashPrice: 159_000 })), 1, NOW).flashSaleItemId).toBeNull();
   });
 });
 

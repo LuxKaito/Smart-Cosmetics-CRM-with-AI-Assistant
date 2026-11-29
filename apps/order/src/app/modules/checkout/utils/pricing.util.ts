@@ -1,4 +1,5 @@
 import { ShopSettingsDto } from '@common/interfaces/gateway/settings/settings.dto';
+import { ProductSnapshotTcpResponse } from '@common/interfaces/tcp/contracts/catalog.contract';
 import { removeDiacritics } from '@common/utils/string.util';
 
 /**
@@ -17,11 +18,14 @@ export interface PricingLineInput {
   name: string;
   image: string | null;
   quantity: number;
-  /** Giá bán hiện tại. */
+  /** Giá bán THƯỜNG hiện tại (kể cả khi dòng hưởng giá flash). */
   salePrice: number;
   originalPrice: number | null;
   /** Giá lúc bỏ vào giỏ. */
   priceSnapshot: number;
+  /** Có khi dòng hưởng giá flash (xem `effectiveUnitPrice`); đi kèm `flashPrice`. */
+  flashSaleItemId?: string;
+  flashPrice?: number;
 }
 
 export interface PricedLine {
@@ -36,7 +40,59 @@ export interface PricedLine {
   lineDiscount: number;
   priceSnapshot: number;
   priceChanged: boolean;
+  /** Dòng hưởng giá flash: saga đặt hàng gửi khoá này sang catalog để trừ suất lúc giữ hàng. */
+  flashSaleItemId?: string;
 }
+
+/** Giá một dòng được hưởng theo ảnh chụp sản phẩm của catalog (quy tắc 3, 4, 8 của kế hoạch flash sale). */
+export interface EffectiveUnitPrice {
+  /** Đơn giá tính tiền: giá flash khi dòng hưởng flash, ngược lại giá bán thường. */
+  unitPrice: number;
+  /** Khoá dòng flash khi dòng hưởng giá flash; null khi tính giá thường. */
+  flashSaleItemId: string | null;
+  /**
+   * Số lượng vượt giới hạn mỗi đơn của dòng flash (vẫn còn suất): tóm tắt thanh toán và đặt hàng báo lỗi
+   * FLASH_SALE_LIMIT_EXCEEDED; giỏ hàng chỉ hiện giá thường để khách còn sửa được số lượng.
+   */
+  limitExceeded: boolean;
+  /** Giới hạn mỗi đơn của dòng flash đang chạy; null khi sản phẩm không có flash. */
+  perOrderLimit: number | null;
+}
+
+/**
+ * MỘT hàm quyết định giá cho giỏ hàng, tóm tắt thanh toán và tạo đơn, để ba nơi không bao giờ lệch nhau.
+ * Không ném lỗi (giỏ hàng phải xem được kể cả khi vượt giới hạn); bên tính tiền tự báo lỗi khi `limitExceeded`.
+ *
+ * - Không có flash, hoặc catalog đã báo flash nhưng đồng hồ ở đây đã qua `endsAt`: giá thường.
+ * - Hết suất: giá thường, không xét giới hạn (dòng không còn là flash).
+ * - Số lượng > giới hạn mỗi đơn: `limitExceeded`, giá thường.
+ * - Còn suất ít hơn số lượng: giá thường (không chia nửa flash nửa thường).
+ * - Giá flash không thấp hơn giá thường (catalog đã lọc, kiểm lại cho chắc): giá thường.
+ */
+export const effectiveUnitPrice = (
+  product: Pick<ProductSnapshotTcpResponse, 'salePrice' | 'flashSale'>,
+  quantity: number,
+  now: Date = new Date(),
+): EffectiveUnitPrice => {
+  const regular: EffectiveUnitPrice = {
+    unitPrice: product.salePrice,
+    flashSaleItemId: null,
+    limitExceeded: false,
+    perOrderLimit: null,
+  };
+  const flash = product.flashSale;
+  if (!flash) return regular;
+
+  const endsAt = new Date(flash.endsAt).getTime();
+  if (!Number.isFinite(endsAt) || endsAt <= now.getTime()) return regular;
+  if (!(flash.flashPrice > 0 && flash.flashPrice < product.salePrice)) return regular;
+  if (flash.remaining <= 0) return regular;
+
+  const withLimit = { ...regular, perOrderLimit: flash.perOrderLimit };
+  if (quantity > flash.perOrderLimit) return { ...withLimit, limitExceeded: true };
+  if (flash.remaining < quantity) return withLimit;
+  return { ...withLimit, unitPrice: flash.flashPrice, flashSaleItemId: flash.itemId };
+};
 
 export interface PricedCart {
   items: PricedLine[];
@@ -67,20 +123,26 @@ export const priceLines = (lines: PricingLineInput[]): PricedCart => {
   const items = lines.map((line): PricedLine => {
     // Giá gốc trong dữ liệu có thể trống hoặc thấp hơn giá bán; khi đó coi như không giảm giá.
     const originalUnitPrice = Math.max(line.salePrice, line.originalPrice ?? line.salePrice);
-    const lineTotal = line.salePrice * line.quantity;
+    // Dòng flash: đơn giá là giá flash, phần chênh với giá gốc (hoặc giá thường) tính vào giảm giá sản phẩm. Voucher
+    // vẫn tính trên tiền hàng sau giảm như mọi dòng khác (quy tắc 9).
+    const isFlash = !!line.flashSaleItemId && typeof line.flashPrice === 'number';
+    const unitPrice = isFlash ? (line.flashPrice as number) : line.salePrice;
+    const lineTotal = unitPrice * line.quantity;
     const lineOriginalTotal = originalUnitPrice * line.quantity;
     return {
       productId: line.productCode,
       name: line.name,
       image: line.image,
       quantity: line.quantity,
-      unitPrice: line.salePrice,
+      unitPrice,
       originalUnitPrice,
       lineTotal,
       lineOriginalTotal,
       lineDiscount: lineOriginalTotal - lineTotal,
       priceSnapshot: line.priceSnapshot,
+      // So với giá THƯỜNG: giá trong giỏ được chụp theo giá thường, nên dòng flash không bị báo "giá đã đổi".
       priceChanged: line.priceSnapshot !== line.salePrice,
+      ...(isFlash ? { flashSaleItemId: line.flashSaleItemId } : {}),
     };
   });
 

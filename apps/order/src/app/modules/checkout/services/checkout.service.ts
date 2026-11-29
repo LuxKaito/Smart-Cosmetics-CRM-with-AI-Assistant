@@ -12,11 +12,16 @@ import { CheckoutPaymentMethod, enabledPaymentMethods } from '../utils/payment-m
 import {
   calculateShipping,
   calculateTotal,
+  effectiveUnitPrice,
   PricedCart,
+  PricedLine,
   priceLines,
   PricingLineInput,
   ShippingQuote,
 } from '../utils/pricing.util';
+
+/** Dòng của tóm tắt thanh toán: bỏ khoá dòng flash (chỉ dùng nội bộ), thêm cờ để frontend gắn nhãn "Flash sale". */
+export const toSummaryItem = ({ flashSaleItemId, ...item }: PricedLine) => ({ ...item, flash_sale: !!flashSaleItemId });
 
 /** Kết quả tính tiền của giỏ hiện tại; tóm tắt thanh toán và đặt hàng cùng dùng một kết quả này. */
 export interface CheckoutCalculation {
@@ -52,7 +57,7 @@ export class CheckoutService {
 
     return {
       cartId: result.cart.id,
-      items: result.priced.items,
+      items: result.priced.items.map(toSummaryItem),
       subtotal: result.priced.subtotal,
       discount: result.priced.itemDiscount + result.voucherDiscount,
       itemDiscount: result.priced.itemDiscount,
@@ -86,6 +91,7 @@ export class CheckoutService {
       processId,
     );
 
+    const now = new Date();
     const lines = cart.items.map((item): PricingLineInput => {
       const product = products.get(item.productCode);
       if (!product || !product.isActive) {
@@ -101,6 +107,14 @@ export class CheckoutService {
           available: product.stockQuantity,
         });
       }
+      // Cùng hàm với giỏ hàng; ở đây vượt giới hạn mỗi đơn là lỗi (quy tắc 4), không lặng lẽ tính giá thường.
+      const price = effectiveUnitPrice(product, item.quantity, now);
+      if (price.limitExceeded) {
+        throw rpcError(ERROR_CODE.FLASH_SALE_LIMIT_EXCEEDED, HttpStatus.BAD_REQUEST, {
+          productCode: product.code,
+          limit: price.perOrderLimit,
+        });
+      }
       return {
         productCode: product.code,
         name: product.name,
@@ -109,6 +123,7 @@ export class CheckoutService {
         salePrice: product.salePrice,
         originalPrice: product.originalPrice,
         priceSnapshot: item.priceSnapshot,
+        ...(price.flashSaleItemId ? { flashSaleItemId: price.flashSaleItemId, flashPrice: price.unitPrice } : {}),
       };
     });
 

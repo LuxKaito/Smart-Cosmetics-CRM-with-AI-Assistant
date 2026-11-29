@@ -77,7 +77,12 @@ export class OrderService implements OnModuleInit {
       customerCode: request.customerCode,
       cartId: calculation.cart.id,
       paymentMethod: request.paymentMethod,
-      items: calculation.priced.items.map((item) => ({ productCode: item.productId, quantity: item.quantity })),
+      // Dòng flash mang khoá dòng flash sang bước giữ hàng: catalog trừ suất trong cùng transaction (quy tắc 5).
+      items: calculation.priced.items.map((item) => ({
+        productCode: item.productId,
+        quantity: item.quantity,
+        ...(item.flashSaleItemId ? { flashSaleItemId: item.flashSaleItemId } : {}),
+      })),
     };
     const result = await this.orchestrator.execute(
       this.placeSaga.definition({

@@ -42,6 +42,7 @@ npx nx run user-access:seed       # vai trò, quyền, admin, nhân viên, 400 k
 npx nx run order:seed             # 1429 đơn lịch sử DH000001…DH001429
 npx nx run catalog:seed-sales     # số đã bán (trước khi lên web + đơn) và điểm đánh giá
 npx nx run catalog:seed-content   # bài viết, banner
+npx nx run catalog:seed-flash-sale # đợt flash sale mẫu FS-DEMO: 12 sản phẩm, từ đầu giờ hiện tại tới +3 ngày (cần catalog đã chạy một lần để có bảng)
 ```
 
 Các lệnh nạp chạy lại nhiều lần không sinh trùng và không phát sự kiện Kafka (chatbot đã có sẵn các dòng này).

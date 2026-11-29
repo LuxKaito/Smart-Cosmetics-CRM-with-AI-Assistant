@@ -61,6 +61,8 @@ describe('toCartDto', () => {
       productNameSnapshot: 'Tên hiện tại',
       imageSnapshot: 'new.jpg',
       selectedVariant: null,
+      flash_sale: false,
+      flash_sale_limit: null,
     });
   });
 
@@ -83,6 +85,46 @@ describe('toCartDto', () => {
       priceSnapshot: 100_000,
       productNameSnapshot: 'Tên lúc bỏ vào giỏ',
       productId: { stock: 2, isActive: true, sale_price: 100_000 },
+    });
+  });
+
+  describe('flash sale (cùng hàm giá với thanh toán)', () => {
+    const flashSale = (overrides = {}) => ({
+      itemId: '12',
+      flashPrice: 60_000,
+      remaining: 10,
+      perOrderLimit: 2,
+      endsAt: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
+      ...overrides,
+    });
+
+    it('dòng hưởng giá flash: giá là giá flash, giá gạch là giá gốc, gắn cờ flash_sale', () => {
+      const dto = toCartDto(cart([item()]), new Map([['SP000001', product({ flashSale: flashSale() })]]));
+
+      expect(dto.items[0]).toMatchObject({
+        priceSnapshot: 60_000,
+        productId: { price: 60_000, sale_price: 60_000, original_price: 120_000 },
+        flash_sale: true,
+        flash_sale_limit: 2,
+      });
+    });
+
+    it('không có giá gốc: giá gạch là giá thường', () => {
+      const dto = toCartDto(
+        cart([item()]),
+        new Map([['SP000001', product({ originalPrice: null, flashSale: flashSale() })]]),
+      );
+
+      expect(dto.items[0].productId).toMatchObject({ sale_price: 60_000, original_price: 90_000 });
+    });
+
+    it('vượt giới hạn mỗi đơn: giỏ vẫn xem được, hiện giá thường, flash_sale false, báo giới hạn', () => {
+      const dto = toCartDto(
+        cart([item({ quantity: 3 })]),
+        new Map([['SP000001', product({ flashSale: flashSale() })]]),
+      );
+
+      expect(dto.items[0]).toMatchObject({ priceSnapshot: 90_000, flash_sale: false, flash_sale_limit: 2 });
     });
   });
 });

@@ -65,3 +65,30 @@ describe('OrderService.create: phương thức thanh toán theo Cài đặt', ()
     expect(checkoutService.calculate).not.toHaveBeenCalled();
   });
 });
+
+describe('OrderService.create: dòng flash sale', () => {
+  it('saga mang flashSaleItemId của dòng hưởng giá flash sang bước giữ hàng; dòng giá thường không có khoá này', async () => {
+    const { service, orchestrator, checkoutService } = setup([PAYMENT_METHOD.COD]);
+    checkoutService.calculate.mockResolvedValue({
+      paymentMethods: [PAYMENT_METHOD.COD],
+      cart: { id: '7' },
+      priced: {
+        items: [
+          { productId: 'SP000001', quantity: 2, flashSaleItemId: '12' },
+          { productId: 'SP000002', quantity: 1 },
+        ],
+      },
+    });
+    const failure = new RpcException({ code: 'FLASH_SALE_UNAVAILABLE', statusCode: 409 });
+    orchestrator.execute.mockResolvedValue({ status: 'COMPENSATED', error: failure });
+
+    const error = await service.create(request(PAYMENT_METHOD.COD)).catch((caught: RpcException) => caught);
+
+    expect(orchestrator.execute.mock.calls[0][1].items).toEqual([
+      { productCode: 'SP000001', quantity: 2, flashSaleItemId: '12' },
+      { productCode: 'SP000002', quantity: 1 },
+    ]);
+    // Hết suất lúc giữ hàng: lỗi của catalog trả nguyên cho khách (saga đã hoàn tác).
+    expect(error).toBe(failure);
+  });
+});
