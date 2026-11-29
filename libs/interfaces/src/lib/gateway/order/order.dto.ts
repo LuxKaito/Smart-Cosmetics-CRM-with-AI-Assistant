@@ -1,6 +1,9 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import {
+  ArrayMaxSize,
+  ArrayNotEmpty,
+  IsArray,
   IsBoolean,
   IsDateString,
   IsIn,
@@ -33,6 +36,18 @@ import { PaginationDto } from '../product/product.dto';
 
 const trim = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value);
 const upper = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim().toUpperCase() : value);
+/** Tham số query nhiều giá trị: "A,b" hoặc lặp tham số (?x=A&x=b) → ["A", "B"]; bỏ phần rỗng, trùng. */
+const toUpperList = ({ value }: { value: unknown }) => {
+  if (value === undefined || value === null) return value;
+  const parts = (Array.isArray(value) ? value : [value]).flatMap((part) =>
+    typeof part === 'string' ? part.split(',') : [part],
+  );
+  return [
+    ...new Set(
+      parts.map((part) => (typeof part === 'string' ? part.trim().toUpperCase() : part)).filter((part) => part !== ''),
+    ),
+  ];
+};
 
 /** Địa chỉ giao hàng, được chụp lại vào đơn lúc đặt. */
 export class ShippingAddressDto {
@@ -396,11 +411,19 @@ export class StaffOrderListQueryDto {
   @IsIn(Object.values(PAYMENT_METHOD))
   paymentMethod?: PAYMENT_METHOD;
 
-  @ApiPropertyOptional({ enum: PAYMENT_STATUS })
+  @ApiPropertyOptional({
+    enum: PAYMENT_STATUS,
+    isArray: true,
+    description:
+      'Một hoặc nhiều trạng thái thanh toán, cách nhau bằng dấu phẩy (hoặc lặp tham số); vd "Chưa thanh toán" = UNPAID,PENDING',
+  })
   @IsOptional()
-  @Transform(upper)
-  @IsIn(Object.values(PAYMENT_STATUS))
-  paymentStatus?: PAYMENT_STATUS;
+  @Transform(toUpperList)
+  @IsArray()
+  @ArrayNotEmpty()
+  @ArrayMaxSize(Object.values(PAYMENT_STATUS).length)
+  @IsIn(Object.values(PAYMENT_STATUS), { each: true })
+  paymentStatus?: PAYMENT_STATUS[];
 
   @ApiPropertyOptional({ description: 'Từ ngày (yyyy-mm-dd hoặc ISO), tính theo giờ Việt Nam' })
   @IsOptional()
