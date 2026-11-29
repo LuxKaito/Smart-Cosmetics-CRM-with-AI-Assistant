@@ -1,7 +1,13 @@
 // Chạy: node --test tools/seed
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { applyCategoryRules, assignCodes, buildCategoryTree, importedStats } = require('./catalog-products');
+const {
+  applyCategoryRules,
+  assignCodes,
+  buildCategoryTree,
+  importedStats,
+  variantStockBySource,
+} = require('./catalog-products');
 
 const row = (level3, level4) => ({
   category_level_1: 'Sức Khỏe - Làm Đẹp',
@@ -76,4 +82,17 @@ test('applyCategoryRules: mặt nạ đất sét / bùn trong "Mặt Nạ Rửa"
     rows.map((row) => row.category_level_4),
     ['Mặt Nạ Đất Sét', 'Mặt Nạ Đất Sét', 'Mặt Nạ Rửa', 'Sữa Rửa Mặt'],
   );
+});
+
+test('variantStockBySource: tồn kho sản phẩm = tổng tồn kho các biến thể (số âm tính là 0); sản phẩm không có biến thể thì không có', () => {
+  const totals = variantStockBySource([
+    { source_product_id: 11, variant_title: '15ml', inventory_quantity: 4 },
+    { source_product_id: '11', variant_title: '50ml', inventory_quantity: '68' },
+    { source_product_id: 12, variant_title: 'Tester', inventory_quantity: -3 },
+    { source_product_id: 13, variant_title: '  ', inventory_quantity: 9 },
+  ]);
+  assert.equal(totals.get('11'), 72);
+  assert.equal(totals.get('12'), 0);
+  // Biến thể không có tên không được nạp nên không tính.
+  assert.equal(totals.has('13'), false);
 });

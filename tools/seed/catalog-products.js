@@ -6,6 +6,10 @@
  *
  * Yêu cầu: PostgreSQL đang chạy và dịch vụ catalog đã khởi động ít nhất một lần (để tạo bảng).
  * Chạy lại nhiều lần không sinh dữ liệu trùng: mọi thứ ghi theo kiểu "có thì cập nhật, chưa có thì thêm".
+ *
+ * Biến thể là đơn vị bán: tồn kho sản phẩm = tổng tồn kho các biến thể. Chạy lại giữ nguyên khoá chính và tồn kho của
+ * biến thể đã có (giỏ, đơn, flash sale, bản ghi giữ hàng trỏ tới khoá này), chỉ cập nhật giá, sku, ảnh theo tên biến thể;
+ * biến thể mới thì thêm; biến thể không còn trong tệp nguồn thì xoá nếu chưa có đơn hay flash sale nào trỏ tới.
  */
 const fs = require('node:fs');
 const path = require('node:path');
@@ -13,6 +17,10 @@ const ExcelJS = require('exceljs');
 const { Client } = require('pg');
 const { assignCategorySlugs, assignProductSlugs, slugify } = require('./slug-rules');
 const { cleanStoreText } = require('./rebrand');
+const { duplicateKey } = require('./variants-sellable');
+
+/** Khoá so tên biến thể trong SQL, cùng quy tắc với `duplicateKey` (chữ thường, chỉ giữ chữ và số). */
+const TITLE_KEY = (alias) => `regexp_replace(lower(${alias}.title), '[^[:alnum:]]+', '', 'g')`;
 
 const ROOT = path.resolve(__dirname, '..', '..');
 const DEFAULT_SEED_DIR = path.resolve(ROOT, '..', 'smart-cosmetics-chatbot', 'data', 'seed');
@@ -31,6 +39,20 @@ const toInt = (value) => {
   if (value === null || value === undefined || value === '') return null;
   const number = Number(String(value).replace(/[^\d.-]/g, ''));
   return Number.isFinite(number) ? Math.round(number) : null;
+};
+
+/**
+ * Tổng tồn kho các biến thể theo `source_product_id` (chỉ biến thể có tên, giống lúc nạp); số âm tính là 0. Sản phẩm có
+ * biến thể thì tồn kho sản phẩm là con số này.
+ */
+const variantStockBySource = (variants) => {
+  const totals = new Map();
+  for (const variant of variants ?? []) {
+    if (!cleanText(variant?.variant_title)) continue;
+    const key = String(variant.source_product_id);
+    totals.set(key, (totals.get(key) ?? 0) + Math.max(0, toInt(variant.inventory_quantity) ?? 0));
+  }
+  return totals;
 };
 
 /**
@@ -315,6 +337,7 @@ const main = async () => {
     ];
     // Slug theo quy tắc chung (slug-rules.js): slugify(tên), trùng thì -2, -3… theo thứ tự mã SP.
     const productSlugs = assignProductSlugs(products.map((row) => ({ code: row.code, name: row.product_name_vn })));
+    const stockBySource = variantStockBySource(variants);
     const productRows = products.map((row, index) => [
       row.code,
       row.product_name_vn,
@@ -324,7 +347,8 @@ const main = async () => {
       categoryIds.get(slugByKey.get(leafKeys[index])) ?? null,
       toInt(row.sale_price) ?? 0,
       toInt(row.original_price),
-      toInt(row.stock_quantity) ?? 0,
+      // Sản phẩm có biến thể: tổng tồn kho biến thể (chỉ dùng khi thêm mới; chạy lại thì bước 5 tính lại từ database).
+      stockBySource.get(String(row.source_product_id)) ?? toInt(row.stock_quantity) ?? 0,
       toInt(row.sold_count) ?? 0,
       ...importedStats(row).slice(1),
       ...importedStats(row),
@@ -358,7 +382,6 @@ const main = async () => {
     await client.query('DELETE FROM product_images WHERE product_id = ANY($1::bigint[]) AND public_id IS NULL', [
       seededIds,
     ]);
-    await client.query('DELETE FROM product_variants WHERE product_id = ANY($1::bigint[])', [seededIds]);
 
     const skinTypeLinks = products.flatMap((row) =>
       [...new Set(skinTypesOf(row))].map((name) => [productIds.get(row.code), skinTypeIds.get(name)]),
@@ -388,12 +411,68 @@ const main = async () => {
         toInt(variant.original_price),
         Math.max(0, toInt(variant.inventory_quantity) ?? 0),
         cleanText(variant.image_url),
-      ]);
+      ])
+      // Một sản phẩm không có hai biến thể trùng tên (bỏ qua hoa thường, khoảng trắng, dấu câu; chỉ mục
+      // UQ_product_variants_product_title, tools/seed/variants-sellable.js): dữ liệu nguồn trùng thì giữ dòng đầu.
+      .filter(
+        (row, index, rows) =>
+          rows.findIndex((other) => other[0] === row[0] && duplicateKey(other[1]) === duplicateKey(row[1])) === index,
+      );
+    // Ghép theo (sản phẩm, tên biến thể) để giữ khoá chính và tồn kho của biến thể đã có.
+    await client.query(
+      `CREATE TEMP TABLE seed_variants (product_id bigint, title varchar(255), sku varchar(80), sale_price int,
+         original_price int, stock_quantity int, image_url varchar(1000)) ON COMMIT DROP`,
+    );
     await insertRows(
       client,
-      'product_variants',
+      'seed_variants',
       ['product_id', 'title', 'sku', 'sale_price', 'original_price', 'stock_quantity', 'image_url'],
       variantRows,
+    );
+    const updatedVariants = await client.query(
+      `UPDATE product_variants v
+          SET sku = s.sku, sale_price = s.sale_price, original_price = s.original_price, image_url = s.image_url,
+              updated_at = now()
+         FROM seed_variants s
+        WHERE v.product_id = s.product_id AND ${TITLE_KEY('v')} = ${TITLE_KEY('s')}
+          AND (v.sku, v.sale_price, v.original_price, v.image_url) IS DISTINCT FROM (s.sku, s.sale_price, s.original_price, s.image_url)`,
+    );
+    const insertedVariants = await client.query(
+      `INSERT INTO product_variants (product_id, title, sku, sale_price, original_price, stock_quantity, image_url)
+       SELECT s.product_id, s.title, s.sku, s.sale_price, s.original_price, s.stock_quantity, s.image_url
+         FROM seed_variants s
+        WHERE NOT EXISTS (SELECT 1 FROM product_variants v WHERE v.product_id = s.product_id
+                             AND ${TITLE_KEY('v')} = ${TITLE_KEY('s')})`,
+    );
+    // Cột variant_id có từ khi bán theo biến thể; database cũ chưa khởi động catalog bản mới thì chưa có.
+    const referenceColumns = (
+      await client.query(
+        `SELECT table_name FROM information_schema.columns
+          WHERE column_name = 'variant_id' AND table_name IN ('stock_reservations', 'flash_sale_items')`,
+      )
+    ).rows.map((row) => row.table_name);
+    const notReferenced = referenceColumns
+      .map((table) => `AND NOT EXISTS (SELECT 1 FROM ${table} r WHERE r.variant_id = v.id)`)
+      .join(' ');
+    const removedVariants = await client.query(
+      `DELETE FROM product_variants v
+        WHERE v.product_id = ANY($1::bigint[])
+          AND NOT EXISTS (SELECT 1 FROM seed_variants s WHERE s.product_id = v.product_id
+                           AND ${TITLE_KEY('s')} = ${TITLE_KEY('v')})
+          ${notReferenced}`,
+      [seededIds],
+    );
+    // Tồn kho sản phẩm = tổng tồn kho biến thể (biến thể là nơi giữ tồn kho thật).
+    const restocked = await client.query(
+      `UPDATE products p SET stock_quantity = t.total, updated_at = now()
+         FROM (SELECT product_id, sum(stock_quantity)::int AS total FROM product_variants
+                WHERE product_id = ANY($1::bigint[]) GROUP BY product_id) t
+        WHERE p.id = t.product_id AND p.stock_quantity <> t.total`,
+      [seededIds],
+    );
+    console.log(
+      `Biến thể: ${insertedVariants.rowCount} thêm, ${updatedVariants.rowCount} cập nhật giá/sku/ảnh, ` +
+        `${removedVariants.rowCount} xoá; ${restocked.rowCount} sản phẩm đặt lại tồn kho = tổng biến thể.`,
     );
 
     await client.query('COMMIT');
@@ -423,6 +502,7 @@ module.exports = {
   cleanText,
   importedStats,
   readProducts,
+  variantStockBySource,
   rebrandRow,
   slugify,
   DEFAULT_SEED_DIR,
