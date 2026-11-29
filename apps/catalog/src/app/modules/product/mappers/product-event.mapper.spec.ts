@@ -38,6 +38,7 @@ describe('toProductUpsertedEvent', () => {
       origin: 'Trung Quốc',
       categoryGroup: 'Trang Điểm',
       category: 'Tạo Khối',
+      categoryLevels: ['Sức Khỏe - Làm Đẹp', 'Trang Điểm', 'Trang Điểm Mặt', 'Tạo Khối'],
       skinType: 'Da dầu/Hỗn hợp dầu, Da nhạy cảm',
       salePrice: 245000,
       originalPrice: 350000,

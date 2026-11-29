@@ -50,6 +50,11 @@ export interface ProductUpsertedEvent {
   categoryGroup: string | null;
   /** Danh mục sâu nhất. */
   category: string | null;
+  /**
+   * Tên các cấp danh mục từ cấp 1 tới cấp sâu nhất (tối đa 4) của cây danh mục cửa hàng. Chatbot lưu nguyên vào
+   * category_level_1..4; trường mới nên bên phát cũ có thể không gửi.
+   */
+  categoryLevels?: string[];
   skinType: string | null;
   salePrice: number;
   originalPrice: number | null;

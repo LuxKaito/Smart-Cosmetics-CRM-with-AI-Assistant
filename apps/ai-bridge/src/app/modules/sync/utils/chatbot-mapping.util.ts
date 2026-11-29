@@ -213,6 +213,11 @@ export interface ChatbotProductRow {
   origin: string | null;
   category_group: string | null;
   category: string | null;
+  /**
+   * Cây danh mục của cửa hàng, cấp 1–4. `undefined` khi sự kiện không mang (bên phát cũ): giữ nguyên giá trị đang có.
+   * Khác `category` / `category_group` (phân loại riêng của chatbot), bốn cột này là bản sao nguyên văn của catalog.
+   */
+  category_levels?: [string | null, string | null, string | null, string | null];
   skin_type: string | null;
   sale_price: number;
   original_price: number | null;
@@ -246,6 +251,9 @@ export const toChatbotProduct = (event: ProductUpsertedEvent, frontendUrl: strin
     origin: text(event.origin),
     category_group: text(event.categoryGroup),
     category: text(event.category),
+    category_levels: Array.isArray(event.categoryLevels)
+      ? ([0, 1, 2, 3].map((level) => text(event.categoryLevels?.[level])) as ChatbotProductRow['category_levels'])
+      : undefined,
     skin_type: text(event.skinType),
     sale_price: money(event.salePrice),
     original_price:

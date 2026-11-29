@@ -292,6 +292,18 @@ describe('toChatbotProduct', () => {
     expect(toChatbotProduct({ ...event, code: 'P1' }, FRONTEND)).toBeNull();
     expect(toChatbotProduct({ ...event, name: '' }, FRONTEND)).toBeNull();
   });
+
+  it('cây danh mục cửa hàng chép nguyên sang category_level_1..4; sự kiện cũ không mang thì để undefined (giữ nguyên)', () => {
+    const levels = ['Sức Khỏe - Làm Đẹp', 'Chăm Sóc Da Mặt', 'Mặt Nạ', 'Mặt Nạ Đất Sét'];
+    expect(toChatbotProduct({ ...event, categoryLevels: levels }, FRONTEND)?.category_levels).toEqual(levels);
+    expect(toChatbotProduct({ ...event, categoryLevels: ['Nước Hoa', ' '] }, FRONTEND)?.category_levels).toEqual([
+      'Nước Hoa',
+      null,
+      null,
+      null,
+    ]);
+    expect(toChatbotProduct({ ...event, categoryLevels: undefined }, FRONTEND)?.category_levels).toBeUndefined();
+  });
 });
 
 describe('tierOf', () => {

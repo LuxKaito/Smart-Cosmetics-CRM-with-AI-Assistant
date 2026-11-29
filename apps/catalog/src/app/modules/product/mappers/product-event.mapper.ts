@@ -19,6 +19,7 @@ export const toProductUpsertedEvent = (product: Product, categoryChain: string[]
     origin: product.origin,
     categoryGroup: categoryChain[1] ?? categoryChain[0] ?? null,
     category: categoryChain[categoryChain.length - 1] ?? null,
+    categoryLevels: categoryChain.slice(0, 4),
     skinType: skinTypes.length > 0 ? skinTypes.join(', ') : null,
     salePrice: product.salePrice,
     originalPrice: product.originalPrice,
