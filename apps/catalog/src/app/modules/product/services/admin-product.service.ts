@@ -20,7 +20,8 @@ import { toProductResponse } from '../mappers/product.mapper';
 import { LookupRepository } from '../repositories/lookup.repository';
 import { ProductRepository } from '../repositories/product.repository';
 import { CategoryIndex } from '../utils/category-index';
-import { NormalizedProductInput, normalizeProductInput, productSlugBase } from '../utils/product-input.util';
+import { categorySlugBase, firstFreeSlug, productSlugBase, slugMatchesBase } from '../utils/catalog-slug.util';
+import { NormalizedProductInput, normalizeProductInput } from '../utils/product-input.util';
 import {
   clampLimit,
   clampPage,
@@ -98,7 +99,9 @@ export class AdminProductService {
     ]);
 
     return {
-      items: products.map((product) => toProductResponse(product, index.chainOf(product.categoryId))),
+      items: products.map((product) =>
+        toProductResponse(product, index.chainOf(product.categoryId), index.slugChainOf(product.categoryId)),
+      ),
       pagination: toPagination(page, limit, total),
       stats,
       filters: { categories: index.summary().categories, brands },
@@ -114,7 +117,9 @@ export class AdminProductService {
 
   private async toResponse(product: Product): Promise<AdminProductResponseDto> {
     const index = await this.categoryService.getIndex();
-    return { product: toProductResponse(product, index.chainOf(product.categoryId)) };
+    return {
+      product: toProductResponse(product, index.chainOf(product.categoryId), index.slugChainOf(product.categoryId)),
+    };
   }
 
   async getOptions(): Promise<AdminProductOptionsResponseDto> {
@@ -134,7 +139,7 @@ export class AdminProductService {
       const brandId = await this.resolveBrandId(manager, value.brand ?? null);
       const categoryId = (await this.resolveCategoryId(manager, value.categoryPath, null)) ?? null;
       const code = await this.productCodeService.next(manager);
-      const slug = await this.resolveSlug(manager, value, code, null);
+      const slug = await this.resolveSlug(manager, value, { code, id: null, slug: null });
 
       const id = insertedId(
         await manager.insert(Product, {
@@ -183,9 +188,14 @@ export class AdminProductService {
       if (value.brand !== undefined) patch.brandId = await this.resolveBrandId(manager, value.brand);
       const categoryId = await this.resolveCategoryId(manager, value.categoryPath, product.categoryId);
       if (categoryId !== undefined) patch.categoryId = categoryId;
-      // Slug chỉ đổi khi người quản trị tự gõ slug mới; đổi tên không đổi slug để đường dẫn cũ còn dùng được.
-      if (value.slug && value.slug !== product.slug)
-        patch.slug = await this.resolveSlug(manager, value, code, product.id);
+      // Form sửa luôn gửi lại slug đang có: slug gửi lên khác slug hiện tại mới là người quản trị tự gõ slug mới.
+      // Còn lại, đổi tên thì slug đổi theo tên (slug cũ không giữ; link theo mã SP vẫn chuyển hướng tới slug mới).
+      const slug = await this.resolveSlug(
+        manager,
+        { ...value, slug: value.slug && value.slug !== product.slug ? value.slug : undefined },
+        product,
+      );
+      if (slug !== product.slug) patch.slug = slug;
 
       if (Object.keys(patch).length > 0) await manager.update(Product, product.id, patch);
       if (value.images) await this.saveImages(manager, product.id, value.images, value.replaceImages === true);
@@ -305,9 +315,10 @@ export class AdminProductService {
 
     let parent = node ? await manager.findOneByOrFail(Category, { id: node.id }) : null;
     for (const name of missing) {
-      const base = [parent?.slug, slugify(name) || 'danh-muc'].filter(Boolean).join('-').slice(0, 240);
-      let slug = base;
-      for (let n = 2; await manager.existsBy(Category, { slug }); n += 1) slug = `${base}-${n}`;
+      // Cùng quy tắc với dữ liệu nạp sẵn và lệnh chuyển slug (tools/seed/slug-rules.js).
+      const slug = await firstFreeSlug(categorySlugBase(name, parent?.slug ?? null), (candidate) =>
+        manager.existsBy(Category, { slug: candidate }),
+      );
 
       const [{ next }] = await manager.query('SELECT coalesce(max(sort_order), 0) + 1 AS next FROM categories');
       const id = insertedId(
@@ -327,32 +338,51 @@ export class AdminProductService {
   /** Đọc cây danh mục ngay trong transaction (không dùng bản cache) để thấy cả danh mục vừa tạo. */
   private async loadCategoryIndex(manager: EntityManager): Promise<CategoryIndex> {
     const categories = await manager.find(Category, {
-      select: { id: true, parentId: true, name: true, level: true, sortOrder: true },
+      select: { id: true, parentId: true, name: true, slug: true, level: true, sortOrder: true },
     });
     return new CategoryIndex(
-      categories.map(({ id, parentId, name, level, sortOrder }) => ({ id, parentId, name, level, sortOrder })),
+      categories.map(({ id, parentId, name, slug, level, sortOrder }) => ({
+        id,
+        parentId,
+        name,
+        slug,
+        level,
+        sortOrder,
+      })),
     );
   }
 
   /**
-   * Slug tự gõ phải chưa có sản phẩm khác dùng. Slug tự sinh ghép từ tên, thương hiệu và mã SP; mã là duy nhất nên
-   * slug cũng duy nhất mà không cần dò, giống cách đặt slug của dữ liệu đã nạp.
+   * Slug của sản phẩm sau lần ghi này.
+   * - Slug tự gõ (`value.slug`): phải chưa có sản phẩm khác dùng.
+   * - Còn lại sinh từ tên (`slugify(tên)`, trùng thì -2, -3…; xem catalog-slug.util). Sửa mà không đổi tên, hoặc tên mới
+   *   ra cùng slug gốc, thì giữ slug đang có để link không đổi vô cớ.
+   *
+   * @param current sản phẩm đang sửa; khi thêm mới thì `id` và `slug` là null
    */
   private async resolveSlug(
     manager: EntityManager,
     value: NormalizedProductInput,
-    code: string,
-    productId: string | null,
+    current: { id: string | null; code: string; slug: string | null; name?: string },
   ): Promise<string> {
-    if (!value.slug) {
-      return [productSlugBase(value.name ?? '', value.brand ?? null), code.toLowerCase()].filter(Boolean).join('-');
+    const takenByOther = async (slug: string) => {
+      const owner = await manager.findOne(Product, { where: { slug }, select: { id: true } });
+      return Boolean(owner && owner.id !== current.id);
+    };
+
+    if (value.slug) {
+      if (await takenByOther(value.slug)) {
+        throw rpcError(ERROR_CODE.PRODUCT_SLUG_EXISTS, HttpStatus.CONFLICT, { slug: value.slug });
+      }
+      return value.slug;
     }
 
-    const owner = await manager.findOne(Product, { where: { slug: value.slug }, select: { id: true } });
-    if (owner && owner.id !== productId) {
-      throw rpcError(ERROR_CODE.PRODUCT_SLUG_EXISTS, HttpStatus.CONFLICT, { slug: value.slug });
-    }
-    return value.slug;
+    const name = value.name ?? current.name ?? '';
+    const base = productSlugBase(name, current.code);
+    // Form sửa gửi lại cả tên khi chỉ đổi giá: tên không đổi thì giữ slug (kể cả slug quản trị tự gõ trước đó).
+    const renamed = value.name !== undefined && value.name !== current.name;
+    if (current.slug && (!renamed || slugMatchesBase(current.slug, base))) return current.slug;
+    return firstFreeSlug(base, takenByOther);
   }
 
   /**

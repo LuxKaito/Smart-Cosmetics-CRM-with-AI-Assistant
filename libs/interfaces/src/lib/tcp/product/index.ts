@@ -10,6 +10,7 @@ import {
 } from '../../gateway/admin-product/admin-product.dto';
 import {
   CategorySummaryResponseDto,
+  CollectionResponseDto,
   ProductDetailResponseDto,
   ProductFiltersResponseDto,
   ProductListQueryDto,
@@ -26,6 +27,10 @@ export type ProductDetailTcpRequest = string;
 export type ProductDetailTcpResponse = ProductDetailResponseDto;
 
 export type CategorySummaryTcpResponse = CategorySummaryResponseDto;
+
+/** Slug danh mục, hoặc `all`. */
+export type CollectionGetTcpRequest = string;
+export type CollectionGetTcpResponse = CollectionResponseDto;
 
 export type ProductFiltersTcpResponse = ProductFiltersResponseDto;
 

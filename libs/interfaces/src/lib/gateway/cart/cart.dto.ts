@@ -35,6 +35,12 @@ export class CartProductDto {
   @ApiProperty({ description: 'Mã sản phẩm' })
   _id: string;
 
+  @ApiPropertyOptional({
+    nullable: true,
+    description: 'Slug trang sản phẩm (/products/{slug}); null khi catalog không trả lời (link dùng mã SP)',
+  })
+  slug: string | null;
+
   @ApiProperty()
   name: string;
 

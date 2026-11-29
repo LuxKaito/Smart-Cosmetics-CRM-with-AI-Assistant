@@ -1,4 +1,4 @@
-import { formatProductCode, normalizeProductInput, productCodeNumber, productSlugBase } from './product-input.util';
+import { formatProductCode, normalizeProductInput, productCodeNumber } from './product-input.util';
 
 const valid = { name: 'Kem Chống Nắng', sale_price: 250000, stock: 12 };
 
@@ -14,23 +14,6 @@ describe('mã sản phẩm', () => {
     expect(productCodeNumber('sp000010')).toBe(10);
     expect(productCodeNumber('KH0001')).toBeNull();
     expect(productCodeNumber('SPabc')).toBeNull();
-  });
-});
-
-describe('productSlugBase', () => {
-  it('sinh slug từ tên và thương hiệu, bỏ dấu', () => {
-    expect(productSlugBase('Kem Chống Nắng Anthelios', 'La Roche-Posay')).toBe(
-      'kem-chong-nang-anthelios-la-roche-posay',
-    );
-  });
-
-  it('không lặp thương hiệu khi tên đã chứa thương hiệu', () => {
-    expect(productSlugBase('Sữa Rửa Mặt Cocoon Bí Đao', 'Cocoon')).toBe('sua-rua-mat-cocoon-bi-dao');
-  });
-
-  it('không có thương hiệu thì chỉ dùng tên; tên không còn ký tự hợp lệ thì trả chuỗi rỗng', () => {
-    expect(productSlugBase('Son Kem', null)).toBe('son-kem');
-    expect(productSlugBase(' /// ', null)).toBe('');
   });
 });
 
@@ -146,6 +129,7 @@ describe('normalizeProductInput: tạo mới', () => {
     ['tồn kho âm', { ...valid, stock: -1 }, 'stock'],
     ['ảnh không phải đường dẫn', { ...valid, image_url: 'javascript:alert(1)' }, 'image'],
     ['slug có ký tự lạ', { ...valid, slug: 'Kem Chống Nắng' }, 'slug'],
+    ['slug có dạng mã SP', { ...valid, slug: 'sp000123' }, 'slug'],
     ['quá 4 cấp danh mục', { ...valid, categories: ['a', 'b', 'c', 'd', 'e'] }, 'categories'],
     ['isActive không phải boolean', { ...valid, isActive: 'yes' }, 'isActive'],
   ])('báo lỗi khi %s', (_label, payload, field) => {

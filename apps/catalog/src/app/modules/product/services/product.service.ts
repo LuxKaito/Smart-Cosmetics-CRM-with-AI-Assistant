@@ -16,6 +16,7 @@ import { rpcError } from '@common/utils/rpc.util';
 import { toLowStockProduct, toProductSnapshot } from '../mappers/product-snapshot.mapper';
 import { toProductResponse } from '../mappers/product.mapper';
 import { ProductRepository } from '../repositories/product.repository';
+import { PRODUCT_CODE_PATTERN } from '../utils/catalog-slug.util';
 import { CategoryIndex } from '../utils/category-index';
 import { toBrandOptions, toPriceRange, toSkinTypeOptions } from '../utils/product-filters.util';
 import {
@@ -56,7 +57,7 @@ export class ProductService {
     const limit = clampLimit(query.limit);
 
     const [products, total] = await this.productRepository.findPage({
-      categoryIds: ProductService.resolveCategoryIds(index, query.category, query.subcategory),
+      categoryIds: ProductService.resolveCategoryIds(index, query),
       brands: parseBrandNames(query.brand, query.brands),
       skinType: query.skin_type,
       minPrice: query.minPrice,
@@ -75,7 +76,7 @@ export class ProductService {
     return {
       items: products.map((product) =>
         applyFlashSale(
-          toProductResponse(product, index.chainOf(product.categoryId)),
+          toProductResponse(product, index.chainOf(product.categoryId), index.slugChainOf(product.categoryId)),
           this.flashSaleCache.activeEntry(product.id, now),
           now,
         ),
@@ -84,8 +85,14 @@ export class ProductService {
     };
   }
 
+  /** Một sản phẩm đang bán theo mã SP (SP000001, không phân biệt hoa thường) hoặc theo slug. */
   async getOne(codeOrSlug: string): Promise<ProductDetailResponseDto> {
-    const product = await this.productRepository.findActiveByCodeOrSlug(String(codeOrSlug ?? '').trim());
+    const key = String(codeOrSlug ?? '').trim();
+    const product = key
+      ? PRODUCT_CODE_PATTERN.test(key)
+        ? await this.productRepository.findActiveByCode(key)
+        : await this.productRepository.findActiveBySlug(key)
+      : null;
     if (!product) {
       throw rpcError(ERROR_CODE.PRODUCT_NOT_FOUND, HttpStatus.NOT_FOUND);
     }
@@ -94,7 +101,7 @@ export class ProductService {
     const now = new Date();
     return {
       product: applyFlashSale(
-        toProductResponse(product, index.chainOf(product.categoryId)),
+        toProductResponse(product, index.chainOf(product.categoryId), index.slugChainOf(product.categoryId)),
         this.flashSaleCache.activeEntry(product.id, now),
         now,
       ),
@@ -155,14 +162,16 @@ export class ProductService {
   }
 
   /**
-   * Tên danh mục frontend gửi -> danh sách id cần lọc. `undefined` nghĩa là không lọc theo danh mục;
-   * mảng rỗng nghĩa là tên không khớp danh mục nào.
+   * Danh mục frontend gửi -> danh sách id cần lọc. `undefined` nghĩa là không lọc theo danh mục; mảng rỗng nghĩa là
+   * không khớp danh mục nào. `collection` (slug của trang /collections/{slug}) được ưu tiên; `category` / `subcategory`
+   * (tên) là cách cũ, còn nhận cho link và trang quản trị chưa đổi.
    */
   private static resolveCategoryIds(
     index: CategoryIndex,
-    category: string | undefined,
-    subcategory: string | undefined,
+    { collection, category, subcategory }: Pick<ProductListQueryDto, 'collection' | 'category' | 'subcategory'>,
   ): string[] | undefined {
+    if (collection) return index.idsUnderSlug(collection);
+
     const underCategory = category ? index.idsUnder(category, CATEGORY_LEVELS) : undefined;
     if (!subcategory) return underCategory;
 

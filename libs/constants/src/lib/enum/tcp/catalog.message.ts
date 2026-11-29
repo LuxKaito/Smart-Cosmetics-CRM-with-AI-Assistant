@@ -3,6 +3,8 @@ export enum CATALOG {
   PRODUCT_GET_LIST = 'catalog.product.get_list',
   PRODUCT_GET_ONE = 'catalog.product.get_one',
   CATEGORY_GET_SUMMARY = 'catalog.category.get_summary',
+  /** Trang danh mục `/collections/{slug}` (`all` = tất cả sản phẩm): tên, breadcrumb, danh mục con. */
+  CATEGORY_GET_COLLECTION = 'catalog.category.get_collection',
   /** Thương hiệu và loại da kèm số sản phẩm đang bán, cho bộ lọc của trang danh sách sản phẩm. */
   PRODUCT_GET_FILTERS = 'catalog.product.get_filters',
   /** Giá, tồn kho, tên, ảnh hiện tại của một danh sách mã SP (order dùng cho giỏ hàng và đặt hàng). */

@@ -480,6 +480,73 @@ for (const [from, to] of legacyRoutes) {
   );
 }
 
+// Đường dẫn sản phẩm theo slug và trang danh mục /collections/{slug} (kế hoạch url-san-pham-danh-muc). Cần đã chạy
+// `npx nx run catalog:seed-slugs`.
+const locationOf = (page) =>
+  page.headers?.get('location')
+    ? (({ pathname, search }) => pathname + search)(new URL(page.headers.get('location'), FRONTEND))
+    : '';
+const bySlug = await new Session().call('GET', `/products/${p1.slug}`);
+check(
+  'API chi tiết sản phẩm nhận slug, slug không còn đuôi mã SP',
+  bySlug.status === 200 && bySlug.data?.product?._id === p1._id && !/-sp\d{6}$/.test(p1.slug ?? ''),
+  `${brief(bySlug)} ${p1.slug}`,
+);
+const categoryTree = await new Session().call('GET', '/products/categories');
+const collections = categoryTree.data?.collections ?? [];
+const deepCollection = collections.find((item) => item.level >= 3 && item.parent_slug);
+const parentCollection = collections.find((item) => item.slug === deepCollection?.parent_slug);
+check(
+  'GET /products/categories có collections (slug cấp 2–4)',
+  categoryTree.status === 200 && collections.length > 0 && Boolean(deepCollection),
+  `${collections.length} trang danh mục`,
+);
+const allCollection = await new Session().call('GET', '/products/collections/all');
+check(
+  'GET /products/collections/all: tất cả sản phẩm, danh mục con là cấp 2',
+  allCollection.status === 200 && allCollection.data?.level === 0 && (allCollection.data?.children ?? []).length > 0,
+  brief(allCollection),
+);
+const missingCollection = await new Session().call('GET', '/products/collections/khong-co-danh-muc-nay');
+check(
+  'danh mục không tồn tại → 404 COLLECTION_NOT_FOUND',
+  missingCollection.status === 404 && JSON.stringify(missingCollection.json ?? {}).includes('COLLECTION_NOT_FOUND'),
+  brief(missingCollection),
+);
+if (deepCollection) {
+  const detail = await new Session().call('GET', `/products/collections/${deepCollection.slug}`);
+  const inCollection = await new Session().call('GET', `/products?collection=${deepCollection.slug}&limit=1`);
+  check(
+    `GET /products/collections/${deepCollection.slug}: breadcrumb kết thúc ở chính nó; ?collection= có sản phẩm`,
+    detail.status === 200 &&
+      detail.data?.breadcrumb?.at(-1)?.slug === deepCollection.slug &&
+      inCollection.status === 200 &&
+      (inCollection.data?.pagination?.total ?? 0) > 0,
+    `${brief(detail)} ${inCollection.data?.pagination?.total} sản phẩm`,
+  );
+}
+const shopRoutes = [
+  [`/products/${p1._id}`, 308, `/products/${p1.slug}`],
+  [`/products/${p1.slug}`, 200],
+  ['/collections/all?q=son', 200],
+  ['/products', 308, '/collections/all'],
+  ['/products?search=son&sort=-price', 308, '/collections/all?q=son&sort=-price'],
+];
+if (deepCollection && parentCollection) {
+  shopRoutes.push([`/collections/${deepCollection.slug}`, 200]);
+  const legacy = `/products?category=${encodeURIComponent(parentCollection.level === 2 ? parentCollection.name : '')}&subcategory=${encodeURIComponent(deepCollection.name)}&page=2`;
+  shopRoutes.push([legacy, 308, `/collections/${deepCollection.slug}?page=2`]);
+}
+for (const [from, status, to] of shopRoutes) {
+  const page = await openPage(from);
+  const target = locationOf(page);
+  check(
+    `trang ${from} → ${status}${to ? ` ${to}` : ''}`,
+    page.status === status && (!to || target === to),
+    `${page.status || page.error?.message} ${target}`,
+  );
+}
+
 // ---------- 5b. flash sale: giá flash ở máy chủ, giới hạn mỗi đơn, suất trừ khi giữ hàng và trả khi huỷ ----------
 console.log('\n# 5b. Flash sale');
 const flashItemOf = async (code) => {
@@ -605,10 +672,16 @@ const parseData = (text) => {
 const cardLinks = chat.events
   .filter((e) => e.event === 'products')
   .flatMap((e) => (parseData(e.data)?.items ?? []).map((item) => item.product_url));
+// Link sản phẩm của cửa hàng theo slug: `${FRONTEND_URL}/products/{slug}` (kế hoạch url-san-pham-danh-muc), không còn mã SP.
+const isShopProductUrl = (link) =>
+  typeof link === 'string' &&
+  link.startsWith(`${shopUrl}/products/`) &&
+  /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(link.slice(`${shopUrl}/products/`.length)) &&
+  !/^sp\d{6}$/.test(link.slice(`${shopUrl}/products/`.length));
 // Trợ lý không phải lượt nào cũng gợi ý sản phẩm; khi không có thẻ, kiểm tra chắc chắn nằm ở bước database chatbot bên dưới.
 check(
-  'thẻ sản phẩm của chatbot dẫn về trang cửa hàng',
-  cardLinks.every((link) => typeof link === 'string' && link.startsWith(`${shopUrl}/products/SP`)),
+  'thẻ sản phẩm của chatbot dẫn về trang cửa hàng (link theo slug)',
+  cardLinks.every(isShopProductUrl),
   cardLinks.length ? `${cardLinks.length} thẻ, ví dụ ${cardLinks[0]}` : 'bỏ qua: lượt chat này không có thẻ sản phẩm',
 );
 const [memory, appointments, guestAppointments] = await Promise.all([
@@ -833,12 +906,18 @@ try {
     'SELECT (SELECT count(*) FROM customers) AS customers, (SELECT count(*) FROM orders) AS orders, (SELECT count(*) FROM products) AS products',
   );
   console.log('     database chatbot:', JSON.stringify(counts.rows[0]));
+  // Phần sau `/products/` phải là slug (chữ thường, số, gạch ngang); mã SP viết hoa không khớp. Cần chạy
+  // `seed-slugs` rồi `resync-products` của ai-bridge sau khi đổi sang link theo slug.
   const offSite = await db.query(
-    'SELECT count(*)::int AS n FROM products WHERE product_url IS NULL OR product_url NOT LIKE $1',
-    [`${shopUrl}/products/SP%`],
+    `SELECT count(*)::int AS n FROM products
+      WHERE product_url IS NULL
+         OR left(product_url, length($1)) <> $1
+         OR substr(product_url, length($1) + 1) !~ '^[a-z0-9]+(-[a-z0-9]+)*$'
+         OR substr(product_url, length($1) + 1) ~ '^sp[0-9]{6}$'`,
+    [`${shopUrl}/products/`],
   );
   check(
-    'mọi link sản phẩm bên chatbot là trang của cửa hàng',
+    'mọi link sản phẩm bên chatbot là trang của cửa hàng, theo slug',
     offSite.rows[0].n === 0,
     `${offSite.rows[0].n} link ngoài cửa hàng`,
   );

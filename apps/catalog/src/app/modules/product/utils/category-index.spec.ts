@@ -1,14 +1,14 @@
 import { CategoryIndex, CategoryNode } from './category-index';
 
 const nodes: CategoryNode[] = [
-  { id: '1', parentId: null, name: 'Sức Khỏe - Làm Đẹp', level: 1, sortOrder: 0 },
-  { id: '2', parentId: '1', name: 'Trang Điểm', level: 2, sortOrder: 1 },
-  { id: '3', parentId: '1', name: 'Chăm Sóc Da Mặt', level: 2, sortOrder: 0 },
-  { id: '4', parentId: '2', name: 'Trang Điểm Mặt', level: 3, sortOrder: 0 },
-  { id: '5', parentId: '4', name: 'Tạo Khối / Highlight', level: 4, sortOrder: 0 },
-  { id: '6', parentId: '3', name: 'Làm Sạch Da', level: 3, sortOrder: 0 },
-  { id: '7', parentId: '6', name: 'Chưa phân loại', level: 4, sortOrder: 0 },
-  { id: '8', parentId: '4', name: 'Chưa phân loại', level: 4, sortOrder: 1 },
+  { id: '1', parentId: null, name: 'Sức Khỏe - Làm Đẹp', slug: 'suc-khoe-lam-dep', level: 1, sortOrder: 0 },
+  { id: '2', parentId: '1', name: 'Trang Điểm', slug: 'trang-diem', level: 2, sortOrder: 1 },
+  { id: '3', parentId: '1', name: 'Chăm Sóc Da Mặt', slug: 'cham-soc-da-mat', level: 2, sortOrder: 0 },
+  { id: '4', parentId: '2', name: 'Trang Điểm Mặt', slug: 'trang-diem-mat', level: 3, sortOrder: 0 },
+  { id: '5', parentId: '4', name: 'Tạo Khối / Highlight', slug: 'tao-khoi-highlight', level: 4, sortOrder: 0 },
+  { id: '6', parentId: '3', name: 'Làm Sạch Da', slug: 'lam-sach-da', level: 3, sortOrder: 0 },
+  { id: '7', parentId: '6', name: 'Chưa phân loại', slug: 'lam-sach-da-chua-phan-loai', level: 4, sortOrder: 0 },
+  { id: '8', parentId: '4', name: 'Chưa phân loại', slug: 'trang-diem-mat-chua-phan-loai', level: 4, sortOrder: 1 },
 ];
 
 describe('CategoryIndex', () => {
@@ -40,6 +40,57 @@ describe('CategoryIndex', () => {
         'Chăm Sóc Da Mặt': {},
         'Trang Điểm': { 'Trang Điểm Mặt': ['Tạo Khối / Highlight'] },
       },
+      collections: [
+        { slug: 'cham-soc-da-mat', name: 'Chăm Sóc Da Mặt', level: 2, parent_slug: null },
+        { slug: 'lam-sach-da', name: 'Làm Sạch Da', level: 3, parent_slug: 'cham-soc-da-mat' },
+        { slug: 'trang-diem', name: 'Trang Điểm', level: 2, parent_slug: null },
+        { slug: 'trang-diem-mat', name: 'Trang Điểm Mặt', level: 3, parent_slug: 'trang-diem' },
+        { slug: 'tao-khoi-highlight', name: 'Tạo Khối / Highlight', level: 4, parent_slug: 'trang-diem-mat' },
+      ],
+    });
+  });
+
+  it('slugChainOf: slug các cấp, cùng thứ tự với chainOf', () => {
+    expect(index.slugChainOf('5')).toEqual(['suc-khoe-lam-dep', 'trang-diem', 'trang-diem-mat', 'tao-khoi-highlight']);
+    expect(index.slugChainOf(null)).toEqual([]);
+  });
+
+  it('idsUnderSlug: danh mục có slug đó và mọi danh mục con; all = không lọc; slug lạ = rỗng', () => {
+    expect(index.idsUnderSlug('trang-diem')?.sort()).toEqual(['2', '4', '5', '8']);
+    expect(index.idsUnderSlug(' Trang-Diem-Mat ')?.sort()).toEqual(['4', '5', '8']);
+    expect(index.idsUnderSlug('all')).toBeUndefined();
+    expect(index.idsUnderSlug('khong-co')).toEqual([]);
+  });
+
+  describe('collection', () => {
+    it('danh mục cấp 3: breadcrumb từ cấp 2 tới chính nó, danh mục con bỏ "Chưa phân loại"', () => {
+      expect(index.collection('trang-diem-mat')).toEqual({
+        slug: 'trang-diem-mat',
+        name: 'Trang Điểm Mặt',
+        level: 3,
+        breadcrumb: [
+          { name: 'Trang Điểm', slug: 'trang-diem' },
+          { name: 'Trang Điểm Mặt', slug: 'trang-diem-mat' },
+        ],
+        children: [{ name: 'Tạo Khối / Highlight', slug: 'tao-khoi-highlight' }],
+      });
+    });
+
+    it('all: tất cả sản phẩm, breadcrumb rỗng, danh mục con là các danh mục cấp 2', () => {
+      expect(index.collection('ALL')).toEqual({
+        slug: 'all',
+        name: 'Tất cả sản phẩm',
+        level: 0,
+        breadcrumb: [],
+        children: [
+          { name: 'Chăm Sóc Da Mặt', slug: 'cham-soc-da-mat' },
+          { name: 'Trang Điểm', slug: 'trang-diem' },
+        ],
+      });
+    });
+
+    it('slug không có thì null', () => {
+      expect(index.collection('khong-co')).toBeNull();
     });
   });
 
@@ -95,5 +146,66 @@ describe('CategoryIndex', () => {
     expect(root).toMatchObject({ id: '1', name: 'Sức Khỏe - Làm Đẹp', level: 1 });
     expect(root.children.map((child) => child.name)).toEqual(['Chăm Sóc Da Mặt', 'Trang Điểm']);
     expect(root.children[1].children[0].children.map((child) => child.id)).toEqual(['5', '8']);
+  });
+});
+
+describe('CategoryIndex.popularTypes', () => {
+  const tree = new CategoryIndex([
+    { id: '1', parentId: null, name: 'Sức Khỏe - Làm Đẹp', slug: 'suc-khoe-lam-dep', level: 1, sortOrder: 0 },
+    { id: '2', parentId: '1', name: 'Chăm Sóc Da Mặt', slug: 'cham-soc-da-mat', level: 2, sortOrder: 0 },
+    { id: '3', parentId: '2', name: 'Làm Sạch Da', slug: 'lam-sach-da', level: 3, sortOrder: 0 },
+    { id: '4', parentId: '3', name: 'Sữa Rửa Mặt', slug: 'sua-rua-mat', level: 4, sortOrder: 0 },
+    {
+      id: '5',
+      parentId: '3',
+      name: 'Toner / Nước Cân Bằng Da',
+      slug: 'toner-nuoc-can-bang-da',
+      level: 4,
+      sortOrder: 1,
+    },
+    { id: '6', parentId: '2', name: 'Chống Nắng Da Mặt', slug: 'chong-nang-da-mat', level: 3, sortOrder: 1 },
+    {
+      id: '7',
+      parentId: '6',
+      name: 'Chưa phân loại',
+      slug: 'chong-nang-da-mat-chua-phan-loai',
+      level: 4,
+      sortOrder: 0,
+    },
+    {
+      id: '8',
+      parentId: '2',
+      name: 'Dụng Cụ / Phụ Kiện Chăm Sóc Da',
+      slug: 'dung-cu-phu-kien-cham-soc-da',
+      level: 3,
+      sortOrder: 2,
+    },
+    { id: '9', parentId: '8', name: 'Bông Tẩy Trang', slug: 'bong-tay-trang', level: 4, sortOrder: 0 },
+    { id: '10', parentId: '3', name: 'Tẩy Trang Mặt', slug: 'tay-trang-mat', level: 4, sortOrder: 2 },
+  ]);
+  const sales = new Map([
+    ['4', { products: 20, sold: 5_000 }],
+    ['5', { products: 10, sold: 9_000 }],
+    ['7', { products: 15, sold: 7_000 }],
+    ['9', { products: 30, sold: 99_999 }],
+    ['10', { products: 2, sold: 50_000 }],
+  ]);
+
+  it('xếp theo số đã bán, cấp 3 chỉ có giữ chỗ thì dùng chính nó, bỏ dụng cụ và loại quá ít sản phẩm', () => {
+    expect(tree.popularTypes('cham-soc-da-mat', sales)).toEqual([
+      { name: 'Toner / Nước Cân Bằng Da', slug: 'toner-nuoc-can-bang-da' },
+      { name: 'Chống Nắng Da Mặt', slug: 'chong-nang-da-mat' },
+      { name: 'Sữa Rửa Mặt', slug: 'sua-rua-mat' },
+    ]);
+  });
+
+  it('danh mục cấp 3 trả các loại cấp 4 của nó; cấp 4, all và slug lạ thì không có tab', () => {
+    expect(tree.popularTypes('lam-sach-da', sales).map((item) => item.slug)).toEqual([
+      'toner-nuoc-can-bang-da',
+      'sua-rua-mat',
+    ]);
+    expect(tree.popularTypes('sua-rua-mat', sales)).toEqual([]);
+    expect(tree.popularTypes('all', sales)).toEqual([]);
+    expect(tree.popularTypes('khong-co', sales)).toEqual([]);
   });
 });

@@ -13,6 +13,7 @@ export const toProductUpsertedEvent = (product: Product, categoryChain: string[]
 
   return {
     code: product.code,
+    slug: product.slug,
     name: product.name,
     nameEn: product.nameEn,
     brand: product.brand?.name ?? null,

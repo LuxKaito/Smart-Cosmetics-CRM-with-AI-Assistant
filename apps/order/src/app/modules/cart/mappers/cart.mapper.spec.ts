@@ -25,6 +25,7 @@ const cart = (items: CartItem[]): Cart =>
 
 const product = (overrides: Partial<ProductSnapshotTcpResponse> = {}): ProductSnapshotTcpResponse => ({
   code: 'SP000001',
+  slug: 'ten-hien-tai',
   name: 'Tên hiện tại',
   brand: 'BOM',
   imageUrl: 'new.jpg',
@@ -46,6 +47,7 @@ describe('toCartDto', () => {
     expect(dto.items[0]).toEqual({
       productId: {
         _id: 'SP000001',
+        slug: 'ten-hien-tai',
         name: 'Tên hiện tại',
         brand: 'BOM',
         price: 90_000,

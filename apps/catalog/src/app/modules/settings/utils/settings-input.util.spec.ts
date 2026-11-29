@@ -30,6 +30,7 @@ describe('DEFAULT_SETTINGS (giá trị khởi tạo)', () => {
           'Cam kết 100% hàng chính hãng, nguồn gốc rõ ràng',
           'Ưu đãi mới cập nhật mỗi tuần, xem ngay mục Khuyến mãi',
         ],
+        featuredCategories: [],
       },
       shipping: {
         innerHcmFee: 30000,
@@ -506,5 +507,49 @@ describe('normalizeSettingsInput: hạng thành viên, tồn kho', () => {
     expect(fieldsWithError({ inventory: { lowStockThreshold: 10_001 } })).toEqual(['inventory.lowStockThreshold']);
     expect(fieldsWithError({ inventory: { bestSellerMinSold: 0 } })).toEqual(['inventory.bestSellerMinSold']);
     expect(fieldsWithError({ inventory: [1] })).toEqual(['inventory']);
+  });
+});
+
+describe('normalizeSettingsInput: shop.featuredCategories', () => {
+  it('nhận danh sách hợp lệ, icon null khi bỏ trống, giữ đúng thứ tự', () => {
+    const { value, errors } = normalizeSettingsInput(DEFAULT_SETTINGS, {
+      shop: {
+        featuredCategories: [
+          {
+            collection: 'cham-soc-da-mat',
+            label: 'Chăm Sóc Da Mặt',
+            icon_url: 'http://localhost:3300/api/v1/files/content/a.png',
+          },
+          { collection: 'trang-diem', label: 'Trang Điểm' },
+        ],
+      },
+    });
+    expect(errors).toEqual([]);
+    expect(value.shop.featuredCategories).toEqual([
+      {
+        collection: 'cham-soc-da-mat',
+        label: 'Chăm Sóc Da Mặt',
+        icon_url: 'http://localhost:3300/api/v1/files/content/a.png',
+      },
+      { collection: 'trang-diem', label: 'Trang Điểm', icon_url: null },
+    ]);
+  });
+
+  it('slug sai, danh mục lặp, icon không phải link: báo lỗi và giữ danh sách cũ', () => {
+    const { value, errors } = normalizeSettingsInput(DEFAULT_SETTINGS, {
+      shop: {
+        featuredCategories: [
+          { collection: 'Trang Điểm', label: 'A' },
+          { collection: 'ma-hong', label: 'B', icon_url: 'javascript:alert(1)' },
+          { collection: 'ma-hong', label: 'C' },
+        ],
+      },
+    });
+    expect(errors).toEqual([
+      'shop.featuredCategories[0].collection: slug danh mục không hợp lệ',
+      expect.stringContaining('shop.featuredCategories[1].icon_url'),
+      'shop.featuredCategories[2].collection: danh mục bị lặp',
+    ]);
+    expect(value.shop.featuredCategories).toEqual([]);
   });
 });

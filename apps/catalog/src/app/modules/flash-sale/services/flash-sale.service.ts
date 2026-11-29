@@ -97,7 +97,11 @@ export class FlashSaleService {
       const product = byId.get(String(item.productId));
       if (!product || !product.isActive || item.flashPrice >= product.salePrice) return [];
       const entry = toFlashEntry(item, sale);
-      const response = toProductResponse(product, index.chainOf(product.categoryId));
+      const response = toProductResponse(
+        product,
+        index.chainOf(product.categoryId),
+        index.slugChainOf(product.categoryId),
+      );
       // Đợt sắp diễn ra: gắn thông tin flash (để hiện "Sắp mở bán") nhưng giá vẫn là giá thường.
       return [
         status === 'ACTIVE'

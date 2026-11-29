@@ -284,6 +284,16 @@ describe('toChatbotProduct', () => {
     expect(normalizeBaseUrl('http://localhost:3000')).toBe('http://localhost:3000');
   });
 
+  it('sự kiện có slug thì link là /products/{slug}; slug thiếu hoặc sai dạng thì dùng mã SP như cũ', () => {
+    expect(toChatbotProduct({ ...event, slug: 'serum-cap-am-moi' }, FRONTEND)?.product_url).toBe(
+      'http://localhost:3000/products/serum-cap-am-moi',
+    );
+    expect(productUrlOf(FRONTEND, 'SP000001', 'son-kem-2')).toBe('http://localhost:3000/products/son-kem-2');
+    expect(productUrlOf(FRONTEND, 'SP000001', '')).toBe('http://localhost:3000/products/SP000001');
+    expect(productUrlOf(FRONTEND, 'SP000001', 'Son Kem/../x')).toBe('http://localhost:3000/products/SP000001');
+    expect(productUrlOf(FRONTEND, 'SP000001', null)).toBe('http://localhost:3000/products/SP000001');
+  });
+
   it('tồn kho và số đã bán không bao giờ âm; mã hoặc tên sai thì bỏ', () => {
     expect(toChatbotProduct({ ...event, stockQuantity: -3, soldCount: -1 }, FRONTEND)).toMatchObject({
       stock_quantity: 0,
