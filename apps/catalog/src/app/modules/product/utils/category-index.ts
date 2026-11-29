@@ -20,6 +20,9 @@ const sameName = (a: string, b: string) => a.trim().toLocaleLowerCase('vi') === 
 const bySortOrder = (a: CategoryNode, b: CategoryNode) =>
   a.sortOrder - b.sortOrder || a.name.localeCompare(b.name, 'vi');
 
+/** Cấp 4 giữ chỗ khi nạp dữ liệu (sản phẩm chưa có loại cụ thể): không đưa lên menu, bộ lọc của khách. */
+const PLACEHOLDER_TYPE = 'Chưa phân loại';
+
 /**
  * Bản chụp cây danh mục trong bộ nhớ (cả cây chỉ khoảng trăm dòng). Dùng để:
  * đổi `category_id` của sản phẩm thành tên các cấp, và đổi tên danh mục frontend gửi lên thành danh sách id cần lọc.
@@ -136,22 +139,35 @@ export class CategoryIndex {
     return undefined;
   }
 
-  /** Dữ liệu cho bộ lọc của frontend: danh mục = cấp 2, danh mục con = cấp 3. */
+  /**
+   * Dữ liệu cho menu và bộ lọc của frontend: danh mục = cấp 2, danh mục con = cấp 3, loại sản phẩm = cấp 4
+   * (bỏ cấp 4 giữ chỗ "Chưa phân loại"; danh mục con không còn loại nào thì không có khoá trong `typesBySubcategory`).
+   */
   summary(): CategorySummaryResponseDto {
     const level2 = this.nodes.filter((node) => node.level === 2).sort(bySortOrder);
     const subcategoriesByCategory: Record<string, string[]> = {};
+    const typesBySubcategory: Record<string, Record<string, string[]>> = {};
     const subcategories = new Set<string>();
+    const childrenOf = (node: CategoryNode) => [...(this.children.get(node.id) ?? [])].sort(bySortOrder);
 
     for (const category of level2) {
-      const names = [...(this.children.get(category.id) ?? [])].sort(bySortOrder).map((child) => child.name);
-      subcategoriesByCategory[category.name] = names;
-      names.forEach((name) => subcategories.add(name));
+      const level3 = childrenOf(category);
+      subcategoriesByCategory[category.name] = level3.map((child) => child.name);
+      typesBySubcategory[category.name] = {};
+      for (const subcategory of level3) {
+        subcategories.add(subcategory.name);
+        const types = childrenOf(subcategory)
+          .filter((type) => !sameName(type.name, PLACEHOLDER_TYPE))
+          .map((type) => type.name);
+        if (types.length > 0) typesBySubcategory[category.name][subcategory.name] = types;
+      }
     }
 
     return {
       categories: level2.map((category) => category.name),
       subcategories: [...subcategories].sort((a, b) => a.localeCompare(b, 'vi')),
       subcategoriesByCategory,
+      typesBySubcategory,
     };
   }
 }

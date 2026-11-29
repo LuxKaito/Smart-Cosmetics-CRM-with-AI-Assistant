@@ -31,12 +31,21 @@ describe('CategoryIndex', () => {
     expect(index.idsUnder('Chưa phân loại', [3, 4]).sort()).toEqual(['7', '8']);
   });
 
-  it('tóm tắt: danh mục là cấp 2, danh mục con là cấp 3, theo thứ tự sắp xếp', () => {
+  it('tóm tắt: danh mục là cấp 2, danh mục con là cấp 3, loại là cấp 4 (bỏ "Chưa phân loại"), theo thứ tự sắp xếp', () => {
     expect(index.summary()).toEqual({
       categories: ['Chăm Sóc Da Mặt', 'Trang Điểm'],
       subcategories: ['Làm Sạch Da', 'Trang Điểm Mặt'],
       subcategoriesByCategory: { 'Chăm Sóc Da Mặt': ['Làm Sạch Da'], 'Trang Điểm': ['Trang Điểm Mặt'] },
+      typesBySubcategory: {
+        'Chăm Sóc Da Mặt': {},
+        'Trang Điểm': { 'Trang Điểm Mặt': ['Tạo Khối / Highlight'] },
+      },
     });
+  });
+
+  it('lọc theo loại cấp 4 qua tên, trong phạm vi danh mục cha', () => {
+    const underMakeup = index.idsUnder('Trang Điểm', [1, 2]);
+    expect(index.idsUnder('tạo khối / highlight', [3, 4], underMakeup)).toEqual(['5']);
   });
 
   describe('resolvePath', () => {

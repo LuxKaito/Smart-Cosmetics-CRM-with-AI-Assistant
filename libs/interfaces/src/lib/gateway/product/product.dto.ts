@@ -336,4 +336,12 @@ export class CategorySummaryResponseDto {
 
   @ApiProperty({ description: 'Danh mục cấp 2 → các danh mục cấp 3 bên dưới' })
   subcategoriesByCategory: Record<string, string[]>;
+
+  @ApiProperty({
+    description:
+      'Danh mục cấp 2 → danh mục cấp 3 → các loại sản phẩm cấp 4 (không gồm "Chưa phân loại"). ' +
+      'Lọc theo loại: gửi tên loại ở tham số `subcategory` (nhận cả cấp 3 và cấp 4) cùng `category`.',
+    example: { 'Trang Điểm': { 'Trang Điểm Mặt': ['Kem Lót', 'Kem Nền'] } },
+  })
+  typesBySubcategory: Record<string, Record<string, string[]>>;
 }
