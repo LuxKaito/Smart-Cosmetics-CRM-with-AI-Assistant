@@ -193,7 +193,8 @@
         Nội dung: nguyên tắc kiến trúc, công nghệ, kiến trúc dịch vụ, tổ chức repository và thư mục, quy trình nghiệp
         vụ, thiết kế cơ sở dữ liệu (ERD), tích hợp Chatbot và Phân tích da, thanh toán SePay, kế hoạch triển khai theo
         từng bài của khóa học.<br /><br />
-        Phiên bản 2.1 · Ngày 28/11/2026 · Nhánh mã nguồn <code>develop/v2</code><br />
+        Phiên bản 2.2 · Ngày 29/11/2026 · Nhánh mã nguồn <code>develop/v2</code> (nhánh <code>main</code> trùng nội
+        dung)<br />
         Thương hiệu cửa hàng trong dữ liệu mẫu: LuxBerry Beauty
       </div>
     </div>
@@ -257,6 +258,42 @@
         <td>Nguồn tham khảo</td>
       </tr>
     </table>
+
+    <h2>Thay đổi so với bản 2.1</h2>
+    <div class="note">
+      <b>Lịch hẹn tư vấn chuyển về cửa hàng</b>: dịch vụ mới <code>booking</code> (TCP 4407, database
+      <code>booking_db</code>) giữ mọi lịch hẹn, dù khách đặt ở web hay trong chat. Chatbot không còn bảng lịch hẹn,
+      outbox hay Google Calendar; nó gọi BFF <code>/internal/booking/*</code> bằng token của khách (mục 6.14, 7.8, 8.1).
+    </div>
+    <ul>
+      <li>
+        Lưu ảnh và tệp: chỉ dùng <b>Cloudflare R2</b> (bucket <code>luxberry</code>; cửa hàng ở thư mục
+        <code>shop/</code>, chatbot ở <code>chatbot/skin-photos/</code>). Bỏ hẳn Cloudinary và lưu ổ đĩa. Bucket để
+        riêng tư, BFF phát tệp tại <code>/api/v1/files</code> (mục 3, 4.2, 7.4).
+      </li>
+      <li>
+        <b>Trang Cài đặt</b> <code>/admin/settings</code> (quyền <code>settings.manage</code>) là nguồn duy nhất của
+        thông tin cửa hàng, phí giao hàng, ngưỡng miễn phí giao, số ngày giao, tỉnh nội thành, bật tắt COD / SePay, thời
+        gian giữ đơn, giờ nhận lịch, dịch vụ tư vấn, hạng thành viên, ngưỡng tồn kho, 5 ô cam kết, mạng xã hội, dòng chữ
+        chạy. Lưu ở bảng <code>shop_settings</code> của catalog; frontend không còn số liệu viết cứng (mục 6.9, 7.4).
+      </li>
+      <li>
+        Mọi email do dịch vụ <code>mail</code> gửi, người gửi <code>luxberry.shop168@gmail.com</code>; khi
+        <code>MAIL_HOST</code> để trống thư vào hộp thư thử Mailpit. Thư lịch hẹn đi qua transactional outbox của
+        booking → Kafka <code>appointment-notification</code> → mail (xác nhận, đổi giờ, huỷ, nhắc trước 1 ngày).
+        ai-bridge thôi đọc outbox của chatbot (mục 4.6, 6.8).
+      </li>
+      <li>
+        SePay: tách rõ mã đơn <code>DH…</code>, mã thanh toán <code>LB…</code>, mã giao dịch SePay
+        (<code>sepay_id</code>) và mã tham chiếu ngân hàng. Trang đối soát có tab; hoàn tiền tay bằng nút "Đã hoàn tiền"
+        ở chi tiết đơn (ghi mã tham chiếu). Trang QR đếm ngược và có nút huỷ thanh toán, không có nút "Tôi đã chuyển
+        khoản". Quy trình đơn và saga hoàn tác giữ nguyên (mục 6.5, 9).
+      </li>
+      <li>
+        Đồng bộ sang chatbot: đơn mang thêm trạng thái thanh toán và cờ cần hoàn tiền; đánh giá mới phát lại sản phẩm để
+        chatbot thấy điểm đánh giá mới (mục 6.13).
+      </li>
+    </ul>
 
     <h2>Thay đổi so với bản 2.0</h2>
     <div class="note">
@@ -363,7 +400,7 @@
         <th>Ghi chú thiết kế</th>
       </tr>
       <tr>
-        <td rowspan="12">Khách hàng</td>
+        <td rowspan="13">Khách hàng</td>
         <td>Đăng ký, Đăng nhập, Đăng xuất, Đổi mật khẩu</td>
         <td>Tài khoản lưu ở Keycloak; hồ sơ lưu ở dịch vụ user-access. Đăng ký phải xác thực email.</td>
       </tr>
@@ -415,7 +452,14 @@
         </td>
       </tr>
       <tr>
-        <td rowspan="2">Nhân viên bán hàng</td>
+        <td>Đặt lịch tư vấn tại cửa hàng <span class="tag">bổ sung</span></td>
+        <td>
+          Trên web (<code>/appointments/new</code>) hoặc trong chat; xem, đổi, huỷ ở <code>/account/appointments</code>.
+          Nhận thư xác nhận, đổi giờ, huỷ, nhắc trước 1 ngày (mục 6.14).
+        </td>
+      </tr>
+      <tr>
+        <td rowspan="3">Nhân viên bán hàng</td>
         <td>Quản lý khách hàng</td>
         <td>Xem danh sách, chi tiết, lịch sử đơn của khách.</td>
       </tr>
@@ -424,7 +468,11 @@
         <td>"Từ chối" được ghi là hủy đơn bởi nhân viên, kèm lý do.</td>
       </tr>
       <tr>
-        <td rowspan="5">Quản trị viên</td>
+        <td>Lịch hẹn tư vấn <span class="tag">bổ sung</span></td>
+        <td>Xem lịch theo ngày, chốt đã đến / không đến, đổi giờ, huỷ (<code>/staff/appointments</code>).</td>
+      </tr>
+      <tr>
+        <td rowspan="7">Quản trị viên</td>
         <td>Quản lý tài khoản, Phân quyền</td>
         <td>Tạo tài khoản quản trị hoặc nhân viên, khóa tài khoản, gán vai trò.</td>
       </tr>
@@ -438,11 +486,22 @@
       </tr>
       <tr>
         <td>Quản lý nội dung: bài viết, hình ảnh</td>
-        <td>Frontend hiện chưa có trang quản trị cho phần này (mục 12).</td>
+        <td>Bài tin tức, review, trang chính sách; banner trang chủ. Ảnh lưu trên Cloudflare R2.</td>
       </tr>
       <tr>
         <td>Thống kê</td>
         <td>Doanh thu, đơn hàng, sản phẩm bán chạy, tồn kho thấp, khách hàng.</td>
+      </tr>
+      <tr>
+        <td>Cài đặt cửa hàng <span class="tag">bổ sung</span></td>
+        <td>
+          Thông tin cửa hàng, phí giao hàng, COD / SePay, giữ đơn, giờ nhận lịch và dịch vụ tư vấn, hạng thành viên,
+          ngưỡng tồn kho (<code>/admin/settings</code>, mục 6.15).
+        </td>
+      </tr>
+      <tr>
+        <td>Đối soát thanh toán, hoàn tiền <span class="tag">bổ sung</span></td>
+        <td>Xử lý khoản SePay chưa khớp (<code>/admin/payments</code>); ghi nhận hoàn tiền tay ở đơn (mục 9.2).</td>
       </tr>
       <tr>
         <td>Ngân hàng (hệ thống ngoài)</td>
@@ -577,8 +636,8 @@
         <td>Nền tảng backend</td>
         <td>NestJS 11, TypeScript 6, Node.js 22</td>
         <td>
-          Viết 9 ứng dụng backend. Mỗi dịch vụ là ứng dụng "hybrid" của NestJS: một cổng HTTP nội bộ cộng một hoặc nhiều
-          transport.
+          Viết 10 ứng dụng backend. Mỗi dịch vụ là ứng dụng "hybrid" của NestJS: một cổng HTTP nội bộ cộng một hoặc
+          nhiều transport.
         </td>
       </tr>
       <tr>
@@ -613,13 +672,16 @@
       </tr>
       <tr>
         <td>Tệp và hình ảnh</td>
-        <td>Cloudinary</td>
-        <td>Ảnh sản phẩm, ảnh bài viết, banner, file hóa đơn PDF.</td>
+        <td>Cloudflare R2 (API S3, <code>@aws-sdk/client-s3</code>)</td>
+        <td>
+          Bucket riêng tư <code>luxberry</code>: ảnh sản phẩm, bài viết, banner, hóa đơn PDF (<code>shop/</code>); ảnh
+          da của chatbot (<code>chatbot/skin-photos/</code>).
+        </td>
       </tr>
       <tr>
         <td>Email</td>
         <td>Nodemailer (SMTP), EJS</td>
-        <td>Thư xác thực tài khoản, xác nhận đơn, cập nhật trạng thái đơn.</td>
+        <td>Thư tài khoản, đơn hàng, lịch hẹn; <code>MAIL_HOST</code> trống thì vào Mailpit.</td>
       </tr>
       <tr>
         <td>PDF</td>
@@ -703,6 +765,7 @@ flowchart LR
     ORD["order<br/>TCP 4401"]
     MED["media<br/>TCP 4406"]
     PDF["pdf-generator<br/>TCP 4405"]
+    BOOK["booking<br/>TCP 4407"]
     MAIL["mail"]
   end
   KAFKA(["Apache Kafka"])
@@ -710,6 +773,7 @@ flowchart LR
     DBU[("user_access_db")]
     DBC[("catalog_db")]
     DBO[("order_db")]
+    DBB[("booking_db")]
     DBK[("keycloak_db")]
   end
   subgraph AI["Dịch vụ AI"]
@@ -720,7 +784,7 @@ flowchart LR
   end
   KC["Keycloak"]
   RDS[("Redis")]
-  CLD["Cloudinary"]
+  R2["Cloudflare R2"]
 
   FE -->|"REST + cookie"| BFF
   SEPAY -->|"webhook HMAC"| BFF
@@ -730,7 +794,9 @@ flowchart LR
   BFF -->|TCP| CAT
   BFF -->|TCP| ORD
   BFF -->|TCP| MED
+  BFF -->|TCP| BOOK
   BFF -->|"HTTP + SSE"| CHAT
+  CHAT -->|"HTTP /internal/booking, /shop"| BFF
   BFF --- RDS
   AUTH -->|REST| KC
   AUTH -->|gRPC| UA
@@ -742,7 +808,10 @@ flowchart LR
   ORD -->|"TCP: giá, giữ và trả tồn kho"| CAT
   ORD -->|TCP| PDF
   ORD -->|TCP| MED
-  MED --> CLD
+  MED --> R2
+  BOOK --- DBB
+  BOOK -->|"TCP: cài đặt"| CAT
+  BOOK -->|"outbox → sự kiện"| KAFKA
   ORD -->|"phát sự kiện"| KAFKA
   UA -->|"phát sự kiện"| KAFKA
   CAT -->|"phát sự kiện"| KAFKA
@@ -755,6 +824,7 @@ flowchart LR
 </pre>
         <div class="cap">
           Hình 4.1 – Các dịch vụ và đường giao tiếp. Mũi tên chỉ chiều gọi. Mỗi database chỉ nối với đúng một dịch vụ.
+          order và mail cũng đọc Cài đặt của catalog qua TCP (không vẽ để hình gọn).
         </div>
       </div>
     </div>
@@ -800,7 +870,10 @@ flowchart LR
       <tr>
         <td>product</td>
         <td><b>catalog</b></td>
-        <td>Danh mục, thương hiệu, sản phẩm, biến thể, tồn kho và giữ hàng, đánh giá, bài viết, banner.</td>
+        <td>
+          Danh mục, thương hiệu, sản phẩm, biến thể, tồn kho và giữ hàng, đánh giá, bài viết, banner, Cài đặt cửa hàng
+          (bảng <code>shop_settings</code>, TCP <code>catalog.settings.get</code> / <code>update</code>).
+        </td>
         <td>TCP 4402, phát và nghe Kafka</td>
         <td><code>catalog_db</code></td>
       </tr>
@@ -817,7 +890,9 @@ flowchart LR
       <tr>
         <td>media</td>
         <td><b>media</b></td>
-        <td>Tải tệp lên và xóa tệp ở Cloudinary.</td>
+        <td>
+          Tải tệp lên, đọc và xóa tệp trên Cloudflare R2 (thư mục <code>shop/</code> của bucket <code>luxberry</code>).
+        </td>
         <td>TCP 4406</td>
         <td>Không có</td>
       </tr>
@@ -831,9 +906,22 @@ flowchart LR
       <tr>
         <td>mail</td>
         <td><b>mail</b></td>
-        <td>Gửi thư xác thực tài khoản, xác nhận đơn, cập nhật trạng thái.</td>
+        <td>
+          Gửi mọi thư: xác thực tài khoản, đơn hàng (đã nhận đơn, đã nhận tiền, xác nhận, trạng thái), lịch hẹn (xác
+          nhận, đổi giờ, huỷ, nhắc). Tên người gửi, Reply-To, chân thư lấy từ Cài đặt.
+        </td>
         <td>Nghe Kafka</td>
         <td>Không có</td>
+      </tr>
+      <tr>
+        <td>(không có)</td>
+        <td><b>booking</b></td>
+        <td>
+          Lịch hẹn tư vấn tại cửa hàng: giờ trống theo ghế (chuyên viên), đặt, đổi, huỷ, nhân viên chốt kết quả, nhắc
+          lịch trước 1 ngày. Quy tắc đọc từ Cài đặt. Thư đi qua transactional outbox.
+        </td>
+        <td>TCP 4407, phát Kafka</td>
+        <td><code>booking_db</code></td>
       </tr>
       <tr>
         <td>(không có)</td>
@@ -845,15 +933,19 @@ flowchart LR
       <tr>
         <td>(không có)</td>
         <td><b>smart-cosmetics-chatbot</b></td>
-        <td>Chatbot, phân tích da, tìm sản phẩm bằng ảnh, lịch tư vấn. Giữ nguyên mã Python.</td>
+        <td>
+          Chatbot, phân tích da, tìm sản phẩm bằng ảnh. Đặt lịch tư vấn bằng cách gọi BFF
+          <code>/internal/booking/*</code>
+          (không giữ lịch hẹn). Mã Python.
+        </td>
         <td>HTTP 8000 (SSE)</td>
         <td>PostgreSQL, Neo4j, Redis riêng</td>
       </tr>
     </table>
     <p class="small">
       Cổng HTTP nội bộ của từng dịch vụ (dùng cho health check và số đo): order 3301, catalog 3302, user-access 3303,
-      authorizer 3304, pdf-generator 3305, media 3296, mail 3297, ai-bridge 3298. Redis của hệ thống dùng cổng 6380 và
-      Grafana dùng 3030 để không trùng với Redis của chatbot (6379) và frontend (3000).
+      authorizer 3304, pdf-generator 3305, media 3296, mail 3297, ai-bridge 3298, booking 3299. Redis của hệ thống dùng
+      cổng 6380 và Grafana dùng 3030 để không trùng với Redis của chatbot (6379) và frontend (3000).
     </p>
 
     <h2>4.3 Ai gọi ai</h2>
@@ -872,7 +964,7 @@ flowchart LR
       </tr>
       <tr>
         <td>bff</td>
-        <td>authorizer, user-access, catalog, order, media</td>
+        <td>authorizer, user-access, catalog, order, media, booking</td>
         <td>TCP</td>
         <td>Mọi thao tác nghiệp vụ.</td>
       </tr>
@@ -881,6 +973,15 @@ flowchart LR
         <td>smart-cosmetics-chatbot</td>
         <td>HTTP, SSE</td>
         <td>Chuyển tiếp chatbot và phân tích da.</td>
+      </tr>
+      <tr>
+        <td>smart-cosmetics-chatbot</td>
+        <td>bff</td>
+        <td>HTTP</td>
+        <td>
+          Đặt, đổi, huỷ, xem lịch hẹn thay khách (<code>/internal/booking/*</code>, token của khách); đọc thông tin cửa
+          hàng (<code>GET /shop</code>), voucher và bài chính sách đổi trả.
+        </td>
       </tr>
       <tr>
         <td>authorizer</td>
@@ -907,14 +1008,21 @@ flowchart LR
         <td>Tạo và lưu hóa đơn PDF khi xác nhận đơn.</td>
       </tr>
       <tr>
-        <td>order, user-access, catalog</td>
+        <td>order, mail, booking</td>
+        <td>catalog</td>
+        <td>TCP</td>
+        <td>Đọc Cài đặt cửa hàng (<code>catalog.settings.get</code>, mỗi bên cache 60 giây).</td>
+      </tr>
+      <tr>
+        <td>order, user-access, catalog, booking</td>
         <td>Kafka</td>
         <td>Sự kiện</td>
         <td>Xem bảng chủ đề ở mục 4.6.</td>
       </tr>
     </table>
     <p class="small">
-      Catalog không gọi đồng bộ sang order. Việc catalog cần biết từ order (đơn đã giao) đi qua sự kiện.
+      Việc catalog cần biết từ order (đơn đã giao) chủ yếu đi qua sự kiện. Ngoại lệ duy nhất: khi nhận đánh giá mà
+      catalog không thấy bản ghi giữ hàng đã chốt (đơn lịch sử), catalog hỏi order qua TCP (mục 6.7).
     </p>
 
     <h2>4.4 Quy ước lấy từ khóa học</h2>
@@ -1085,25 +1193,41 @@ flowchart LR
         <td><code>order-created</code></td>
         <td>order</td>
         <td>mail, ai-bridge</td>
-        <td>Thư "đã nhận đơn"; ghi đơn sang chatbot.</td>
+        <td>Thư "đã nhận đơn" (SePay kèm mã QR); ghi đơn sang chatbot.</td>
       </tr>
       <tr>
         <td><code>order-paid</code></td>
         <td>order</td>
-        <td>mail</td>
-        <td>Thư xác nhận đã nhận tiền.</td>
+        <td>mail, ai-bridge</td>
+        <td>
+          Thư xác nhận đã nhận tiền (kèm mã thanh toán và mã tham chiếu ngân hàng); cập nhật trạng thái thanh toán bên
+          chatbot.
+        </td>
       </tr>
       <tr>
         <td><code>order-confirmed</code></td>
         <td>order</td>
-        <td>mail</td>
-        <td>Thư xác nhận đơn kèm hóa đơn PDF.</td>
+        <td>mail, ai-bridge</td>
+        <td>Thư xác nhận đơn kèm hóa đơn PDF; cập nhật trạng thái đơn bên chatbot.</td>
       </tr>
       <tr>
         <td><code>order-status-changed</code></td>
         <td>order</td>
         <td>mail, ai-bridge, catalog</td>
-        <td>Thư báo trạng thái; cập nhật bên chatbot; khi "đã giao" catalog chốt số hàng đã giữ thành đã bán.</td>
+        <td>
+          Thư báo trạng thái; cập nhật bên chatbot (kèm trạng thái thanh toán, cờ cần hoàn tiền); khi "đã giao" catalog
+          chốt số hàng đã giữ thành đã bán.
+        </td>
+      </tr>
+      <tr>
+        <td><code>appointment-notification</code></td>
+        <td>booking (từ outbox)</td>
+        <td>mail</td>
+        <td>
+          Một sự kiện là một thư lịch hẹn: <code>confirmed</code>, <code>rescheduled</code>, <code>cancelled</code>,
+          <code>reminder</code>. mail chống gửi trùng theo khoá
+          <code>appointment-notification:booking:&lt;outboxId&gt;</code>.
+        </td>
       </tr>
     </table>
     <h3>Độ tin cậy khi phát sự kiện</h3>
@@ -1126,6 +1250,13 @@ flowchart LR
         <b>Nâng cao, ngoài khóa học và ngoài các mốc ở mục 10:</b> bảng <code>outbox_events</code> trong
         <code>order_db</code>. Sự kiện được ghi cùng transaction với dữ liệu, một tác vụ nền đọc bảng và phát lên Kafka.
         Chỉ order cần, vì chỉ sự kiện đơn hàng kéo theo việc ở ba dịch vụ khác.
+      </li>
+      <li>
+        <b>Đã làm ở booking:</b> bảng <code>notification_outbox</code> trong <code>booking_db</code>. Đặt, đổi, huỷ,
+        nhắc ghi một dòng <code>pending</code> cùng transaction với lịch hẹn; relay chạy mỗi 5 giây
+        (<code>BOOKING_OUTBOX_INTERVAL_MS</code>), phát <code>appointment-notification</code>, chờ Kafka xác nhận rồi
+        mới đánh <code>published</code>. Lịch đã ghi thì chắc chắn có thư; phát lỗi thì tăng <code>attempts</code> và
+        thử lại ở lượt sau.
       </li>
     </ul>
 
@@ -1150,7 +1281,7 @@ flowchart LR
             >(thư mục <code>Smart-Cosmetics-Backend</code> hiện tại)</span
           >
         </td>
-        <td>Nx monorepo: 9 ứng dụng NestJS, thư viện dùng chung, file compose hạ tầng, tài liệu.</td>
+        <td>Nx monorepo: 10 ứng dụng NestJS, thư viện dùng chung, file compose hạ tầng, tài liệu.</td>
         <td>
           Đúng cách khóa học tổ chức. Các dịch vụ NestJS dùng chung thư viện và DTO nên để cùng repo thì sửa hợp đồng và
           hai đầu trong một lần commit.
@@ -1158,7 +1289,10 @@ flowchart LR
       </tr>
       <tr>
         <td>
-          <code>smart-cosmetics-frontend</code><br /><span class="small">(thư mục <code>frontend_v2</code>)</span>
+          <code>smart-cosmetics-frontend</code><br /><span class="small"
+            >(thư mục <code>Smart-Cosmetics-Frontend</code>, trước là <code>frontend_v2</code>; ứng dụng ở thư mục
+            gốc)</span
+          >
         </td>
         <td>Ứng dụng Next.js.</td>
         <td>
@@ -1206,10 +1340,9 @@ flowchart LR
     <pre class="tree">
 Smart Cosmetics CRM with AI Assistant/     (thư mục cha, không phải repo git)
 ├── Smart-Cosmetics-Backend/               repo backend (Nx monorepo)
-├── frontend_v2/                           repo frontend (Next.js)
-├── smart-cosmetics-chatbot/                            repo AI (Python)
-├── einvoice-backend-ref/                  mã khóa học để tham khảo, chỉ đọc
-└── docs/frontend-rules/                   quy tắc sửa frontend (chuyển vào repo frontend)</pre>
+├── Smart-Cosmetics-Frontend/              repo frontend (Next.js, ứng dụng ở thư mục gốc, có docs/frontend-rules/)
+├── smart-cosmetics-chatbot/               repo AI (Python, mã ở thư mục gốc, không còn frontend/ hay backend/)
+└── einvoice-backend-ref/                  mã khóa học để tham khảo, chỉ đọc</pre>
     <p class="small">
       Mã tham khảo của bên khác luôn để ngoài thư mục backend, vì Nx quét và nạp file cấu hình bên trong workspace.
     </p>
@@ -1221,9 +1354,10 @@ Smart-Cosmetics-Backend/
 │   ├── bff/                    cổng REST
 │   ├── authorizer/             Keycloak, token
 │   ├── user-access/            người dùng, vai trò
-│   ├── catalog/                sản phẩm, tồn kho, đánh giá, nội dung
-│   ├── order/                  giỏ hàng, đơn, thanh toán
-│   ├── media/                  Cloudinary
+│   ├── catalog/                sản phẩm, tồn kho, đánh giá, nội dung, Cài đặt cửa hàng
+│   ├── order/                  giỏ hàng, đơn, thanh toán, đối soát
+│   ├── booking/                lịch hẹn tư vấn, outbox thư lịch hẹn, nhắc lịch
+│   ├── media/                  lưu tệp trên Cloudflare R2
 │   ├── pdf-generator/          hóa đơn PDF
 │   ├── mail/                   email
 │   ├── ai-bridge/              đồng bộ sang chatbot
@@ -1237,8 +1371,9 @@ Smart-Cosmetics-Backend/
 │   ├── observability/          logger, metrics, tracing
 │   └── saga-orchestration/     bộ điều phối saga
 ├── docker/                     postgres/init/*.sql, prometheus.yml, promtail, tempo
-├── tools/                      script nạp dữ liệu (seed)
-├── docs/                       tài liệu thiết kế
+├── tools/                      seed/ (nạp dữ liệu), dev/ (dọn dữ liệu thử, chép lịch hẹn cũ, giả lập SePay),
+│                               smoke/ (thử đầu cuối), docs/ (dựng tài liệu hướng dẫn)
+├── docs/                       tài liệu thiết kế, hướng dẫn sử dụng, quy ước đặt tên
 ├── docker-compose.provider.yaml    hạ tầng: PostgreSQL, Redis, Keycloak, Kafka, quan sát
 ├── docker-compose.local.yaml       các ứng dụng
 └── nx.json, package.json, tsconfig.base.json, .env.example</pre>
@@ -1303,7 +1438,7 @@ apps/order/src/
         <td>Mỗi dịch vụ có cấu hình database riêng.</td>
         <td>
           <code>TypeOrmConfiguration</code> nhận tiền tố: <code>ORDER_DB_*</code>, <code>CATALOG_DB_*</code>,
-          <code>USER_ACCESS_DB_*</code>.
+          <code>USER_ACCESS_DB_*</code>, <code>BOOKING_DB_*</code>.
         </td>
       </tr>
     </table>
@@ -1324,13 +1459,17 @@ apps/order/src/
       <tr>
         <td><code>docker-compose.provider.yaml</code></td>
         <td>backend</td>
-        <td>Hạ tầng của backend: PostgreSQL (4 database), Redis (cổng 6380), Keycloak, Kafka, bộ quan sát.</td>
+        <td>
+          Hạ tầng của backend: PostgreSQL (5 database: user_access_db, catalog_db, order_db, booking_db, keycloak_db),
+          Redis (cổng 6380), Keycloak, Kafka, Mailpit (hộp thư thử, cổng 8025), bộ quan sát. Thêm database cho dịch vụ
+          mới khi volume đã có dữ liệu: <code>npm run docker:db:ensure</code>.
+        </td>
       </tr>
       <tr>
         <td><code>docker-compose.local.yaml</code></td>
         <td>backend</td>
         <td>
-          9 ứng dụng NestJS. Chỉ dùng khi muốn chạy cả backend trong container; lúc viết mã thì chạy bằng
+          10 ứng dụng NestJS. Chỉ dùng khi muốn chạy cả backend trong container; lúc viết mã thì chạy bằng
           <code>nx serve</code>.
         </td>
       </tr>
@@ -1339,7 +1478,8 @@ apps/order/src/
         <td>AI (smart-cosmetics-chatbot)</td>
         <td>
           <code>api</code> (chatbot và phân tích da), cùng Neo4j, PostgreSQL (cổng 5433) và Redis (cổng 6379) của riêng
-          nó. Không bật dịch vụ <code>web</code> (trang thử nghiệm của chatbot) vì frontend chính dùng cổng 3000.
+          nó. Chatbot không có giao diện riêng (repo đã bỏ thư mục <code>frontend/</code> và lớp <code>backend/</code>,
+          mã nằm ở thư mục gốc).
         </td>
       </tr>
       <tr>
@@ -1363,9 +1503,10 @@ apps/order/src/
       </li>
       <li>
         <b>Một lệnh chạy cả hệ thống:</b> <code>npm run docker:start:everything</code> trong repo backend chạy lần lượt
-        hạ tầng → chatbot → 9 ứng dụng → frontend và chờ từng phần sẵn sàng (thêm <code>-- --build</code> để build lại
-        image backend, frontend); dừng bằng <code>npm run docker:stop:everything</code>. Không gộp bằng
-        <code>include</code> vì trùng tên dịch vụ giữa compose backend và chatbot.
+        hạ tầng → tạo database còn thiếu → chatbot → 10 ứng dụng → frontend và chờ từng phần sẵn sàng (thêm
+        <code>-- --build</code> để build lại image backend, frontend); dừng bằng
+        <code>npm run docker:stop:everything</code>. Không gộp bằng <code>include</code> vì trùng tên dịch vụ giữa
+        compose backend và chatbot.
       </li>
       <li>
         <b>Giới hạn RAM theo số đo thật</b> (mỗi dịch vụ Node dùng khoảng 40–80 MB): dịch vụ Node 256 MB, bff và media
@@ -1579,7 +1720,11 @@ sequenceDiagram
       </tr>
       <tr>
         <td>Phí giao hàng</td>
-        <td>30.000đ trong TP. Hồ Chí Minh, 50.000đ nơi khác, miễn phí khi tiền hàng từ 500.000đ.</td>
+        <td>
+          Đọc từ Cài đặt (mục 6.9): phí nội thành (mặc định 30.000đ, các cách viết tỉnh tính là nội thành như "Hồ Chí
+          Minh", "HCM", "TPHCM"), phí tỉnh khác (mặc định 50.000đ), miễn phí khi tiền hàng đạt ngưỡng (mặc định
+          500.000đ). Chưa đọc được Cài đặt thì đặt hàng báo <code>SETTINGS_UNAVAILABLE</code> (503), không đoán số.
+        </td>
       </tr>
       <tr>
         <td>Tổng thanh toán</td>
@@ -1643,22 +1788,42 @@ sequenceDiagram
   B->>O: TCP order.create
   O-->>B: Đơn DH000123, mã QR (nội dung LB000123), hạn thanh toán
   B-->>F: Thông tin đơn và thanh toán
-  F-->>K: Trang QR: số tài khoản, số tiền, nội dung LB000123
+  F-->>K: Trang QR: số tài khoản, số tiền, nội dung LB000123, đồng hồ đếm ngược
   K->>S: Quét QR, chuyển khoản bằng ứng dụng ngân hàng
   S->>B: POST /webhooks/sepay, có chữ ký HMAC
   Note over F,O: bff kiểm chữ ký trên thân bản tin gốc và kiểm thời gian
   B->>O: TCP báo có tiền về
-  Note over B,S: order lưu bản tin, khóa dòng thanh toán, đối chiếu số tiền, đổi trạng thái đơn trong một transaction
+  Note over B,S: order lưu bản tin theo sepay_id, khóa đơn rồi thanh toán, đối chiếu số tiền, đổi trạng thái đơn trong một transaction
   O-->>B: Đã ghi nhận
   B-->>S: 200 success = true
-  loop Lặp mỗi 3–5 giây
-    F->>B: GET /orders/:id
-    B-->>F: Trạng thái thanh toán
+  loop Lặp mỗi 3 giây
+    F->>B: GET /payments/orders/:orderCode
+    B-->>F: Trạng thái thanh toán, số tiền còn thiếu
   end
   F-->>K: Chuyển sang trang "Đặt hàng thành công"
 </pre>
       <div class="cap">Hình 6.4 – Thanh toán quét mã QR. Chi tiết đối soát ở mục 9.</div>
     </div>
+    <ul>
+      <li>
+        <b>Bốn mã khác nhau:</b> mã đơn <code>DH000123</code> (khách và nhân viên thấy), mã thanh toán
+        <code>LB000123</code> (nội dung chuyển khoản, in trên QR), mã giao dịch SePay (<code>sepay_id</code>, khoá chống
+        ghi trùng khi SePay gửi lại) và mã tham chiếu của ngân hàng (<code>reference_code</code>, in trong thư "đã nhận
+        tiền", dùng khi tra soát với ngân hàng).
+      </li>
+      <li>
+        <b>Trang QR</b> (<code>/checkout/payment?orderId=DH…</code>) đếm ngược tới hạn giữ đơn (thời gian giữ đơn lấy từ
+        Cài đặt, mặc định 30 phút). Không có nút "Tôi đã chuyển khoản": đơn chỉ đổi trạng thái khi SePay báo tiền về.
+        Chuyển thiếu thì trang hiện số còn thiếu và mã QR cho phần còn lại.
+      </li>
+      <li>
+        <b>Huỷ thanh toán:</b> khách bấm "Huỷ thanh toán" ở trang QR (<code
+          >POST /payments/orders/:orderCode/cancel</code
+        >) thì order huỷ đơn bằng saga huỷ đơn có sẵn (trả tồn kho, trả lượt voucher). Chỉ huỷ được khi chưa nhận đồng
+        nào; điều kiện này được kiểm lại sau khi khoá đơn và thanh toán nên tiền về đúng lúc đó không bị mất. Hết hạn mà
+        chưa đủ tiền thì tác vụ định kỳ huỷ đơn theo cùng saga.
+      </li>
+    </ul>
 
     <h2>6.6 Vòng đời đơn hàng</h2>
     <div class="fig">
@@ -1720,15 +1885,33 @@ stateDiagram-v2
         <td>Hết hạn thanh toán</td>
         <td>Hệ thống</td>
         <td>
-          Tác vụ định kỳ trong order quét các thanh toán quá hạn (mặc định 30 phút) và chạy saga hủy đơn. Trạng thái
-          thanh toán thành <code>FAILED</code> với lý do hết hạn, để trang "Thanh toán thất bại" sẵn có của frontend
-          dùng được.
+          Tác vụ định kỳ trong order quét các thanh toán quá hạn (thời gian giữ đơn trong Cài đặt, mặc định 30 phút; hạn
+          được tính lúc tạo đơn) và chạy saga hủy đơn. Trạng thái thanh toán thành <code>FAILED</code> với lý do hết
+          hạn, để trang "Thanh toán thất bại" sẵn có của frontend dùng được.
         </td>
       </tr>
       <tr>
         <td>Xem lịch sử đơn</td>
         <td>Khách hàng</td>
         <td><code>GET /orders/my</code>, <code>GET /orders/:id</code>; chỉ thấy đơn của chính mình.</td>
+      </tr>
+      <tr>
+        <td>Huỷ thanh toán</td>
+        <td>Khách hàng</td>
+        <td>
+          Ở trang QR, khi đơn chuyển khoản chưa nhận đồng nào: chạy saga hủy đơn (mục 6.5). Đơn đã nhận một phần tiền
+          thì không huỷ được ở đây.
+        </td>
+      </tr>
+      <tr>
+        <td>Đánh dấu đã hoàn tiền</td>
+        <td>Nhân viên có quyền <code>payment.reconcile</code></td>
+        <td>
+          Chỉ cho đơn đang có cờ <code>refund_required</code> (đơn bị huỷ sau khi đã nhận tiền, hoặc khách chuyển thừa).
+          Nhân viên chuyển trả ở ngân hàng rồi bấm "Đã hoàn tiền" ở chi tiết đơn, nhập mã tham chiếu của lệnh chuyển
+          (bắt buộc, 3–64 ký tự) và ghi chú: <code>PATCH /staff/orders/:id/mark-refunded</code>. Lưu mã, người làm, giờ
+          hoàn; tắt cờ; ghi lịch sử. Trạng thái đơn giữ nguyên.
+        </td>
       </tr>
     </table>
     <p>
@@ -1742,8 +1925,10 @@ stateDiagram-v2
     <ol>
       <li>Khách gửi <code>POST /reviews/products/:productId</code> với số sao 1–5 và nhận xét tối đa 1.000 ký tự.</li>
       <li>
-        Catalog tự kiểm tra điều kiện bằng dữ liệu của mình: khách phải có một bản ghi giữ hàng đã chốt (đơn đã giao)
-        cho sản phẩm đó. Không có: 403 <code>REVIEW_PURCHASE_REQUIRED</code>. Không cần gọi sang order.
+        Catalog kiểm tra điều kiện bằng dữ liệu của mình trước: khách có một bản ghi giữ hàng đã chốt (đơn đã giao) cho
+        sản phẩm đó. Không thấy thì hỏi order qua TCP (1.429 đơn lịch sử nạp từ dữ liệu chatbot chỉ có trong
+        <code>order_db</code>, chưa từng giữ hàng ở catalog). Cả hai đều không có: 403
+        <code>REVIEW_PURCHASE_REQUIRED</code>.
       </li>
       <li>
         Trong một transaction, catalog lưu đánh giá (mỗi khách một đánh giá cho một sản phẩm; trùng: 409
@@ -1764,36 +1949,29 @@ stateDiagram-v2
       </li>
       <li>
         <b>Đơn hàng</b>: tìm theo mã đơn, tên hoặc điện thoại người nhận; lọc theo trạng thái, phương thức và trạng thái
-        thanh toán, khoảng ngày; thực hiện các hành động ở mục 6.6.
+        thanh toán, khoảng ngày; thực hiện các hành động ở mục 6.6. Chi tiết đơn có <b>khối thanh toán</b>: phương thức,
+        mã thanh toán <code>LB…</code>, số đã nhận, số còn thiếu, hạn thanh toán, các khoản SePay đã khớp (mã tham chiếu
+        ngân hàng, mã bên cổng thanh toán tức mã giao dịch SePay, giờ). Đơn đang cần hoàn tiền có thêm nút "Đã hoàn
+        tiền".
       </li>
     </ul>
 
-    <h3>Lịch hẹn tư vấn tại cửa hàng</h3>
+    <h3>Lịch hẹn tư vấn tại cửa hàng (phía nhân viên)</h3>
     <ul>
       <li>
-        Khách đặt, đổi, huỷ lịch tư vấn (soi da, tư vấn routine) với trợ lý; chatbot giữ dữ liệu lịch hẹn. Nhân viên mở
-        <code>/staff/appointments</code>: chọn ngày (mặc định hôm nay theo giờ Việt Nam), xem giờ, dịch vụ, khách, số
-        điện thoại, ghế, trạng thái.
+        Nhân viên mở <code>/staff/appointments</code>: chọn ngày (mặc định hôm nay theo giờ Việt Nam), xem mọi lịch của
+        ngày đó theo giờ: dịch vụ, khách, số điện thoại, ghế, trạng thái, nguồn đặt (web, chatbot, nhân viên).
+        <code>GET /staff/appointments?date=</code> gọi thẳng dịch vụ booking.
       </li>
       <li>
-        Nhân viên chốt kết quả "Đã đến" (<code>completed</code>) hoặc "Không đến" (<code>no_show</code>) qua
-        <code>PATCH /staff/appointments/:id</code>. Chỉ chốt được lịch đang "Đã đặt" và từ giờ hẹn trở đi; chốt lại cùng
-        kết quả không đổi gì; lịch đã huỷ hoặc đã chốt kết quả khác bị từ chối kèm lời giải thích tiếng Việt của
-        chatbot. Chốt kết quả không gửi email cho khách, và lệnh gửi bù thư bỏ qua các lịch đã chốt.
+        <code>PATCH /staff/appointments/:code</code> với <code>action</code>: chốt "Đã đến" (<code>complete</code>) hoặc
+        "Không đến" (<code>no_show</code>) từ giờ hẹn trở đi; đổi giờ (<code>reschedule</code>, kiểm như đặt mới) hoặc
+        huỷ (<code>cancel</code>), hai thao tác này bắt buộc lý do và gửi thư cho khách. Chốt kết quả không gửi thư.
+        Lịch đã huỷ hoặc đã chốt bị từ chối 409 <code>INVALID_APPOINTMENT_STATUS</code>.
       </li>
       <li>
-        Quyền: <code>appointment.get_all</code> (xem) và <code>appointment.update_status</code> (chốt), gán cho STAFF và
-        ADMIN; user-access đồng bộ vai trò và quyền mặc định mỗi lần khởi động.
-      </li>
-      <li>
-        BFF xin authorizer token chatbot dạng nhân viên (<code>sub: staff:&lt;id&gt;</code>, <code>role: staff</code>);
-        chatbot chỉ cho token có <code>role = staff</code> gọi <code>/staff/appointments</code>. Token nhân viên không
-        bao giờ được coi là khách hàng trên các đường của khách.
-      </li>
-      <li>
-        Khách xem ở <code>/account/appointments</code>: mục "Sắp tới" (đổi, huỷ qua trợ lý) và "Lịch sử" (đã qua, đã
-        huỷ, đã đến, không đến) qua <code>GET /ai/appointments?include_past=true</code>; trợ lý vẫn chỉ đọc lịch sắp
-        tới.
+        Quyền <code>appointment.manage</code>, gán cho STAFF và ADMIN; user-access đồng bộ vai trò và quyền mặc định mỗi
+        lần khởi động. Quy trình đầy đủ của lịch hẹn ở mục 6.14.
       </li>
     </ul>
 
@@ -1836,14 +2014,30 @@ stateDiagram-v2
       <tr>
         <td>Bài viết</td>
         <td>
-          Tạo bản nháp, sửa, xuất bản, gỡ. Loại bài: tin tức, bài review. Trang "Xem tin tức" chỉ hiện bài đã xuất bản.
+          Tạo bản nháp, sửa, xuất bản, gỡ. Loại bài: tin tức (<code>NEWS</code>), bài review (<code>REVIEW</code>),
+          trang chính sách (<code>POLICY</code>; trang "Chính sách đổi trả" là bài <code>chinh-sach-doi-tra</code>,
+          chatbot cũng đọc bài này). Trang "Xem tin tức" chỉ hiện bài đã xuất bản.
         </td>
       </tr>
       <tr>
         <td>Hình ảnh</td>
         <td>
-          Tải ảnh lên Cloudinary qua media, đặt vị trí hiển thị (banner trang chủ, thương hiệu), thứ tự, bật tắt, sửa,
-          xóa.
+          Tải ảnh lên Cloudflare R2 qua media, đặt vị trí hiển thị (banner trang chủ, thương hiệu), thứ tự, bật tắt,
+          sửa, xóa. Trang chủ, menu lấy từ API, không còn nội dung viết cứng ở frontend.
+        </td>
+      </tr>
+      <tr>
+        <td>Cài đặt cửa hàng</td>
+        <td>
+          Trang <code>/admin/settings</code>, quyền <code>settings.manage</code>; nguồn duy nhất của mọi con số vận hành
+          (mục 6.15).
+        </td>
+      </tr>
+      <tr>
+        <td>Đối soát thanh toán</td>
+        <td>
+          Trang <code>/admin/payments</code>, quyền <code>payment.reconcile</code>: các khoản SePay báo về chia theo
+          tab, xử lý khoản chưa khớp (mục 9.2).
         </td>
       </tr>
     </table>
@@ -1861,7 +2055,7 @@ stateDiagram-v2
       </li>
       <li>
         Biểu đồ doanh thu theo ngày, tỉ lệ trạng thái đơn, tỉ lệ phương thức thanh toán, 5 sản phẩm bán chạy, 5 sản phẩm
-        tồn kho từ 10 trở xuống.
+        tồn kho thấp. Ngưỡng tồn kho thấp và ngưỡng "bán chạy" lấy từ Cài đặt (mặc định 10).
       </li>
     </ul>
 
@@ -1911,10 +2105,14 @@ sequenceDiagram
         Phân tích da.
       </li>
       <li>
-        <b>Lịch hẹn:</b> đặt, đổi, huỷ trong chat (thẻ xác nhận); mã lịch mới <code>LH-YYYYMMDD-NNN</code> (số thứ tự
-        trong ngày không trùng với lịch cũ <code>LB-</code>). Khách xem ở <code>/account/appointments</code> (sắp tới và
-        lịch sử) và <code>/appointments/&lt;mã&gt;</code> (đường dẫn trong email xác nhận). Mỗi khách chỉ xem được lịch
-        của mình.
+        <b>Lịch hẹn:</b> đặt, đổi, huỷ trong chat (thẻ xác nhận). Chatbot không giữ lịch: các tool đặt lịch gọi BFF
+        <code>/internal/booking/*</code> bằng token của khách, nên lịch đặt trong chat và lịch đặt ở web là cùng một dữ
+        liệu ở dịch vụ booking (mục 6.14). Mã lịch <code>LH-YYYYMMDD-NNN</code> (lịch cũ <code>LB-</code>).
+      </li>
+      <li>
+        <b>Thông tin cửa hàng</b> (địa chỉ, giờ mở cửa, phí giao, miễn phí giao, giờ nhận lịch, voucher, chính sách đổi
+        trả): tool <code>get_shop_policies</code> đọc <code>GET {SHOP_API_URL}/shop</code>, voucher và bài
+        <code>POLICY</code> của cửa hàng, nên trợ lý trả lời đúng số trên trang Cài đặt.
       </li>
       <li>
         <b>Đăng xuất:</b> frontend chỉ xoá trạng thái đăng nhập sau khi máy chủ đã huỷ phiên, để khung chat không tải
@@ -1985,10 +2183,16 @@ sequenceDiagram
         <code>ai-bridge:resync-products</code>.
       </li>
       <li>
-        Email nhận lịch hẹn của chatbot (<code>customers.notify_email</code>): khi khách xác minh email ở cửa hàng,
-        user-access phát <code>customer-updated</code> kèm <code>emailVerified: true</code>; ai-bridge chỉ ghi email đó
-        khi cột đang trống. Không gán cho tài khoản mẫu (dữ liệu mẫu có thể mang email của người thật). Khi phát triển,
-        chatbot để <code>BOOKING_NOTIFY_MODE=dry_run</code> (thư ghi ra file, không gửi qua Gmail).
+        Đơn ghi sang chatbot mang thêm trạng thái thanh toán (<code>orders.payment_status</code>) và cờ cần hoàn tiền
+        (<code>orders.refund_required</code>), nên trợ lý trả lời đúng "đơn đã thanh toán chưa". Đánh giá mới làm
+        catalog phát lại <code>product-upserted</code> để chatbot thấy điểm đánh giá mới.
+      </li>
+      <li>
+        Lịch hẹn <b>không</b> đồng bộ sang chatbot: dữ liệu nằm ở booking_db, chatbot đọc / ghi qua BFF. ai-bridge không
+        còn đọc <code>notification_outbox</code> của chatbot (bảng này và bảng <code>appointments</code> của chatbot đã
+        bị bỏ ở migration 0014, sau khi chép lịch cũ sang booking_db bằng
+        <code>tools/dev/migrate-appointments.mjs</code>). Thư lịch hẹn gửi tới email của tài khoản cửa hàng, không dùng
+        cột <code>customers.notify_email</code> của chatbot.
       </li>
       <li>
         <b>Không chạy</b> <code>chatbot seed</code> sau khi hệ thống đã có dữ liệu thật: lệnh này xóa bảng sản phẩm và
@@ -1997,6 +2201,218 @@ sequenceDiagram
       <li>
         Dữ liệu sản phẩm ban đầu của catalog nạp từ chính bộ dữ liệu của chatbot
         (<code>smart-cosmetics-chatbot/data/seed</code>) để hai bên cùng mã SP ngay từ đầu.
+      </li>
+    </ul>
+
+    <h2>6.14 Đặt lịch tư vấn (dịch vụ booking)</h2>
+    <p>
+      Dịch vụ <code>booking</code> giữ mọi lịch hẹn tư vấn tại cửa hàng (soi da, tư vấn routine). Có ba đường vào, cùng
+      một dữ liệu: web của khách, trợ lý chat (thay khách) và trang nhân viên. Quy tắc nghiệp vụ không nằm trong
+      <code>.env</code> mà đọc từ Cài đặt (nhóm <code>booking</code>, mục 6.15).
+    </p>
+    <div class="fig">
+      <pre class="mermaid">
+sequenceDiagram
+  autonumber
+  actor K as Khách hàng
+  participant F as Frontend / chatbot
+  participant B as bff
+  participant BK as booking
+  participant C as catalog
+  participant KF as Kafka
+  participant M as mail
+  K->>F: Chọn dịch vụ, ngày
+  F->>B: GET /appointments/slots (chatbot: /internal/booking/slots)
+  B->>BK: TCP booking.slots
+  BK->>C: TCP catalog.settings.get (cache 60 giây)
+  BK-->>F: Khung giờ, còn chỗ hay không
+  K->>F: Chọn giờ, xác nhận (chat: bấm đồng ý trên thẻ xác nhận)
+  F->>B: POST /appointments (chatbot: POST /internal/booking/create, token khách)
+  B->>BK: TCP booking.create (mã, tên, email khách lấy từ tài khoản)
+  Note over BK: một transaction: khoá ngày, kiểm quy tắc, tìm ghế rảnh, sinh mã LH-, ghi lịch và dòng outbox
+  BK-->>F: Lịch đã đặt (mã LH-YYYYMMDD-NNN)
+  BK->>KF: relay mỗi 5 giây: appointment-notification (confirmed)
+  KF->>M: Gửi thư xác nhận
+</pre>
+      <div class="cap">Hình 6.7 – Đặt lịch tư vấn. Đổi giờ, huỷ, nhắc lịch đi cùng đường thư.</div>
+    </div>
+    <table>
+      <tr>
+        <th style="width: 22%">Quy tắc</th>
+        <th>Cách làm</th>
+      </tr>
+      <tr>
+        <td>Xếp chỗ theo ghế</td>
+        <td>
+          Số ghế bằng số chuyên viên (<code>booking.consultants</code>, mặc định 2). Mỗi lịch giữ một ghế (<code
+            >seat</code
+          >
+          1…n) suốt <code>[starts_at, ends_at)</code>; khung còn chỗ khi còn ít nhất một ghế rảnh suốt thời lượng dịch
+          vụ. Tìm ghế bằng cách thử lần lượt từng ghế, không đếm số lịch chồng giờ (một lịch dài chồng hai lịch ngắn nối
+          tiếp trên cùng một ghế chỉ chiếm một ghế).
+        </td>
+      </tr>
+      <tr>
+        <td>Không giành ghế</td>
+        <td>
+          Mọi lệnh ghi lịch của một ngày chạy lần lượt dưới khoá
+          <code>pg_advisory_xact_lock(hashtext('booking:' || ngày))</code>, rồi mới dò ghế và sinh mã. Thứ tự khoá:
+          khách → dòng lịch → ngày. Không cần phần mở rộng <code>btree_gist</code> như bản Python cũ.
+        </td>
+      </tr>
+      <tr>
+        <td>Khung giờ</td>
+        <td>
+          Từ giờ mở tới giờ đóng nhận lịch (mặc định 09:00–20:00), cách nhau <code>slotMinutes</code> (30 phút); khung
+          cuối phải kết thúc trước hoặc đúng giờ đóng. Đặt trước tối thiểu <code>leadMinutes</code> (120 phút), xa nhất
+          <code>maxDaysAhead</code> ngày (14). Giờ tính theo giờ Việt Nam.
+        </td>
+      </tr>
+      <tr>
+        <td>Giới hạn mỗi khách</td>
+        <td>
+          Tối đa <code>maxActivePerCustomer</code> lịch đang chờ (2); không đặt hai lịch chồng giờ. Khách tự đổi, huỷ
+          được khi còn trước giờ hẹn ít nhất <code>leadMinutes</code>; huỷ bắt buộc lý do.
+        </td>
+      </tr>
+      <tr>
+        <td>Ảnh chụp lúc đặt</td>
+        <td>
+          Tên, thời lượng, câu dặn chuẩn bị của dịch vụ và tên, email, điện thoại khách được chép vào lịch: admin đổi
+          dịch vụ hay khách đổi tên về sau không làm đổi lịch đã đặt.
+        </td>
+      </tr>
+      <tr>
+        <td>Lỗi nghiệp vụ</td>
+        <td>
+          <code>SLOT_UNAVAILABLE</code> (409 hết chỗ hoặc chồng lịch của chính khách; 422 ngoài giờ, quá xa),
+          <code>BOOKING_TOO_LATE</code>, <code>BOOKING_LIMIT_REACHED</code>, <code>INVALID_APPOINTMENT_STATUS</code>,
+          <code>APPOINTMENT_NOT_FOUND</code>; lý do cụ thể ở <code>details.reason</code> (PAST, TOO_SOON, SLOT_TAKEN…)
+          để web và chatbot chọn câu trả lời. Chưa đọc được Cài đặt: <code>SETTINGS_UNAVAILABLE</code> (503), xem lịch
+          vẫn được.
+        </td>
+      </tr>
+      <tr>
+        <td>Thư</td>
+        <td>
+          Đặt, đổi giờ, huỷ (khách hoặc nhân viên) và nhắc lịch ghi một dòng <code>notification_outbox</code> cùng
+          transaction; relay phát <code>appointment-notification</code>; mail gửi thư (mục 4.6). Nhắc lịch: cron mỗi 15
+          phút (giờ Việt Nam) chọn lịch <code>confirmed</code>, chưa nhắc, bắt đầu trong 24 giờ tới và đặt / đổi giờ lần
+          cuối trước giờ hẹn hơn 24 giờ (đặt sát giờ thì thư xác nhận đã đủ). Khách không có email thì không có thư.
+        </td>
+      </tr>
+    </table>
+    <table>
+      <tr>
+        <th style="width: 26%">Đường vào</th>
+        <th style="width: 30%">REST ở BFF</th>
+        <th>Ghi chú</th>
+      </tr>
+      <tr>
+        <td>
+          Web: đặt lịch <code>/appointments/new</code>, lịch của tôi <code>/account/appointments</code>, chi tiết
+          <code>/appointments/&lt;mã&gt;</code>
+        </td>
+        <td>
+          <code>GET /appointments/services</code>, <code>GET /appointments/slots</code> (công khai);
+          <code>POST /appointments</code>, <code>GET /appointments/my</code>, <code>GET /appointments/:code</code>,
+          <code>PATCH /appointments/:code/reschedule</code>, <code>PATCH /appointments/:code/cancel</code>
+        </td>
+        <td>Cần đăng nhập bằng tài khoản có mã KH. Đường dẫn trong thư lịch hẹn mở trang chi tiết.</td>
+      </tr>
+      <tr>
+        <td>
+          Trợ lý chat (tool <code>find_consultation_slots</code>, <code>book_consultation</code>,
+          <code>list_my_consultations</code>, <code>reschedule_my_consultation</code>,
+          <code>cancel_my_consultation</code>)
+        </td>
+        <td>
+          <code>/internal/booking/services</code>, <code>slots</code>, <code>create</code>, <code>my</code>,
+          <code>get/:code</code>, <code>reschedule/:code</code>, <code>cancel/:code</code>
+        </td>
+        <td>
+          Chatbot chuyển tiếp token khách mà authorizer đã ký cho nó. <code>ChatbotCustomerGuard</code> xác minh chữ ký,
+          hạn, <code>iss</code>, <code>aud</code>, chỉ nhận token khách đã đăng nhập, rồi tra user-access (không còn tài
+          khoản: 401, bị khoá: 403). Mã khách chỉ lấy từ token, không đọc header tự khai. Lịch ghi
+          <code>source = chatbot</code>.
+        </td>
+      </tr>
+      <tr>
+        <td>Nhân viên <code>/staff/appointments</code></td>
+        <td><code>GET /staff/appointments?date=</code>, <code>PATCH /staff/appointments/:code</code></td>
+        <td>Quyền <code>appointment.manage</code> (mục 6.8).</td>
+      </tr>
+    </table>
+    <p class="small">
+      Lịch cũ của chatbot được chép một lần sang booking_db bằng
+      <code>node tools/dev/migrate-appointments.mjs</code> (mặc định chạy thử rồi ROLLBACK; <code>--apply</code> ghi
+      thật; giữ mã <code>LB-</code> / <code>LH-</code>, ghế, trạng thái; mã đã có thì bỏ qua; không gửi thư), chạy trước
+      migration 0014 của chatbot. Cột <code>google_event_id</code>, <code>calendar_status</code> giữ chỗ cho việc nối
+      Google Calendar về sau; hiện mọi lịch là <code>skipped</code>.
+    </p>
+
+    <h2>6.15 Cài đặt cửa hàng</h2>
+    <p>
+      Trang <code>/admin/settings</code> (quyền <code>settings.manage</code>; BFF <code>GET</code> /
+      <code>PUT /admin/settings</code> → TCP <code>catalog.settings.update</code>, ghi email admin sửa lần cuối) là nơi
+      duy nhất sửa các con số vận hành. Dữ liệu là một dòng (<code>id = 1</code>) của bảng
+      <code>shop_settings</code> trong <code>catalog_db</code>. Giá trị khởi tạo chỉ nằm ở
+      <code>settings-defaults.ts</code> của catalog; khoá bí mật (SMTP, R2, JWT, SePay) vẫn ở <code>.env</code>, không
+      có trên trang này.
+    </p>
+    <table>
+      <tr>
+        <th style="width: 18%">Nhóm</th>
+        <th style="width: 42%">Nội dung</th>
+        <th>Bên dùng</th>
+      </tr>
+      <tr>
+        <td>Cửa hàng</td>
+        <td>
+          Tên, địa chỉ, hotline, email, link bản đồ (tự sinh từ tên và địa chỉ), giờ mở cửa, 5 ô cam kết ở chân trang,
+          mạng xã hội, dòng chữ chạy đầu trang
+        </td>
+        <td>
+          frontend (đầu trang, chân trang, trang hệ thống cửa hàng), mail (tên người gửi, Reply-To, chân thư), hoá đơn,
+          chatbot
+        </td>
+      </tr>
+      <tr>
+        <td>Giao hàng</td>
+        <td>
+          Phí nội thành, phí tỉnh khác, ngưỡng miễn phí giao, các cách viết tỉnh tính là nội thành, số ngày giao dự kiến
+          (nội thành, tỉnh khác)
+        </td>
+        <td>order (tính phí khi đặt hàng), frontend (giỏ, thanh toán), chatbot</td>
+      </tr>
+      <tr>
+        <td>Thanh toán</td>
+        <td>Bật / tắt COD và SePay, thời gian giữ đơn chờ chuyển khoản (phút)</td>
+        <td>order (chặn phương thức đang tắt, tính hạn thanh toán), frontend (trang thanh toán, đếm ngược)</td>
+      </tr>
+      <tr>
+        <td>Lịch tư vấn</td>
+        <td>
+          Giờ mở, đóng nhận lịch, độ dài khung, số chuyên viên, đặt trước tối thiểu, đặt xa tối đa, số lịch tối đa mỗi
+          khách, danh sách dịch vụ (mã, tên, thời lượng, mô tả, câu dặn chuẩn bị, đang nhận hay tạm ngừng)
+        </td>
+        <td>booking, frontend, chatbot</td>
+      </tr>
+      <tr>
+        <td>Thành viên, tồn kho</td>
+        <td>Hạng thành viên theo tổng chi tiêu; ngưỡng tồn kho thấp, ngưỡng "bán chạy"</td>
+        <td>ai-bridge (hạng khách bên chatbot), thống kê, trang sản phẩm</td>
+      </tr>
+    </table>
+    <ul>
+      <li>
+        <b>Đọc:</b> frontend gọi <code>GET /shop</code> (công khai, cache HTTP 60 giây); order, mail, booking gọi TCP
+        <code>catalog.settings.get</code> (cache 60 giây mỗi bên); chatbot gọi <code>GET {SHOP_API_URL}/shop</code>
+        (cache 5 phút). Catalog cache 30 giây và xoá cache khi lưu.
+      </li>
+      <li>
+        <b>Chưa đọc được thì không đoán số:</b> đặt hàng, đặt lịch báo <code>SETTINGS_UNAVAILABLE</code> (503); frontend
+        ẩn dòng thông tin; mail chỉ in tên người gửi; chatbot từ chối đặt lịch và nói chưa có thông tin.
       </li>
     </ul>
 
@@ -2021,6 +2437,12 @@ sequenceDiagram
         <td>Quan hệ rõ; giữ tồn kho cần cập nhật có điều kiện.</td>
         <td>PostgreSQL</td>
         <td>Ràng buộc và cập nhật nguyên tử trên nhiều dòng.</td>
+      </tr>
+      <tr>
+        <td>Lịch hẹn tư vấn, hàng đợi thư lịch hẹn</td>
+        <td>Hai khách không được giữ cùng một ghế cùng giờ; lịch và thư phải ghi cùng lúc.</td>
+        <td>PostgreSQL</td>
+        <td>Khoá advisory theo ngày, transaction gói cả lịch hẹn và dòng outbox.</td>
       </tr>
       <tr>
         <td>Người dùng, vai trò, quyền, địa chỉ</td>
@@ -2094,7 +2516,7 @@ sequenceDiagram
         <td>
           <code
             >categories, brands, skin_types, products, product_skin_types, product_images, product_variants, reviews,
-            stock_reservations, posts, banners</code
+            stock_reservations, posts, banners, shop_settings</code
           >
         </td>
       </tr>
@@ -2107,6 +2529,11 @@ sequenceDiagram
             order_status_history, payments, bank_transfers, saga_instances</code
           >, tùy chọn <code>outbox_events</code>
         </td>
+      </tr>
+      <tr>
+        <td>booking</td>
+        <td><code>booking_db</code></td>
+        <td><code>appointments, notification_outbox</code> (mục 7.8)</td>
       </tr>
       <tr>
         <td>Keycloak</td>
@@ -2165,6 +2592,16 @@ sequenceDiagram
         <td>Các cột <code>*_snapshot</code>, <code>ship_*</code>, <code>customer_name, customer_email</code></td>
         <td>Ảnh chụp</td>
         <td>Giữ nguyên trạng thái tại thời điểm đặt hàng.</td>
+      </tr>
+      <tr>
+        <td>
+          <code
+            >appointments.service_name, duration_minutes, service_prepare, customer_name, customer_email,
+            customer_phone</code
+          >
+        </td>
+        <td>Ảnh chụp lúc đặt lịch</td>
+        <td>Admin đổi dịch vụ trong Cài đặt hay khách đổi tên không làm đổi lịch đã đặt.</td>
       </tr>
     </table>
 
@@ -2418,7 +2855,7 @@ erDiagram
     bigint id PK
     bigint product_id FK
     varchar url
-    varchar public_id "Cloudinary"
+    varchar public_id "khoá tệp R2 (shop/...)"
     int sort_order
     boolean is_primary
   }
@@ -2467,7 +2904,7 @@ erDiagram
 erDiagram
   POSTS {
     bigint id PK
-    varchar type "NEWS, REVIEW"
+    varchar type "NEWS, REVIEW, POLICY"
     varchar title
     varchar slug UK
     text excerpt
@@ -2483,7 +2920,7 @@ erDiagram
     bigint id PK
     varchar title
     varchar image_url
-    varchar public_id "Cloudinary"
+    varchar public_id "khoá tệp R2 (shop/...)"
     varchar link_url
     varchar position "HERO, BRAND, PROMO"
     int sort_order
@@ -2491,8 +2928,35 @@ erDiagram
     timestamptz created_at
     timestamptz updated_at
   }
+  SHOP_SETTINGS {
+    smallint id PK "luôn = 1"
+    varchar shop_name "và shop_address, hotline, email, opening_hours"
+    text shop_maps_url
+    jsonb shop_highlights "5 ô cam kết"
+    jsonb shop_socials
+    jsonb shop_announcements "dòng chữ chạy"
+    int shipping_inner_hcm_fee
+    int shipping_nationwide_fee
+    int shipping_free_threshold
+    jsonb shipping_inner_provinces
+    jsonb shipping_inner_days "min, max"
+    jsonb shipping_nationwide_days
+    int payment_hold_minutes
+    jsonb payment_methods "cod, sepay"
+    varchar booking_open "HH:mm, và booking_close"
+    int booking_slot_minutes "và consultants, lead_minutes, max_days_ahead, max_active_per_customer"
+    jsonb booking_services
+    jsonb loyalty_tiers
+    int inventory_low_stock_threshold
+    int inventory_best_seller_min_sold
+    varchar updated_by
+    timestamptz updated_at
+  }
 </pre>
-      <div class="cap">Hình 7.4 – Bài viết và hình ảnh hiển thị. Hai bảng độc lập.</div>
+      <div class="cap">
+        Hình 7.4 – Bài viết, hình ảnh hiển thị và Cài đặt cửa hàng. Ba bảng độc lập; <code>shop_settings</code> chỉ có
+        một dòng (CHECK <code>id = 1</code>), cột jsonb thêm sau để null và đọc thành giá trị khởi tạo tới lần lưu đầu.
+      </div>
     </div>
     <h3>Ghi chú thiết kế catalog</h3>
     <ul>
@@ -2510,6 +2974,11 @@ erDiagram
       <li>
         Cột <code>customer_code</code> trên bản ghi giữ hàng cho phép catalog tự kiểm tra "khách đã mua và đã nhận sản
         phẩm này" khi nhận đánh giá.
+      </li>
+      <li>
+        Cột <code>public_id</code> của ảnh sản phẩm và banner là khoá tệp trên R2 do media trả về (<code
+          >shop/&lt;thư mục&gt;/&lt;tên&gt;-&lt;mã ngẫu nhiên&gt;.&lt;đuôi&gt;</code
+        >), dùng để xoá tệp; tên cột giữ như cũ để không phải chuyển dữ liệu.
       </li>
       <li>
         Chỉ mục: <code>products(category_id, is_active, sale_price)</code>, <code>products(brand_id)</code>,
@@ -2623,7 +3092,12 @@ erDiagram
     varchar ship_address_line
     varchar handled_by "id nhân viên → user-access"
     varchar invoice_file_url
-    boolean refund_required
+    varchar invoice_public_id "khoá tệp R2 của hoá đơn"
+    boolean refund_required "cần hoàn tiền tay"
+    timestamptz refunded_at
+    varchar refunded_by "email nhân viên"
+    varchar refund_reference "mã tham chiếu lệnh chuyển hoàn"
+    varchar refund_note
     timestamptz paid_at
     timestamptz cancelled_at
     varchar cancel_reason
@@ -2684,7 +3158,7 @@ erDiagram
   }
   BANK_TRANSFERS {
     bigint id PK
-    varchar sepay_id UK "chống ghi trùng"
+    varchar sepay_id UK "mã giao dịch SePay, chống ghi trùng"
     bigint payment_id FK "null nếu chưa khớp"
     varchar gateway
     varchar account_number
@@ -2692,11 +3166,14 @@ erDiagram
     varchar code
     varchar transfer_type "in, out"
     int transfer_amount
-    varchar reference_code
+    varchar reference_code "mã tham chiếu ngân hàng"
     timestamptz transaction_date
     varchar status "MATCHED, UNMATCHED, IGNORED, RESOLVED"
-    varchar issue "lý do chưa khớp"
+    varchar issue "lý do cần xem lại, ví dụ UNDERPAID, OVERPAID"
+    int excess_amount "số tiền thừa phải hoàn"
     varchar resolved_by
+    varchar resolved_note
+    timestamptz resolved_at
     jsonb raw "bản tin gốc"
     timestamptz created_at
   }
@@ -2751,7 +3228,8 @@ erDiagram
     <h2>7.6 Cơ sở dữ liệu của smart-cosmetics-chatbot (đã có sẵn)</h2>
     <p>
       Các bảng dưới thuộc dịch vụ AI. ai-bridge ghi vào bốn bảng ở Hình 7.8; các bảng ở Hình 7.9 do chatbot tự quản lý.
-      Sơ đồ theo migration 0001–0011 của chatbot, chỉ nêu cột chính.
+      Sơ đồ theo migration 0001–0015 của chatbot, chỉ nêu cột chính. Migration 0014 bỏ hai bảng
+      <code>appointments</code> và <code>notification_outbox</code>: lịch hẹn nay ở <code>booking_db</code> (mục 7.8).
     </p>
     <div class="tall">
       <h2>7.6 (tiếp) smart-cosmetics-chatbot – khách hàng, sản phẩm, đơn hàng</h2>
@@ -2776,7 +3254,6 @@ erDiagram
     bigint total_spent
     int order_count
     date last_order_date
-    text notify_email
   }
   ORDERS {
     text order_id PK "DH000001"
@@ -2790,6 +3267,8 @@ erDiagram
     bigint discount
     bigint shipping_fee
     bigint total
+    text payment_status "của cửa hàng, null với đơn lịch sử"
+    boolean refund_required
   }
   ORDER_ITEMS {
     text order_id FK
@@ -2831,27 +3310,15 @@ erDiagram
     </div>
 
     <div class="tall">
-      <h2>7.6 (tiếp) smart-cosmetics-chatbot – lịch tư vấn, phân tích da, hội thoại</h2>
+      <h2>7.6 (tiếp) smart-cosmetics-chatbot – phân tích da, hội thoại</h2>
       <div class="fig">
         <pre class="mermaid">
 erDiagram
   direction LR
-  CUSTOMERS ||--o{ APPOINTMENTS : "đặt lịch"
   CUSTOMERS ||--o{ SKIN_ANALYSES : "sở hữu"
   CUSTOMERS ||--o| EMAIL_VERIFICATIONS : "xác thực email"
   CUSTOMERS {
     text customer_id PK "các cột khác ở Hình 7.8"
-  }
-  APPOINTMENTS {
-    text appointment_id PK "LH-YYYYMMDD-NNN (lịch cũ LB-)"
-    text customer_id FK
-    text service_code "soi_da, tu_van_routine"
-    smallint seat
-    timestamptz starts_at
-    timestamptz ends_at
-    text status
-    text note
-    text email_status
   }
   SKIN_ANALYSES {
     text analysis_id PK "SA-YYYYMMDD-xxxxxx"
@@ -2865,6 +3332,7 @@ erDiagram
     jsonb result
     jsonb routine
     text model_version
+    jsonb photos "góc đã lưu ảnh; tệp trên R2 chatbot/skin-photos/"
   }
   EMAIL_VERIFICATIONS {
     text customer_id PK,FK
@@ -2882,7 +3350,7 @@ erDiagram
 </pre>
         <div class="cap">
           Hình 7.9 – Các bảng do chatbot tự quản lý. Lịch sử hội thoại chi tiết nằm ở database riêng của LangGraph; trí
-          nhớ dài hạn nằm ở Neo4j.
+          nhớ dài hạn nằm ở Neo4j. Ảnh da (khi khách đồng ý lưu) nằm trên R2, thư mục <code>chatbot/skin-photos/</code>.
         </div>
       </div>
     </div>
@@ -2928,6 +3396,19 @@ erDiagram
         </td>
       </tr>
       <tr>
+        <td>Đánh dấu đã hoàn tiền</td>
+        <td><code>order_db</code></td>
+        <td><code>orders</code> (khoá dòng, tắt cờ, ghi mã tham chiếu), <code>order_status_history</code></td>
+      </tr>
+      <tr>
+        <td>Xử lý khoản chuyển chưa khớp (gắn vào đơn, đã hoàn, bỏ qua)</td>
+        <td><code>order_db</code></td>
+        <td>
+          <code>bank_transfers</code> (khoá dòng); khi gắn vào đơn thêm
+          <code>payments, orders, order_status_history</code>
+        </td>
+      </tr>
+      <tr>
         <td>Gộp giỏ khi đăng nhập</td>
         <td><code>order_db</code></td>
         <td><code>carts, cart_items</code></td>
@@ -2943,6 +3424,26 @@ erDiagram
         <td><code>reviews, products</code> (điểm trung bình, số lượt)</td>
       </tr>
       <tr>
+        <td>Lưu Cài đặt cửa hàng</td>
+        <td><code>catalog_db</code></td>
+        <td><code>shop_settings</code> (một dòng)</td>
+      </tr>
+      <tr>
+        <td>Đặt, đổi giờ, huỷ lịch hẹn; nhắc lịch</td>
+        <td><code>booking_db</code></td>
+        <td>
+          Khoá advisory theo ngày (và theo khách), <code>appointments</code> (ghi lịch, giữ ghế),
+          <code>notification_outbox</code> (dòng <code>pending</code> của thư)
+        </td>
+      </tr>
+      <tr>
+        <td>Phát thư lịch hẹn (relay)</td>
+        <td><code>booking_db</code></td>
+        <td>
+          <code>notification_outbox</code> (khoá tối đa 20 dòng, đánh <code>published</code> sau khi Kafka xác nhận)
+        </td>
+      </tr>
+      <tr>
         <td>Đăng ký tài khoản</td>
         <td><code>user_access_db</code></td>
         <td><code>users, user_roles, email_verification_tokens</code></td>
@@ -2953,6 +3454,72 @@ erDiagram
         <td><code>users, email_verification_tokens</code></td>
       </tr>
     </table>
+
+    <div class="tall">
+      <h2>7.8 ERD dịch vụ booking (<code>booking_db</code>)</h2>
+      <div class="fig">
+        <pre class="mermaid">
+erDiagram
+  direction LR
+  APPOINTMENTS ||--o{ NOTIFICATION_OUTBOX : "sinh thư (theo mã lịch)"
+  APPOINTMENTS {
+    bigint id PK
+    varchar code UK "LH-YYYYMMDD-NNN (lịch chép từ chatbot giữ LB-)"
+    varchar customer_code "KH → user-access"
+    varchar customer_name "chụp lại"
+    varchar customer_email "chụp lại, người nhận thư; null thì không có thư"
+    varchar customer_phone
+    varchar service_code "booking.services[].code của Cài đặt"
+    varchar service_name "chụp lại"
+    int duration_minutes "chụp lại"
+    jsonb service_prepare "câu dặn chuẩn bị, chụp lại"
+    smallint seat "ghế 1…consultants"
+    timestamptz starts_at
+    timestamptz ends_at
+    varchar status "confirmed, cancelled, completed, no_show"
+    varchar note
+    varchar cancel_reason
+    varchar cancelled_by "customer, staff"
+    timestamptz cancelled_at
+    varchar source "web, chatbot, staff"
+    varchar google_event_id "chưa dùng"
+    varchar calendar_status "hiện luôn skipped"
+    timestamptz reminder_sent_at
+    timestamptz scheduled_at "lần đặt / đổi giờ gần nhất"
+    timestamptz created_at
+    timestamptz updated_at
+  }
+  NOTIFICATION_OUTBOX {
+    bigint id PK "identity, cũng là outboxId của sự kiện"
+    varchar appointment_code "mã lịch"
+    varchar kind "confirmed, rescheduled, cancelled, reminder"
+    jsonb payload "nội dung sự kiện appointment-notification"
+    varchar status "pending, published"
+    int attempts "số lần phát lỗi"
+    text last_error
+    timestamptz created_at
+    timestamptz published_at
+  }
+</pre>
+        <div class="cap">
+          Hình 7.10 – Booking: lịch hẹn và hàng đợi thư. Ràng buộc: <code>code</code> duy nhất; CHECK
+          <code>ends_at &gt; starts_at</code>, <code>seat &gt;= 1</code>, trạng thái và loại thư trong tập cho phép. Chỉ
+          mục <code>starts_at</code>, <code>(customer_code, status)</code>, <code>appointment_code</code> và chỉ mục một
+          phần trên dòng outbox <code>pending</code>. Không có khoá ngoại giữa hai bảng (outbox tham chiếu bằng mã).
+        </div>
+      </div>
+    </div>
+    <ul>
+      <li>
+        <b>Không chồng ghế:</b> không dùng ràng buộc EXCLUDE (cần <code>btree_gist</code>) mà khoá advisory theo ngày
+        rồi dò ghế trong cùng transaction (mục 6.14). Mã lịch NNN là số lớn nhất đã cấp trong ngày (mọi tiền tố, kể cả
+        lịch đã huỷ) cộng 1, sinh khi đang giữ khoá ngày.
+      </li>
+      <li>
+        Khách không có email thì không ghi dòng outbox nào. Relay lấy dòng <code>pending</code> bằng
+        <code>FOR UPDATE SKIP LOCKED</code>, nên chạy hai bản booking thì mỗi bản lấy các dòng khác nhau.
+      </li>
+    </ul>
 
     <!-- ============================================================ -->
     <h1>8. Tích hợp Chatbot và Phân tích da (smart-cosmetics-chatbot)</h1>
@@ -2969,6 +3536,12 @@ erDiagram
         giản nhất và đúng với tài liệu ghép nối có sẵn của chatbot (<code>docs/api.md</code>).
       </li>
       <li><b>Bất đồng bộ:</b> ai-bridge nghe Kafka và ghi dữ liệu sang PostgreSQL của chatbot (mục 6.13).</li>
+      <li>
+        <b>Chiều ngược lại (chatbot gọi cửa hàng):</b> biến <code>SHOP_API_URL</code> của chatbot trỏ tới BFF. Tool đặt
+        lịch gọi <code>/internal/booking/*</code> bằng token của khách đang chat; tool
+        <code>get_shop_policies</code> đọc <code>GET /shop</code>, voucher và bài chính sách đổi trả. Chatbot không giữ
+        lịch hẹn, không gửi email.
+      </li>
     </ul>
 
     <h2>8.2 Token giữa BFF và chatbot</h2>
@@ -2992,8 +3565,9 @@ erDiagram
             <li>Khách: <code>sub</code> = mã khách (<code>KH0169</code>), không có <code>role</code>.</li>
             <li>Khách vãng lai: <code>sub = guest:&lt;mã phiên&gt;</code>.</li>
             <li>
-              Nhân viên: <code>sub = staff:&lt;id&gt;</code>, <code>role = staff</code>; chỉ gọi được
-              <code>/staff/*</code>, không bao giờ được coi là khách.
+              Nhân viên: <code>sub = staff:&lt;id&gt;</code>, <code>role = staff</code>; không bao giờ được coi là
+              khách. Trước dùng cho trang lịch hẹn của nhân viên; từ khi lịch hẹn chuyển sang booking, BFF không còn xin
+              loại token này (authorizer và chatbot vẫn giữ phần kiểm).
             </li>
             <li>
               Dịch vụ: <code>sub = service:ai-bridge</code>, <code>role = service</code>, hạn tối đa 5 phút; chỉ gọi
@@ -3027,7 +3601,8 @@ erDiagram
         <td>Điều kiện dữ liệu</td>
         <td>
           Mã khách trong token phải có trong bảng <code>customers</code> của chatbot. ai-bridge tạo dòng này khi nhận
-          <code>user-registered</code>.
+          <code>user-registered</code>. Khi chatbot chuyển tiếp token khách sang <code>/internal/booking/*</code>, BFF
+          kiểm lại token bằng cùng khoá HS256 và tra tài khoản ở user-access (mục 6.14).
         </td>
       </tr>
     </table>
@@ -3066,8 +3641,8 @@ erDiagram
       </tr>
       <tr>
         <td><code>GET /ai/appointments[/:id]</code></td>
-        <td><code>/appointments[/{id}]</code></td>
-        <td>Khách đã đăng nhập</td>
+        <td>Không chuyển tiếp: BFF đọc từ booking, giữ URL và dạng dữ liệu cũ của chatbot</td>
+        <td>Khách đã đăng nhập (trang mới dùng <code>GET /appointments/my</code>)</td>
       </tr>
       <tr>
         <td><code>GET, DELETE /ai/memory[/:id]</code></td>
@@ -3080,18 +3655,15 @@ erDiagram
         <td>Mọi người (khung chat hiện tài khoản chatbot đang nhận)</td>
       </tr>
       <tr>
-        <td><code>GET /staff/appointments?date=</code>, <code>PATCH /staff/appointments/:id</code></td>
-        <td><code>/staff/appointments</code> (token nhân viên)</td>
-        <td>
-          Quyền <code>appointment.get_all</code>, <code>appointment.update_status</code>; BFF bọc phản hồi theo khuôn
-          chung
-        </td>
+        <td>(chiều ngược) <code>/internal/booking/*</code>, <code>GET /shop</code> ở BFF</td>
+        <td>Chatbot là bên gọi, qua <code>SHOP_API_URL</code></td>
+        <td>Token khách do chatbot chuyển tiếp (đặt lịch); <code>/shop</code> công khai</td>
       </tr>
     </table>
     <p class="small">
-      Ghi chú: <code>GET /ai/appointments?include_past=true</code> trả cả lịch sử cho trang Lịch hẹn; mặc định chỉ lịch
-      sắp tới. <code>POST /internal/kg/products</code> của chatbot không đi qua BFF: chỉ ai-bridge gọi bằng token dịch
-      vụ. Chatbot tắt thì các đường trên trả 503 sau khoảng 3–4 giây; phần còn lại của cửa hàng vẫn chạy.
+      Ghi chú: lịch hẹn của nhân viên (<code>/staff/appointments</code>) nay gọi thẳng dịch vụ booking, không qua
+      chatbot (mục 6.8). <code>POST /internal/kg/products</code> của chatbot không đi qua BFF: chỉ ai-bridge gọi bằng
+      token dịch vụ. Chatbot tắt thì các đường trên trả 503 sau khoảng 3–4 giây; phần còn lại của cửa hàng vẫn chạy.
     </p>
 
     <h2>8.4 Việc phải làm ở phía chatbot</h2>
@@ -3105,13 +3677,20 @@ erDiagram
       </li>
       <li>
         Đã làm: vai trò <code>app_rw</code> có quyền ghi các bảng khách, sản phẩm, đơn (kể cả <code>product_url</code>,
-        <code>notify_email</code>); mật khẩu nằm trong <code>CHATBOT_DB_PASSWORD</code>.
+        <code>payment_status</code>, <code>refund_required</code>); mật khẩu nằm trong <code>CHATBOT_DB_PASSWORD</code>.
       </li>
       <li>
         Các liên kết trong câu trả lời của chatbot (<code>/skin</code>, <code>/skin/report/{id}</code>,
         <code>/appointments/{id}</code>) phải trỏ đúng đường dẫn mới trong frontend; đặt <code>FRONTEND_URL</code> của
-        chatbot về địa chỉ frontend (đã làm; đã thử link trong email lịch hẹn mở đúng trang của cửa hàng). Thẻ sản phẩm
-        dùng mã SP để mở <code>/products/&lt;mã&gt;</code>.
+        chatbot về địa chỉ frontend (đã làm). Link trong thư lịch hẹn do mail dựng từ <code>FRONTEND_URL</code> của cửa
+        hàng (chi tiết <code>/appointments/&lt;mã&gt;</code>, đặt lại <code>/appointments/new</code>). Thẻ sản phẩm dùng
+        mã SP để mở <code>/products/&lt;mã&gt;</code>.
+      </li>
+      <li>
+        Đã làm: bỏ bảng lịch hẹn, outbox, Google Calendar và các lệnh <code>google-auth</code>,
+        <code>notify-retry</code> của chatbot (migration 0014, sau khi chép lịch cũ bằng
+        <code>tools/dev/migrate-appointments.mjs</code>); repo chatbot bỏ thư mục <code>frontend/</code> và lớp
+        <code>backend/</code>. Ảnh da lưu trên R2 (<code>chatbot/skin-photos/</code>).
       </li>
       <li>
         Khi deploy: nếu đặt <code>JWT_ISSUER</code>/<code>JWT_AUDIENCE</code> cho chatbot thì phải đặt cùng giá trị
@@ -3137,7 +3716,7 @@ erDiagram
         <td>Cấu hình</td>
         <td>
           <code>libs/configuration/src/lib/sepay.config.ts</code>: mã ngân hàng, số tài khoản, tên chủ tài khoản, khóa
-          webhook, số phút giữ đơn.
+          webhook. Thời gian giữ đơn và việc bật / tắt SePay nằm ở Cài đặt (mục 6.15), không ở <code>.env</code>.
         </td>
       </tr>
       <tr>
@@ -3169,6 +3748,28 @@ erDiagram
           7.7).
         </td>
       </tr>
+      <tr>
+        <td>Trang QR của khách</td>
+        <td>
+          Frontend <code>/checkout/payment?orderId=DH…</code>, đọc <code>GET /payments/orders/:orderCode</code> mỗi 3
+          giây; đếm ngược tới hạn; nút "Huỷ thanh toán" (<code>POST /payments/orders/:orderCode/cancel</code>). Không có
+          nút "Tôi đã chuyển khoản".
+        </td>
+      </tr>
+      <tr>
+        <td>Đối soát</td>
+        <td>
+          Frontend <code>/admin/payments</code>; BFF <code>GET /admin/payments/unmatched?status=</code>,
+          <code>POST /admin/payments/unmatched/:id/resolve</code> (quyền <code>payment.reconcile</code>).
+        </td>
+      </tr>
+      <tr>
+        <td>Hoàn tiền tay</td>
+        <td>
+          Nút "Đã hoàn tiền" ở chi tiết đơn của nhân viên, <code>PATCH /staff/orders/:id/mark-refunded</code> (quyền
+          <code>payment.reconcile</code>), ghi mã tham chiếu ngân hàng của lệnh chuyển hoàn (mục 6.6).
+        </td>
+      </tr>
     </table>
 
     <h2>9.2 Quy tắc ghi nhận và đối soát</h2>
@@ -3191,21 +3792,65 @@ erDiagram
       </tr>
       <tr>
         <td>Chuyển thiếu</td>
-        <td>Cộng dồn số đã nhận; đơn vẫn chờ; mã QR đổi thành số còn thiếu.</td>
+        <td>
+          Cộng dồn số đã nhận; đơn vẫn chờ; mã QR đổi thành số còn thiếu. Khoản tiền là MATCHED / UNDERPAID, nằm ở tab
+          "Chờ khách chuyển nốt". Đơn hết hạn hoặc bị huỷ sau đó thì đơn bật cờ cần hoàn tiền, phần đã nhận hoàn ở đơn.
+        </td>
       </tr>
       <tr>
         <td>Chuyển thừa</td>
-        <td>Thanh toán thành công; ghi nhận phần thừa để hoàn tay.</td>
+        <td>
+          Thanh toán thành công; khoản tiền là MATCHED / OVERPAID, ghi <code>excess_amount</code>; đơn bật cờ cần hoàn
+          tiền. Phần thừa hoàn bằng nút "Đã hoàn tiền" ở đơn, khoản tiền vẫn MATCHED.
+        </td>
       </tr>
       <tr>
         <td>Không có mã, mã không khớp đơn nào</td>
-        <td>Lưu là "chưa khớp" để quản trị viên gắn vào đơn hoặc đánh dấu đã xử lý.</td>
+        <td>Lưu là "chưa khớp" (UNMATCHED) kèm lý do để quản trị viên xử lý ở trang đối soát.</td>
       </tr>
       <tr>
-        <td>Tiền về sau khi đơn đã hết hạn hoặc đã hủy</td>
+        <td>Tiền về sau khi đơn đã hết hạn hoặc đã hủy, đơn đã thanh toán đủ trước đó</td>
         <td>Không tự mở lại đơn (hàng có thể đã bán cho người khác); lưu là "chưa khớp" kèm lý do.</td>
       </tr>
     </table>
+    <h3>Trang đối soát</h3>
+    <table>
+      <tr>
+        <th style="width: 24%">Tab</th>
+        <th>Nội dung</th>
+      </tr>
+      <tr>
+        <td>Cần xử lý (mặc định)</td>
+        <td>Khoản chưa khớp và khoản thừa tiền chưa hoàn.</td>
+      </tr>
+      <tr>
+        <td>Chờ khách chuyển nốt</td>
+        <td>Khoản chuyển thiếu của đơn còn chờ thanh toán. Không có thao tác: chỉ chờ khách chuyển phần còn lại.</td>
+      </tr>
+      <tr>
+        <td>Đã khớp, Đã bỏ qua, Tất cả</td>
+        <td>Xem lại theo trạng thái khoản tiền.</td>
+      </tr>
+    </table>
+    <ul>
+      <li>
+        <b>Chỉ khoản chưa khớp có thao tác</b>: <code>MATCH</code> gắn vào một đơn đang chờ chuyển khoản (nhận mã đơn
+        <code>DH…</code> hoặc mã thanh toán <code>LB…</code>, áp đúng quy tắc như webhook); <code>REFUNDED</code> đã
+        hoàn tiền tay (tiền về sau khi đơn huỷ, chuyển trùng, không rõ của ai); <code>IGNORE</code> không liên quan bán
+        hàng. Mỗi thao tác ghi người làm, ghi chú, giờ.
+      </li>
+      <li>
+        Khoản đã ghi tiền vào đơn mà thiếu / thừa không có thao tác ở trang này (409
+        <code>INVALID_TRANSFER_ACTION</code>); khoản đã xử lý rồi trả 409 <code>BANK_TRANSFER_ALREADY_RESOLVED</code>.
+        Nhãn lý do suy ra từ trạng thái đơn lúc đọc: "Chờ khách chuyển nốt", "Đơn đã huỷ, hoàn tiền ở đơn", "Chuyển
+        thừa, hoàn phần thừa ở đơn", "Đã hoàn tiền ở đơn".
+      </li>
+      <li>
+        <b>Hoàn tiền tay:</b> cửa hàng chuyển trả ở ứng dụng ngân hàng, rồi nhân viên bấm "Đã hoàn tiền" ở chi tiết đơn,
+        nhập mã tham chiếu của lệnh chuyển. Hệ thống không tự chuyển tiền.
+      </li>
+      <li>Quy trình đơn hàng (mục 6.6) và saga hoàn tác (mục 6.5) không đổi vì đối soát và hoàn tiền.</li>
+    </ul>
     <div class="note">
       <b>Luôn trả <code>{"success": true}</code> mã 200</b> cho mọi kết cục nghiệp vụ ở trên. SePay coi phản hồi khác là
       lỗi và gửi lại nhiều lần. Chỉ trả lỗi khi sai chữ ký hoặc bản tin sai dạng.
@@ -3481,7 +4126,10 @@ erDiagram
         <td>109–110</td>
         <td>Media, Cloudinary</td>
         <td><code>b0d2959</code>, <code>41865dc</code></td>
-        <td>Tạo app <code>media</code>: tải tệp, xóa tệp.</td>
+        <td>
+          Tạo app <code>media</code>: tải tệp, xóa tệp. Khóa học dùng Cloudinary; project lưu trên Cloudflare R2 (API
+          S3), giữ nguyên hợp đồng TCP.
+        </td>
       </tr>
       <tr>
         <td>111–113</td>
@@ -3808,7 +4456,26 @@ erDiagram
       <tr>
         <td>Đối soát thanh toán</td>
         <td>Chưa có.</td>
-        <td>Thêm trang "Tiền về chưa khớp" cho quản trị viên.</td>
+        <td>
+          Đã làm: trang <code>/admin/payments</code> có tab (mục 9.2); khối thanh toán và nút "Đã hoàn tiền" ở chi tiết
+          đơn của nhân viên; trang QR đếm ngược, có nút "Huỷ thanh toán".
+        </td>
+      </tr>
+      <tr>
+        <td>Số liệu viết cứng</td>
+        <td>Phí ship, thông tin cửa hàng, trang chủ, menu, chính sách đổi trả viết trong mã frontend.</td>
+        <td>
+          Đã làm: đọc <code>GET /shop</code> và API nội dung; trang Cài đặt <code>/admin/settings</code> cho admin;
+          chính sách đổi trả là bài <code>POLICY</code>.
+        </td>
+      </tr>
+      <tr>
+        <td>Lịch hẹn tư vấn</td>
+        <td>Chỉ đặt được trong chat; trang lịch hẹn đọc từ chatbot.</td>
+        <td>
+          Đã làm: <code>/appointments/new</code> (đặt trên web), <code>/account/appointments</code> (xem, đổi, huỷ),
+          <code>/appointments/&lt;mã&gt;</code>, <code>/staff/appointments</code>; tất cả gọi dịch vụ booking qua BFF.
+        </td>
       </tr>
       <tr>
         <td>Kiểu dữ liệu API</td>
@@ -3839,15 +4506,16 @@ erDiagram
       <tr>
         <td>Mẫu mã thanh toán SePay cho <code>LB</code> + 6 số</td>
         <td>
-          Phải khai mẫu <code>LB</code> (6–6, số nguyên) trên my.sepay.vn và lọc webhook theo mã này; chưa thử với giao
-          dịch ngân hàng thật (mới giả lập webhook có chữ ký).
+          Phải khai mẫu <code>LB</code> (6–6, số nguyên) trên my.sepay.vn và lọc webhook theo mã này. Mọi nhánh xử lý đã
+          chạy thử trên hệ thống đang chạy (29/11/2026); tài liệu này chưa xác nhận lại bằng giao dịch ngân hàng thật.
         </td>
       </tr>
       <tr>
         <td>Sự kiện có thể mất khi không dùng outbox</td>
         <td>
           Dữ liệu gốc không sai. Cho tới lần phát lại ban đêm, có thể thiếu thư, khách mới chưa dùng được phần cần đăng
-          nhập của chatbot, hoặc đơn đã giao chưa đánh giá được. Nâng lên outbox nếu cần chắc chắn hơn.
+          nhập của chatbot, hoặc đơn đã giao chưa đánh giá được. Nâng lên outbox nếu cần chắc chắn hơn. Thư lịch hẹn đã
+          dùng outbox (booking), nên không mất.
         </td>
       </tr>
       <tr>
@@ -3858,11 +4526,14 @@ erDiagram
         </td>
       </tr>
       <tr>
-        <td>Đồng bộ sang chatbot là dựng lại toàn bộ đồ thị</td>
-        <td>Sản phẩm mới chỉ xuất hiện trong tư vấn sau lần dựng lại kế tiếp. Chấp nhận ở phiên bản này.</td>
+        <td>Đồ thị của chatbot cập nhật theo lô</td>
+        <td>
+          ai-bridge gom mã sản phẩm (30 giây hoặc 100 mã) rồi mới gọi chatbot, nên sản phẩm mới hoặc giá mới vào tư vấn
+          sau vài giây (mục 6.13). Chấp nhận ở phiên bản này.
+        </td>
       </tr>
       <tr>
-        <td>Bốn database trên một máy chủ PostgreSQL</td>
+        <td>Năm database trên một máy chủ PostgreSQL</td>
         <td>
           Phù hợp phát triển và đồ án. Khi triển khai thật nên dùng máy chủ database được quản lý và sao lưu riêng,
           không chạy database trong container ứng dụng.
@@ -3878,13 +4549,23 @@ erDiagram
       <tr>
         <td>Số lượng tiến trình khi chạy đầy đủ</td>
         <td>
-          9 app NestJS, Keycloak, Kafka, hai PostgreSQL, Neo4j, hai Redis và chatbot cần nhiều RAM. Khi phát triển chỉ
+          10 app NestJS, Keycloak, Kafka, hai PostgreSQL, Neo4j, hai Redis và chatbot cần nhiều RAM. Khi phát triển chỉ
           bật nhóm dịch vụ đang làm (<code>npm run dev:lite</code>).
         </td>
       </tr>
       <tr>
         <td>Hoàn tiền</td>
-        <td>Chưa tự động. Đơn đã thanh toán bị hủy được gắn cờ để xử lý tay.</td>
+        <td>
+          Chưa tự động. Đơn đã nhận tiền rồi bị hủy, hoặc chuyển thừa, được gắn cờ; nhân viên chuyển trả ở ngân hàng rồi
+          bấm "Đã hoàn tiền" và ghi mã tham chiếu (mục 9.2).
+        </td>
+      </tr>
+      <tr>
+        <td>Lịch hẹn chưa nối Google Calendar</td>
+        <td>
+          Cột <code>google_event_id</code>, <code>calendar_status</code> có sẵn nhưng mọi lịch là <code>skipped</code>;
+          thư lịch hẹn chỉ kèm đường dẫn "Thêm vào Google Calendar" để khách tự thêm.
+        </td>
       </tr>
     </table>
 

@@ -5,8 +5,12 @@
 //        node tools/docs/capture-screens.mjs home cart  (chỉ chụp các ảnh có tên đó)
 //
 // - Admin và nhân viên đăng nhập bằng API với SEED_ADMIN_* / SEED_STAFF_* trong .env (không in mật khẩu).
-// - Khách: script tự tạo một khách mẫu (email ...@example.test), đặt 1 đơn COD và 1 đơn SEPAY để có trang đơn hàng
-//   và trang mã QR. Dữ liệu mẫu để lại giống tools/smoke/e2e.mjs.
+// - Khách: script tự tạo một khách mẫu (email ...@example.test), đặt 1 đơn COD, 1 đơn SEPAY (trang đơn hàng, trang mã
+//   QR) và 1 lịch hẹn tư vấn (trang lịch hẹn của khách, của nhân viên). Thư (xác thực, đơn, lịch hẹn) vào Mailpit. Dữ liệu
+//   mẫu để lại giống tools/smoke/e2e.mjs; dọn bằng `npm run data:cleanup-test`.
+// - Khối thanh toán ở chi tiết đơn của nhân viên: mặc định đơn SEPAY của khách mẫu (chưa có khoản tiền nào); đặt
+//   GUIDE_PAYMENT_ORDER=DH… để chụp một đơn thử đã có khoản SePay báo về (chỉ dùng đơn của khách @example.test). Ảnh này
+//   chụp bằng tài khoản admin (quyền payment.reconcile) để có nút "Đã hoàn tiền".
 // - Trước khi chụp: email (trừ @example.test) và số điện thoại bị che, ảnh QR bị làm mờ; trang danh sách khách/người
 //   dùng: cột tên bị làm mờ (trừ tài khoản mẫu), danh sách khách lọc về tài khoản @example.test.
 import { randomBytes } from 'node:crypto';
@@ -88,7 +92,30 @@ const mailpitVerifyToken = async (email) => {
   throw new Error('Không thấy thư xác thực trong Mailpit');
 };
 
-/** Khách mẫu có 1 đơn COD (chờ xác nhận) và 1 đơn SEPAY (chờ thanh toán). */
+/** Ngày theo giờ Việt Nam, `days` ngày sau hôm nay: YYYY-MM-DD. */
+const vnDate = (days) =>
+  new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date(Date.now() + days * 86_400_000));
+
+/**
+ * Đặt một lịch tư vấn cho khách mẫu: dịch vụ đầu tiên đang nhận lịch, ngày gần nhất từ ngày mai còn khung trống,
+ * khung còn chỗ ở giữa ngày. Thư xác nhận vào Mailpit. Lỗi thì trả null (ảnh lịch hẹn vẫn chụp được, chỉ trống).
+ */
+const bookDemoAppointment = async (session) => {
+  const service = (await session.call('GET', '/appointments/services')).data?.[0];
+  if (!service) return null;
+  for (let day = 1; day <= 7; day += 1) {
+    const date = vnDate(day);
+    const slots = (await session.call('GET', `/appointments/slots?service=${encodeURIComponent(service.code)}&date=${date}`)).data?.slots ?? [];
+    const free = slots.filter((slot) => slot.available);
+    const slot = free[Math.floor(free.length / 2)];
+    if (!slot) continue;
+    const booked = await session.call('POST', '/appointments', { serviceCode: service.code, startsAt: slot.startsAt, note: 'Lịch mẫu cho tài liệu hướng dẫn' });
+    if ([200, 201].includes(booked.status)) return { service: service.code, date, code: booked.data?.code ?? null };
+  }
+  return null;
+};
+
+/** Khách mẫu có 1 đơn COD (chờ xác nhận), 1 đơn SEPAY (chờ thanh toán) và 1 lịch hẹn tư vấn. */
 const makeDemoCustomer = async () => {
   const tag = randomBytes(3).toString('hex');
   const email = `huong-dan-${tag}@example.test`;
@@ -117,8 +144,11 @@ const makeDemoCustomer = async () => {
   // Để giỏ có hàng khi chụp trang giỏ và trang thanh toán.
   await session.call('POST', '/cart/items', { productId: p1._id, quantity: 1 });
   await session.call('POST', `/auth/favorites/${p2._id}`);
+  const appointment = await bookDemoAppointment(session);
+  if (!appointment) console.log('! Không đặt được lịch hẹn mẫu: ảnh lịch hẹn sẽ trống');
   return {
     session,
+    appointment,
     productId: p1._id,
     cod: cod.data?.order,
     sepay: sepay.data?.order,
@@ -126,8 +156,25 @@ const makeDemoCustomer = async () => {
   };
 };
 
-/** Che dữ liệu cá nhân trên trang trước khi chụp. */
-const maskPersonalData = (page) =>
+/**
+ * Che dữ liệu cá nhân trên trang trước khi chụp. Ảnh QR (chứa số tài khoản, tên chủ tài khoản) làm mờ bằng CSS, tắt
+ * `transition` (thẻ img của trang QR có lớp `transition` nên blur hiện dần, chụp ngay thì chưa mờ).
+ */
+const maskPersonalData = async (page) => {
+  await page.addStyleTag({
+    content: 'img[src*="qr.sepay.vn"], img[alt*="QR" i] { filter: blur(7px) !important; transition: none !important; }',
+  });
+  await maskTexts(page);
+  await page.evaluate(() => {
+    for (const img of document.querySelectorAll('img[src*="qr.sepay.vn"], img[alt*="QR" i]')) {
+      img.style.transition = 'none';
+      img.style.filter = 'blur(7px)';
+    }
+  });
+  await sleep(300);
+};
+
+const maskTexts = (page) =>
   page.evaluate(() => {
     const email = /[A-Za-z0-9._%+-]+@(?!example\.test\b)[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;
     const phone = /(?<!\d)(?:\+?84|0)(?:\d[ .]?){8,9}\d(?!\d)/g;
@@ -144,8 +191,10 @@ const maskPersonalData = (page) =>
       if (email.test(input.value)) input.value = input.value.replace(email, '***@***');
       email.lastIndex = 0;
     }
-    // Số tài khoản ngân hàng: dãy 8–19 chữ số đứng riêng (mã đơn DH…, số tiền có dấu chấm không bị ảnh hưởng).
-    const account = /(?<![\w.,])\d{8,19}(?![\w.,])/g;
+    // Số tài khoản ngân hàng: dãy 8–19 chữ số đứng riêng (mã đơn DH…, số tiền có dấu chấm, ngày trong mã lịch hẹn
+    // LH-20261201-001 không bị ảnh hưởng).
+    // Hotline 1900/1800 của cửa hàng là số công khai, không che.
+    const account = /(?<![\w.,-])(?!1[89]00\d{4}(?!\d))\d{8,19}(?![\w.,-])/g;
     const walker2 = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
     for (let node = walker2.nextNode(); node; node = walker2.nextNode()) {
       const text = node.nodeValue;
@@ -166,13 +215,22 @@ const maskPersonalData = (page) =>
         }
       });
     }
+    // Nội dung chuyển khoản do ngân hàng gửi về (trang đối soát) có thể chứa tên, số tài khoản người chuyển: làm mờ cả ô.
+    for (const table of document.querySelectorAll('table')) {
+      [...table.querySelectorAll('thead th')].forEach((th, index) => {
+        if (!/nội dung/i.test(th.textContent ?? '')) return;
+        for (const row of table.querySelectorAll('tbody tr')) {
+          const cell = row.children[index];
+          if (cell && cell.colSpan === 1) cell.style.filter = 'blur(5px)';
+        }
+      });
+    }
     // Tên chủ tài khoản ngân hàng: phần tử ngay sau nhãn "Tên tài khoản" / "Chủ tài khoản".
     for (const label of document.querySelectorAll('p, span, dt, div, label')) {
       if (label.children.length === 0 && /^(tên|chủ) tài khoản$/i.test(label.textContent?.trim() ?? '') && label.nextElementSibling) {
         label.nextElementSibling.style.filter = 'blur(6px)';
       }
     }
-    for (const img of document.querySelectorAll('img[src*="qr.sepay.vn"], img[alt*="QR" i]')) img.style.filter = 'blur(7px)';
   });
 
 const searchTestAccounts = async (page) => {
@@ -193,6 +251,45 @@ const openChat = async (page, { full = false } = {}) => {
   }
 };
 
+/** Cuộn cho một phần tử (ví dụ tiêu đề một mục của trang dài) lên gần đầu màn hình. */
+const scrollTo = (locate) => async (page) => {
+  await locate(page)
+    .first()
+    .evaluate((element) => {
+      element.scrollIntoView({ block: 'start' });
+      window.scrollBy(0, -90);
+    })
+    .catch(() => undefined);
+  await sleep(600);
+};
+
+/** Trang mã QR: ảnh QR lấy từ qr.sepay.vn, mạng đôi khi chập chờn; chờ ảnh tải xong, chưa được thì tải lại trang. */
+const waitForQr = async (page) => {
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const loaded = await page
+      .waitForFunction(() => [...document.querySelectorAll('img[src*="qr.sepay.vn"]')].some((img) => img.naturalWidth > 0), null, { timeout: 15_000 })
+      .then(() => true)
+      .catch(() => false);
+    if (loaded) return;
+    await page.reload({ waitUntil: 'networkidle' });
+  }
+  console.log('! Ảnh QR không tải được (qr.sepay.vn)');
+};
+
+/** Trang có tab (ví dụ Cài đặt): bấm tab theo tên. */
+const openTab = (name) => async (page) => {
+  await page.getByRole('tab', { name }).first().click();
+  await sleep(800);
+};
+
+/** Trang lịch hẹn của nhân viên mở ngày hôm nay: chuyển sang ngày có lịch mẫu. */
+const pickStaffDate = (date) => async (page) => {
+  if (!date) return;
+  await page.getByLabel('Chọn ngày xem lịch hẹn').fill(date);
+  await page.evaluate(() => (document.activeElement instanceof HTMLElement ? document.activeElement.blur() : undefined));
+  await sleep(1500);
+};
+
 const openFirst = (label) => async (page) => {
   await page.getByRole('button', { name: label }).first().click();
   await sleep(1000);
@@ -206,6 +303,9 @@ const admin = await loginAs(env.SEED_ADMIN_EMAIL, env.SEED_ADMIN_PASSWORD, 'admi
 const staff = await loginAs(env.SEED_STAFF_EMAIL, env.SEED_STAFF_PASSWORD, 'nhân viên');
 const firstPost = (await new Session().call('GET', '/content/posts?category=NEWS&limit=1')).data?.items?.[0];
 const codId = demo.cod?._id ?? demo.cod?.id;
+const sepayCode = demo.sepay?.orderCode ?? demo.sepay?.code ?? demo.sepay?._id ?? demo.sepay?.id;
+const paymentOrder = env.GUIDE_PAYMENT_ORDER || sepayCode || '';
+const appt = demo.appointment;
 
 // [tên ảnh, đường dẫn, vai trò, thao tác trước khi chụp]
 const SHOTS = [
@@ -218,9 +318,10 @@ const SHOTS = [
   ['news-detail', firstPost ? `/tin-tuc-luxberry/${firstPost.slug}` : '/tin-tuc-luxberry', null],
   ['cart', '/cart', 'customer'],
   ['checkout', '/checkout', 'customer'],
-  ['payment-qr', demo.paymentPath, 'customer'],
+  ['payment-qr', demo.paymentPath, 'customer', waitForQr],
   ['account-orders', '/account/orders', 'customer'],
   ['account-order-detail', `/account/orders/${codId ?? ''}`, 'customer'],
+  ['appointment-new', appt ? `/appointments/new?service=${appt.service}&date=${appt.date}` : '/appointments/new', 'customer'],
   ['account-appointments', '/account/appointments', 'customer'],
   ['vouchers', '/account/vouchers', 'customer'],
   ['chat-widget', '/', 'customer', (page) => openChat(page)],
@@ -233,16 +334,21 @@ const SHOTS = [
   ['admin-post-form', '/admin/content', 'admin', openFirst(/Thêm bài viết/)],
   ['admin-vouchers', '/admin/vouchers', 'admin'],
   ['admin-users', '/admin/users', 'admin'],
-  ['admin-payments', '/admin/payments', 'admin'],
+  ['admin-payments', '/admin/payments', 'admin', openTab('Tất cả')],
+  ['admin-settings', '/admin/settings', 'admin'],
+  ['admin-settings-booking', '/admin/settings', 'admin', openTab('Lịch tư vấn')],
   ['staff-overview', '/staff', 'staff'],
   ['staff-orders', '/staff/orders', 'staff'],
   ['staff-order-detail', `/staff/orders/${codId ?? ''}`, 'staff'],
-  ['staff-appointments', '/staff/appointments', 'staff'],
+  // Admin (có payment.reconcile) để thấy cả nút "Đã hoàn tiền"; nhân viên không có quyền này.
+  ['staff-order-payment', `/staff/orders/${encodeURIComponent(paymentOrder)}`, 'admin', scrollTo((page) => page.locator('#staff-payment-heading'))],
+  ['staff-appointments', '/staff/appointments', 'staff', pickStaffDate(appt?.date)],
   ['staff-customers', '/staff/customers', 'staff', searchTestAccounts],
 ];
 
 const sessions = { customer: demo.session, admin, staff };
-const browser = await chromium.launch({ channel: 'chrome', headless: true });
+// --disable-quic: ảnh QR của qr.sepay.vn hay bị ngắt kết nối qua QUIC trên mạng này.
+const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--disable-quic'] });
 let failed = 0;
 for (const [name, path, role, prepare] of SHOTS) {
   if (onlyNames.size && !onlyNames.has(name)) continue;

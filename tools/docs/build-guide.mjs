@@ -104,7 +104,7 @@ ${Object.entries(LANES).map(([key, lane]) => `
 .arch { border: 1px solid #F4DEE6; border-radius: 10px; padding: 10px; background: #FFF7FA; }
 .arch .layer { display: flex; gap: 6px; align-items: stretch; margin: 6px 0; } .arch .lname { width: 90px; flex: none; font-size: 8.5pt; font-weight: 700; color: #7A6A70; display: grid; align-content: center; }
 .arch .box { flex: 1; border-radius: 8px; padding: 6px 8px; font-size: 8.5pt; border: 1.5px solid; background: #fff; } .arch .box b { display: block; font-size: 9pt; }
-.toc li { margin: 3px 0; }
+.toc { columns: 2; column-gap: 24px; } .toc li { margin: 3px 0; break-inside: avoid; }
 </style></head><body>
 
 <div class="cover">

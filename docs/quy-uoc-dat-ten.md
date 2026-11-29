@@ -67,7 +67,7 @@ docker compose -p vtk-second-brain start     # bật lại project kia
 
 ## 3. Kafka
 
-- Topic: kebab `<thực thể>-<sự kiện quá khứ>`: `user-registered`, `order-paid`, `product-upserted`.
+- Topic: kebab `<thực thể>-<sự kiện quá khứ>`: `user-registered`, `order-paid`, `product-upserted`. Ngoại lệ giữ tên cũ: `appointment-notification` (booking phát từ outbox, mail nghe), vì khoá chống gửi trùng của mail gắn với tên này.
 - Consumer group: tên dịch vụ kebab: `mail`, `catalog`, `ai-bridge`.
 - Client id: `<dịch vụ>-<hostname>`.
 - Mọi tên topic/group khai báo trong `libs/constants/src/lib/enum/kafka.enum.ts`; không viết chuỗi rời trong code.
@@ -80,7 +80,8 @@ docker compose -p vtk-second-brain start     # bật lại project kia
 
 ## 5. PostgreSQL
 
-- Database `<dịch vụ>_db`, vai trò bằng tên dịch vụ (`catalog`, `user_access`).
+- Database `<dịch vụ>_db`, vai trò bằng tên dịch vụ (`catalog`, `user_access`, `booking` cho `booking_db`).
+- Thêm database cho dịch vụ mới khi volume PostgreSQL đã có dữ liệu: `npm run docker:db:ensure` (gọi lại `docker/postgres/init/01-databases.sh`, bỏ qua role / database đã có).
 - Bảng số nhiều snake_case; cột snake_case (TypeORM `SnakeNamingStrategy`).
 
 ## 6. File và thư mục
@@ -89,11 +90,12 @@ docker compose -p vtk-second-brain start     # bật lại project kia
 | ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
 | Backend (NestJS)                   | kebab-case + loại file: `order.service.ts`, `create-post.dto.ts`, `process-id.decorator.ts`; thư mục kebab-case        |
 | smart-cosmetics-frontend (Next.js) | Component `PascalCase.tsx`; service `camelCaseService.ts`; hook `useX.ts`; store `xStore.ts`; thư mục route chữ thường |
-| Chatbot                            | Python snake_case; frontend console của chatbot giữ kebab-case (dự án riêng, ít người sửa)                             |
+| Chatbot                            | Python snake_case (repo chỉ còn API ở thư mục gốc, không còn `frontend/`, `backend/`)                                  |
 
 ## 7. Script
 
-- npm script dạng `<nhóm>:<hành động>[:<đích>]`, ngăn bằng dấu hai chấm: `docker:start:everything`, `seed:catalog`, `dev:lite`.
+- npm script dạng `<nhóm>:<hành động>[:<đích>]`, ngăn bằng dấu hai chấm: `docker:start:everything`, `docker:db:ensure`, `data:cleanup-test`, `dev:lite`.
+- Script một lần trong `tools/dev/` viết kebab, mặc định chạy thử, ghi thật bằng `--apply`: `cleanup-test-data.mjs` (gọi qua `npm run data:cleanup-test`), `migrate-appointments.mjs` (chép lịch hẹn cũ của chatbot sang booking_db).
 - Target Nx viết kebab: `seed-content`, `replay-dead`.
 
 ## 8. Tên hiển thị
@@ -109,10 +111,9 @@ docker compose -p vtk-second-brain start     # bật lại project kia
 | Topic và consumer group Kafka hiện có (`ai-bridge.retry`, `ai-bridge.dead`, `ai-bridge-retry`, `ai-bridge-dead-replay`) | Đổi là mất offset hoặc sự kiện chưa phát lại                                    |
 | Database/vai trò hiện có (`order_svc`, `smart_cosmetics`, `langgraph`, `app_rw`…)                                       | Script tạo DB chỉ chạy lần đầu; đổi cần migration tay                           |
 | Khoá tệp trên R2 (`shop/<thư mục>/<tên>-<mã ngẫu nhiên>.<đuôi>`, `chatbot/skin-photos/...`)                             | Database lưu mã tệp; đổi thư mục là mất liên kết                                |
-| UID lịch `luxberrybeauty-booking`                                                                                       | Đổi sẽ nhân đôi sự kiện trong lịch của khách                                    |
 | Đường dẫn webhook SePay `/api/v1/webhooks/sepay`                                                                        | Đã đăng ký trên my.sepay.vn                                                     |
 | Route công khai của frontend (`/tin-tuc-luxberry`, `/review-my-pham`…)                                                  | Link đã chia sẻ và SEO                                                          |
-| Mã đơn `DH`, mã thanh toán `LB`, mã lịch hẹn `LH-`                                                                      | Nằm trong nội dung chuyển khoản và dữ liệu cũ                                   |
+| Mã đơn `DH`, mã thanh toán `LB`, mã lịch hẹn `LH-` (lịch cũ chép từ chatbot giữ `LB-`)                                  | Nằm trong nội dung chuyển khoản và dữ liệu cũ                                   |
 
 ## 10. Đã đổi theo quy ước (28/11/2026)
 

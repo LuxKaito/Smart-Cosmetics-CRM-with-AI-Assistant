@@ -8,7 +8,7 @@ Backend của cửa hàng mỹ phẩm LuxBerry: NestJS 11 microservices trong Nx
 | ------------- | ------------------------------------------------------------------------------- | ---- | ---- | ---- |
 | bff           | Cổng REST duy nhất cho frontend, Swagger ở `/api/v1/docs`                       | 3300 | –    | –    |
 | order         | Giỏ hàng, voucher, đặt hàng (saga), thanh toán SePay, đối soát, thống kê        | 3301 | 4401 | –    |
-| catalog       | Sản phẩm, tồn kho (giữ/nhả/chốt), đánh giá, bài viết, banner                    | 3302 | 4402 | –    |
+| catalog       | Sản phẩm, tồn kho (giữ/nhả/chốt), đánh giá, bài viết, banner, Cài đặt cửa hàng  | 3302 | 4402 | –    |
 | user-access   | Người dùng, vai trò, quyền, địa chỉ, yêu thích                                  | 3303 | 4403 | 5101 |
 | authorizer    | Đăng nhập qua Keycloak, xác minh token, token chatbot                           | 3304 | 4404 | 5100 |
 | pdf-generator | Hoá đơn PDF (Chromium)                                                          | 3305 | 4405 | –    |
@@ -21,7 +21,7 @@ Hạ tầng (`docker-compose.provider.yaml`): PostgreSQL 5434 (mỗi dịch vụ
 
 Ba repository chạy chung mạng Docker `cosmetics-net`: backend (repo này), frontend (`Smart-Cosmetics-Frontend`, repo smart-cosmetics-frontend), chatbot (`smart-cosmetics-chatbot`).
 
-Chatbot là một dịch vụ AI nằm sau BFF, không có giao diện và tài khoản riêng: khách chat bằng tài khoản cửa hàng (BFF xin token chatbot theo mã khách KH…), giao diện chat nằm trong frontend_v2. bff và ai-bridge nối với `api`, `postgres` của chatbot qua mạng riêng `cosmetics-chatbot-link` (tên `chatbot-api:8000`, `chatbot-postgres:5432`); không dùng chung `cosmetics-net` vì hai bên đều có dịch vụ tên `postgres` và `redis`. Trong `.env` của chatbot đặt `APP_ENV=production` (đóng các đường đăng nhập thử) và `BOOKING_NOTIFY_MODE=dry_run` khi phát triển: thư lịch hẹn của chatbot đi qua Gmail ra Internet thật, còn tài khoản mẫu mang email dạng gmail/yahoo.
+Chatbot là một dịch vụ AI nằm sau BFF, không có giao diện và tài khoản riêng: khách chat bằng tài khoản cửa hàng (BFF xin token chatbot theo mã khách KH…), giao diện chat nằm trong frontend (`Smart-Cosmetics-Frontend`). bff và ai-bridge nối với `api`, `postgres` của chatbot qua mạng riêng `cosmetics-chatbot-link` (tên `chatbot-api:8000`, `chatbot-postgres:5432`); không dùng chung `cosmetics-net` vì hai bên đều có dịch vụ tên `postgres` và `redis`. Trong `.env` của chatbot đặt `APP_ENV=production` (đóng các đường đăng nhập thử). Chatbot không giữ lịch hẹn và không gửi email: khi khách đặt / đổi / huỷ lịch trong chat, chatbot gọi BFF `/api/v1/internal/booking/*` bằng chính token khách (biến `SHOP_API_URL` của chatbot trỏ tới BFF), và đọc thông tin cửa hàng ở `GET {SHOP_API_URL}/shop`.
 
 ## Chạy toàn bộ bằng Docker
 
@@ -46,7 +46,7 @@ npx nx run catalog:seed-content   # bài viết, banner
 
 Các lệnh nạp chạy lại nhiều lần không sinh trùng và không phát sự kiện Kafka (chatbot đã có sẵn các dòng này).
 
-Frontend: trong `Smart-Cosmetics-Frontend` chạy `docker compose up -d --build`, mở http://localhost:3000. Chatbot: trong `smart-cosmetics-chatbot` chạy `docker compose up -d` (API ở `localhost:8000` để thử trên máy; giao diện thử nghiệm cũ `web` nằm trong profile `standalone`, mặc định không chạy).
+Frontend: trong `Smart-Cosmetics-Frontend` chạy `docker compose up -d --build`, mở http://localhost:3000. Chatbot: trong `smart-cosmetics-chatbot` chạy `docker compose up -d` (API ở `localhost:8000` để thử trên máy; chatbot không có giao diện riêng).
 
 Một lệnh cho cả cửa hàng (hạ tầng → tạo database còn thiếu → chatbot → 10 ứng dụng → frontend, chờ từng phần sẵn sàng): `npm run docker:start:everything` (thêm `-- --build` để build lại image backend và frontend từ code hiện tại), dừng: `npm run docker:stop:everything` (chỉ dừng, không xoá dữ liệu). Ba repo nằm cạnh nhau; để chỗ khác thì đặt `CHATBOT_DIR`, `FRONTEND_DIR`.
 
@@ -71,19 +71,27 @@ node --test tools/seed/*.test.js
 
 ## Đồng bộ dữ liệu sang chatbot
 
-Cửa hàng là nguồn gốc của khách, sản phẩm, đơn; chatbot giữ bản sao do ai-bridge ghi qua Kafka. Chatbot là nguồn gốc của hội thoại, trí nhớ, phân tích da, lịch hẹn.
+Cửa hàng là nguồn gốc của khách, sản phẩm, đơn; chatbot giữ bản sao do ai-bridge ghi qua Kafka. Chatbot là nguồn gốc của hội thoại, trí nhớ, phân tích da. Lịch hẹn tư vấn nằm ở dịch vụ `booking` của cửa hàng (không đồng bộ sang chatbot; chatbot đọc / ghi qua BFF).
 
 - Không mất sự kiện: ghi sang chatbot lỗi (chatbot tắt, mạng chập chờn) thì sự kiện vào topic `ai-bridge.retry` và được ghi lại sau 1, 5, 15, 60 phút; quá 24 giờ hoặc dữ liệu sai thì vào `ai-bridge.dead`. Sửa xong nguyên nhân thì phát lại: `npx nx run ai-bridge:replay-dead`.
 - Sản phẩm admin thêm, sửa giá, đổi tồn kho: vài giây sau đồ thị và vector của chatbot được cập nhật theo (ai-bridge gọi `POST /api/v1/internal/kg/products` của chatbot bằng token dịch vụ `role: service`). Link sản phẩm bên chatbot là `${FRONTEND_URL}/products/SP…`.
 - Chạy bù hằng đêm (giờ Việt Nam): đơn đổi trong 25 giờ lúc 02:15, khách đổi trong 25 giờ lúc 02:30, đối chiếu toàn bộ khách lúc 02:45.
 - Lệnh tay: `npx nx run ai-bridge:replay-customers` (đối chiếu toàn bộ khách), `npx nx run ai-bridge:resync-products` (ghi lại toàn bộ sản phẩm và đẩy sang đồ thị). Mặc định chạy bên trong container `cosmetics-ai-bridge`; khi chạy bằng `nx serve` thêm `--configuration=local`.
-- Email lịch hẹn (cũ, tới khi chatbot chuyển sang gọi booking): chatbot ghi `notification_outbox` cùng transaction với lịch hẹn (đặt / đổi / huỷ); ai-bridge đọc outbox mỗi 5 giây (`AI_BRIDGE_OUTBOX_INTERVAL_MS`), phát Kafka `appointment-notification`, dịch vụ `mail` gửi tới email tài khoản cửa hàng của khách. Chatbot không tự gửi email.
-- Email lịch hẹn của dịch vụ `booking`: booking ghi `notification_outbox` trong booking_db cùng transaction với đặt / đổi / huỷ / nhắc và tự phát `appointment-notification` mỗi 5 giây (`BOOKING_OUTBOX_INTERVAL_MS`); mail chống gửi trùng theo khoá `appointment-notification:booking:<outboxId>` (outbox cũ của chatbot: `appointment-notification:<outboxId>`). Nhắc lịch: cron 15 phút (giờ Việt Nam), lịch bắt đầu trong 24 giờ tới và đã đặt / đổi giờ trước giờ hẹn hơn 24 giờ.
 - Khi deploy: nếu đặt `CHATBOT_JWT_ISSUER` / `CHATBOT_JWT_AUDIENCE` ở cửa hàng thì phải đặt cùng giá trị `JWT_ISSUER` / `JWT_AUDIENCE` trong `.env` của chatbot, nếu không mọi token bị từ chối.
+
+## Lịch hẹn tư vấn (dịch vụ `booking`)
+
+`booking` (TCP 4407, database `booking_db`) giữ mọi lịch hẹn tư vấn tại cửa hàng, dù khách đặt ở web hay trong chat:
+
+- **Xếp chỗ theo ghế**: số ghế = số chuyên viên trong Cài đặt (`booking.consultants`). Một lịch giữ một ghế suốt thời lượng của dịch vụ; khung giờ còn trống khi còn ít nhất một ghế rảnh suốt khoảng đó. Mọi lệnh ghi lịch của cùng một ngày chạy lần lượt dưới khoá `pg_advisory_xact_lock` của ngày đó, nên hai khách không giành được cùng một ghế.
+- **Quy tắc** (giờ nhận lịch, độ dài khung, đặt trước tối thiểu, đặt xa tối đa, số lịch đang chờ của một khách, danh sách dịch vụ) đọc từ Cài đặt. Mã lịch `LH-YYYYMMDD-NNN`; lịch cũ chép từ chatbot giữ mã `LB-…`.
+- **Đường vào** (đều qua BFF): khách đặt ở `/appointments/new` và xem, đổi, huỷ ở `/account/appointments` (REST `/api/v1/appointments/*`); nhân viên xem theo ngày và chốt "Đã đến" / "Không đến" ở `/staff/appointments` (quyền `appointment.manage`); chatbot gọi `/api/v1/internal/booking/*` bằng token khách (guard xác minh token, mã khách chỉ lấy từ token).
+- **Thư**: đặt / đổi / huỷ / nhắc ghi một dòng `notification_outbox` trong CÙNG transaction với lịch hẹn; relay của booking phát Kafka `appointment-notification` mỗi 5 giây (`BOOKING_OUTBOX_INTERVAL_MS`), chờ broker xác nhận rồi mới đánh `published`; `mail` gửi thư và chống gửi trùng theo khoá `appointment-notification:booking:<outboxId>`. Nhắc lịch: cron 15 phút (giờ Việt Nam) cho lịch bắt đầu trong 24 giờ tới và đặt / đổi giờ trước giờ hẹn hơn 24 giờ. Khách không có email thì không có thư.
+- **Chép lịch cũ của chatbot** (một lần, trước migration 0014 của chatbot bỏ bảng `appointments`): `node tools/dev/migrate-appointments.mjs` (chạy thử, ROLLBACK) rồi thêm `--apply`. Mã đã có trong booking_db thì bỏ qua, chạy lại không sinh trùng; script không gửi thư.
 
 ## Cài đặt cửa hàng
 
-Thông tin cửa hàng (tên, địa chỉ, hotline, email, giờ mở cửa, link bản đồ), phí giao hàng, ngưỡng miễn phí giao, thời gian giữ đơn chờ chuyển khoản và giờ nhận lịch tư vấn do admin sửa ở **/admin/settings** (quyền `settings.manage`). Nguồn duy nhất là bảng `shop_settings` của catalog; các bên đọc:
+Thông tin cửa hàng (tên, địa chỉ, hotline, email, giờ mở cửa, link bản đồ), 5 ô cam kết ở chân trang, mạng xã hội, dòng chữ chạy đầu trang, phí giao nội thành / tỉnh, ngưỡng miễn phí giao, số ngày giao dự kiến, các tỉnh tính là nội thành, bật / tắt COD và SePay, thời gian giữ đơn chờ chuyển khoản, giờ nhận lịch và dịch vụ tư vấn, hạng thành viên, ngưỡng tồn kho thấp / bán chạy do admin sửa ở **/admin/settings** (quyền `settings.manage`; BFF `GET` / `PUT /api/v1/admin/settings`). Nguồn duy nhất là bảng `shop_settings` của catalog (một dòng `id = 1`); frontend không còn số liệu viết cứng (trang chủ, menu, chính sách đổi trả cũng lấy từ API; chính sách đổi trả là bài viết loại `POLICY`). Các bên đọc:
 
 | Bên đọc                            | Cách đọc                       | Cache                                 | Khi chưa đọc được                                                              |
 | ---------------------------------- | ------------------------------ | ------------------------------------- | ------------------------------------------------------------------------------ |
@@ -97,7 +105,7 @@ Giá trị khởi tạo (lần đầu catalog chạy) chỉ nằm ở `apps/cata
 
 ## Email
 
-Mọi email của LuxBerry (xác thực tài khoản, đơn hàng, lịch hẹn tư vấn) do dịch vụ `mail` gửi: Kafka → mẫu EJS (`apps/mail/src/assets/templates`) → nodemailer. Người gửi `"<tên cửa hàng>" <MAIL_SENDER_EMAIL>`, Reply-To là email cửa hàng trong Cài đặt. `MAIL_HOST` để trống thì thư vào Mailpit (http://localhost:8025); gửi thật qua Gmail: `MAIL_HOST=smtp.gmail.com`, `MAIL_PORT=587`, `MAIL_USER` = `MAIL_SENDER_EMAIL`, `MAIL_PASS` = app password.
+Mọi email của LuxBerry (xác thực tài khoản, đơn hàng, lịch hẹn tư vấn) do dịch vụ `mail` gửi: Kafka → mẫu EJS (`apps/mail/src/assets/templates`) → nodemailer. Người gửi `"<tên cửa hàng>" <MAIL_SENDER_EMAIL>` (`luxberry.shop168@gmail.com`), Reply-To là email cửa hàng trong Cài đặt. `MAIL_HOST` để trống thì thư vào Mailpit (http://localhost:8025); gửi thật qua Gmail: `MAIL_HOST=smtp.gmail.com`, `MAIL_PORT=587`, `MAIL_USER` = `MAIL_SENDER_EMAIL`, `MAIL_PASS` = app password.
 
 ## Dọn dữ liệu thử
 
@@ -113,6 +121,10 @@ Mọi email của LuxBerry (xác thực tài khoản, đơn hàng, lịch hẹn 
 ## SePay thật
 
 Nội dung chuyển khoản là **mã thanh toán** `LB` (LuxBerry) + đúng 6 chữ số của mã đơn: đơn `DH001432` có mã thanh toán `LB001432`. Mã đơn giữ tiền tố `DH` vì đã đồng bộ với dữ liệu chatbot. Tài khoản nhận tiền khai ở `PAYMENT_BANK_CODE`, `PAYMENT_ACCOUNT_NUMBER`, `PAYMENT_ACCOUNT_NAME`.
+
+Bốn mã dễ nhầm: **mã đơn** `DH…`, **mã thanh toán** `LB…` (nội dung chuyển khoản), **mã giao dịch SePay** (`bank_transfers.sepay_id`, chống ghi trùng khi SePay gửi lại) và **mã tham chiếu ngân hàng** (`reference_code`). Trang QR của khách (`/checkout/payment?orderId=<mã đơn>`) đếm ngược tới hạn giữ đơn (Cài đặt) và có nút **Huỷ thanh toán** (huỷ đơn chưa nhận đồng nào bằng saga huỷ đơn có sẵn); không có nút "Tôi đã chuyển khoản": đơn tự chuyển sang chờ xác nhận khi SePay báo tiền về. Quy trình đơn và saga hoàn tác không đổi.
+
+Đối soát ở `/admin/payments` (quyền `payment.reconcile`, BFF `GET /api/v1/admin/payments/unmatched?status=`): tab **Cần xử lý** (khoản chưa khớp, khoản thừa chưa hoàn), **Chờ khách chuyển nốt** (khoản chuyển thiếu của đơn còn chờ), **Đã khớp**, **Đã bỏ qua**, **Tất cả**. Chỉ khoản chưa khớp có thao tác: gắn vào đơn (nhận `DH…` hoặc `LB…`), đã hoàn tiền, bỏ qua. Tiền thừa, hoặc phần đã nhận của đơn bị huỷ, được hoàn tay: chuyển trả ở ngân hàng rồi bấm **Đã hoàn tiền** ở chi tiết đơn của nhân viên, ghi mã tham chiếu (`PATCH /api/v1/staff/orders/:id/mark-refunded`).
 
 1. **Địa chỉ công khai cho BFF.** Chưa deploy thì dùng tunnel: `npm run docker:tunnel`, rồi `npm run docker:tunnel:url` để lấy URL webhook (`https://….trycloudflare.com/api/v1/webhooks/sepay`). Địa chỉ đổi mỗi lần tunnel khởi động lại. Không dùng chung domain ngrok với dự án khác: một domain chỉ chuyển tới được một cổng. Tắt: `npm run docker:tunnel:stop`.
 2. **my.sepay.vn → Cấu hình Công ty → Cấu hình chung:** Nhận diện mã thanh toán **Bật**; trong Cấu trúc mã thanh toán bấm **Thêm mẫu mã mới**: Tiền tố `LB`, Từ **6** ký tự, Đến **6** ký tự, Là **Số nguyên**, bật **Đang hoạt động**; dòng "Ví dụ" phải hiện `LB` kèm 6 chữ số. Các mẫu khác (`DH` mặc định, `CNMN` của dự án khác) để nguyên.
