@@ -40,7 +40,7 @@ Lần đầu (database trống), đợi các dịch vụ chạy xong (TypeORM t�
 npx nx run catalog:seed           # 2288 sản phẩm, mã SP000001…
 npx nx run user-access:seed       # vai trò, quyền, admin, nhân viên, 400 khách KH0001…KH0400 (kèm tài khoản Keycloak)
 npx nx run order:seed             # 1429 đơn lịch sử DH000001…DH001429
-npx nx run catalog:seed-sales     # số đã bán tính từ đơn lịch sử
+npx nx run catalog:seed-sales     # số đã bán (trước khi lên web + đơn) và điểm đánh giá
 npx nx run catalog:seed-content   # bài viết, banner
 ```
 

@@ -126,10 +126,15 @@ export class ReviewService {
       if (duplicated) throw rpcError(ERROR_CODE.REVIEW_ALREADY_EXISTS, HttpStatus.CONFLICT);
 
       const inserted = await queryRunner.manager.insert(Review, review);
+      // Gộp đánh giá viết trên web với điểm, số lượt có từ trước (imported_*, dữ liệu nguồn): trung bình có trọng số.
       const totals = await queryRunner.query(
         `UPDATE products p
-            SET rating_avg = totals.average, review_count = totals.count, updated_at = now()
-           FROM (SELECT coalesce(round(avg(rating), 1), 0) AS average, count(*)::int AS count
+            SET rating_avg = CASE WHEN p.imported_review_count + totals.count = 0 THEN 0
+                                  ELSE round((p.imported_rating_avg * p.imported_review_count + totals.total)
+                                             / (p.imported_review_count + totals.count), 1) END,
+                review_count = p.imported_review_count + totals.count,
+                updated_at = now()
+           FROM (SELECT coalesce(sum(rating), 0) AS total, count(*)::int AS count
                    FROM reviews WHERE product_id = $1) AS totals
           WHERE p.id = $1
         RETURNING p.rating_avg AS rating, p.review_count AS count`,

@@ -1,6 +1,11 @@
 /**
- * Tính lại số đã bán (`products.sold_count`) của từng sản phẩm từ các đơn hàng mẫu, để số trên trang sản phẩm khớp
- * với 1.429 đơn mà dịch vụ order và chatbot cùng nạp.
+ * Tính lại số đã bán (`products.sold_count`) và điểm đánh giá (`rating_avg`, `review_count`) của từng sản phẩm.
+ *
+ * Số đã bán = số bán trước khi lên web (`imported_sold_count`, cột sold_count của products.xlsx)
+ *           + số trong 1.429 đơn mẫu mà dịch vụ order và chatbot cùng nạp
+ *           + số đã chốt của các đơn đặt trên hệ thống.
+ * Điểm đánh giá = trung bình có trọng số của điểm có từ trước (rating, review_count của products.xlsx) và các đánh giá
+ *                 khách viết trên web (bảng reviews), cùng công thức với dịch vụ catalog khi có đánh giá mới.
  *
  * Chạy:  npx nx run catalog:seed-sales
  * hoặc:  node tools/seed/catalog-sales.js [thư mục chứa orders.json]
@@ -64,6 +69,17 @@ const soldByProduct = (orders) => {
 
 // ---------- ghi database ----------
 
+/** Đọc số liệu có từ trước của từng mã SP trong products.xlsx (cùng cách cấp mã với catalog-products.js). */
+const readImportedStats = async (seedDir) => {
+  const { assignCodes, importedStats, readProducts } = require('./catalog-products');
+  const file = path.join(seedDir, 'products.xlsx');
+  if (!fs.existsSync(file)) {
+    console.warn(`Không thấy ${file}: giữ nguyên số liệu có từ trước đang lưu.`);
+    return null;
+  }
+  return assignCodes(await readProducts(file)).map((row) => [row.code, ...importedStats(row)]);
+};
+
 const main = async () => {
   const { Client } = require('pg');
   if (!process.env.CATALOG_DB_PASSWORD && fs.existsSync(path.join(ROOT, '.env'))) {
@@ -103,6 +119,35 @@ const main = async () => {
       ]);
     }
 
+    const imported = await readImportedStats(seedDir);
+    if (imported) {
+      await client.query(
+        `CREATE TEMP TABLE seed_imported (code varchar(16) PRIMARY KEY, sold int, rating numeric(3,2), reviews int)
+         ON COMMIT DROP`,
+      );
+      for (let start = 0; start < imported.length; start += CHUNK) {
+        const chunk = imported.slice(start, start + CHUNK);
+        await client.query(
+          'INSERT INTO seed_imported SELECT * FROM unnest($1::varchar[], $2::int[], $3::numeric[], $4::int[])',
+          [
+            chunk.map((row) => row[0]),
+            chunk.map((row) => row[1]),
+            chunk.map((row) => row[2]),
+            chunk.map((row) => row[3]),
+          ],
+        );
+      }
+      const written = await client.query(
+        `UPDATE products p
+            SET imported_sold_count = i.sold, imported_rating_avg = i.rating, imported_review_count = i.reviews
+           FROM seed_imported i
+          WHERE p.code = i.code
+            AND (p.imported_sold_count, p.imported_rating_avg, p.imported_review_count)
+                IS DISTINCT FROM (i.sold, i.rating, i.reviews)`,
+      );
+      console.log(`Số liệu có từ trước: đọc ${imported.length} sản phẩm, cập nhật ${written.rowCount}.`);
+    }
+
     const unknown = await client.query(
       'SELECT s.code FROM seed_sales s LEFT JOIN products p ON p.code = s.code WHERE p.id IS NULL ORDER BY s.code',
     );
@@ -126,22 +171,39 @@ const main = async () => {
     const updated = await client.query(
       `UPDATE products p
           SET sold_count = totals.sold
-         FROM (SELECT p2.id, coalesce(s.sold, 0) + coalesce(c.quantity, 0) AS sold
+         FROM (SELECT p2.id, p2.imported_sold_count + coalesce(s.sold, 0) + coalesce(c.quantity, 0) AS sold
                  FROM products p2
                  LEFT JOIN seed_sales s ON s.code = p2.code
                  LEFT JOIN (${committed}) c ON c.product_id = p2.id) AS totals
         WHERE p.id = totals.id AND p.sold_count IS DISTINCT FROM totals.sold`,
       [orderCodes],
     );
+    // Cùng công thức với ReviewService khi khách gửi đánh giá mới.
+    const rated = await client.query(
+      `UPDATE products p
+          SET rating_avg = totals.rating, review_count = totals.reviews
+         FROM (SELECT p2.id,
+                      p2.imported_review_count + coalesce(r.count, 0) AS reviews,
+                      CASE WHEN p2.imported_review_count + coalesce(r.count, 0) = 0 THEN 0
+                           ELSE round((p2.imported_rating_avg * p2.imported_review_count + coalesce(r.total, 0))
+                                      / (p2.imported_review_count + coalesce(r.count, 0)), 1) END AS rating
+                 FROM products p2
+                 LEFT JOIN (SELECT product_id, sum(rating) AS total, count(*)::int AS count
+                              FROM reviews GROUP BY product_id) r ON r.product_id = p2.id) AS totals
+        WHERE p.id = totals.id
+          AND (p.rating_avg, p.review_count) IS DISTINCT FROM (totals.rating, totals.reviews)`,
+    );
     const summary = (
       await client.query(
-        'SELECT count(*) FILTER (WHERE sold_count > 0)::int AS products, coalesce(sum(sold_count), 0)::int AS total FROM products',
+        `SELECT count(*) FILTER (WHERE sold_count > 0)::int AS products, coalesce(sum(sold_count), 0)::bigint AS total,
+                count(*) FILTER (WHERE review_count > 0)::int AS rated FROM products`,
       )
     ).rows[0];
     await client.query('COMMIT');
 
     console.log(
-      `Xong: cập nhật ${updated.rowCount} sản phẩm. Hiện có ${summary.products} sản phẩm đã bán, tổng số đã bán ${summary.total}.`,
+      `Xong: số đã bán đổi ở ${updated.rowCount} sản phẩm, điểm đánh giá đổi ở ${rated.rowCount} sản phẩm. ` +
+        `Hiện có ${summary.products} sản phẩm đã bán (tổng ${summary.total}), ${summary.rated} sản phẩm có đánh giá.`,
     );
   } catch (error) {
     await client.query('ROLLBACK');

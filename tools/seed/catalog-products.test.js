@@ -1,7 +1,7 @@
 // Chạy: node --test tools/seed
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { assignCodes, buildCategoryTree } = require('./catalog-products');
+const { assignCodes, buildCategoryTree, importedStats } = require('./catalog-products');
 
 const row = (level3, level4) => ({
   category_level_1: 'Sức Khỏe - Làm Đẹp',
@@ -56,4 +56,11 @@ test('buildCategoryTree: cùng tên ở hai nhánh là hai danh mục; sản ph�
   assert.equal(categories.filter((category) => category.name === 'Chưa phân loại').length, 2);
   assert.notEqual(leafKeys[0], leafKeys[1]);
   assert.equal(categories.find((category) => category.key === leafKeys[2]).name, 'Trang Điểm Môi');
+});
+
+test('importedStats: số đã bán, điểm và số lượt đánh giá có từ trước; điểm sai hoặc không có lượt thì bỏ', () => {
+  assert.deepEqual(importedStats({ sold_count: '324,219', rating: 4.8, review_count: 29164 }), [324219, 4.8, 29164]);
+  assert.deepEqual(importedStats({ sold_count: null, rating: 4.5, review_count: 0 }), [0, 0, 0]);
+  assert.deepEqual(importedStats({ sold_count: 12, rating: 7, review_count: 3 }), [12, 0, 0]);
+  assert.deepEqual(importedStats({ sold_count: -5, rating: null, review_count: null }), [0, 0, 0]);
 });

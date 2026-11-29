@@ -71,6 +71,20 @@ export class Product extends BaseEntity {
   @Column({ type: 'int', default: 0 })
   reviewCount: number;
 
+  /**
+   * Số đã bán trước khi cửa hàng bán trên web (dữ liệu nguồn nhập vào). `soldCount` = số này + số bán qua đơn hàng,
+   * nên tính lại số đã bán từ đơn không làm mất phần lịch sử này.
+   */
+  @Column({ type: 'int', default: 0 })
+  importedSoldCount: number;
+
+  /** Điểm trung bình và số lượt đánh giá có từ trước (dữ liệu nguồn); gộp với đánh giá khách viết trên web. */
+  @Column({ type: 'numeric', precision: 3, scale: 2, default: 0, transformer: numericToNumber })
+  importedRatingAvg: number;
+
+  @Column({ type: 'int', default: 0 })
+  importedReviewCount: number;
+
   @Column({ type: 'varchar', length: 120, nullable: true })
   volume: string | null;
 

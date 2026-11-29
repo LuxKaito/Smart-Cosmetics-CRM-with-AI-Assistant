@@ -41,6 +41,19 @@ const toInt = (value) => {
   return Number.isFinite(number) ? Math.round(number) : null;
 };
 
+/**
+ * Số đã bán, điểm và số lượt đánh giá có từ trước khi bán trên web (cột sold_count, rating, review_count của tệp nguồn):
+ * [imported_sold_count, imported_rating_avg, imported_review_count]. Điểm ngoài khoảng 1–5 hoặc không có lượt đánh giá
+ * thì coi như chưa có đánh giá.
+ */
+const importedStats = (row) => {
+  const sold = Math.max(toInt(row.sold_count) ?? 0, 0);
+  const count = Math.max(toInt(row.review_count) ?? 0, 0);
+  const rating = Number(row.rating);
+  const valid = count > 0 && Number.isFinite(rating) && rating >= 1 && rating <= 5;
+  return [sold, valid ? Math.round(rating * 100) / 100 : 0, valid ? count : 0];
+};
+
 const toBool = (value) => value === true || String(value).toLowerCase() === 'true' || value === 1 || value === '1';
 
 const cellValue = (cell) => {
@@ -257,6 +270,9 @@ const main = async () => {
       'sold_count',
       'rating_avg',
       'review_count',
+      'imported_sold_count',
+      'imported_rating_avg',
+      'imported_review_count',
       'volume',
       'origin',
       'benefits',
@@ -277,9 +293,8 @@ const main = async () => {
       toInt(row.original_price),
       toInt(row.stock_quantity) ?? 0,
       toInt(row.sold_count) ?? 0,
-      // Điểm và số lượt đánh giá là số dẫn xuất từ bảng reviews; dữ liệu nguồn là số mô phỏng nên không nạp.
-      0,
-      0,
+      ...importedStats(row).slice(1),
+      ...importedStats(row),
       cleanText(row.volume),
       cleanText(row.origin),
       cleanText(row.benefits),
@@ -368,4 +383,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { assignCodes, buildCategoryTree, cleanText, slugify };
+module.exports = { assignCodes, buildCategoryTree, cleanText, importedStats, readProducts, slugify, DEFAULT_SEED_DIR };
