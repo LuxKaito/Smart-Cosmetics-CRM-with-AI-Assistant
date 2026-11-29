@@ -2,13 +2,15 @@ import { HttpStatus, Injectable, Logger } from '@nestjs/common';
 import { ERROR_CODE } from '@common/constants/enum/error-code.enum';
 import { StaffAppointmentDto, StaffAppointmentsResponseDto } from '@common/interfaces/gateway/booking/booking.dto';
 import {
+  BookingRoomsInUseTcpRequest,
+  BookingRoomsInUseTcpResponse,
   BookingStaffCreateTcpRequest,
   BookingStaffListTcpRequest,
   BookingStaffUpdateTcpRequest,
 } from '@common/interfaces/tcp/booking';
 import { rpcError } from '@common/utils/rpc.util';
 import { Clock } from '../../../common/clock';
-import { addDays, vnInstant } from '../../../common/vn-time.util';
+import { addDays, toVnIso, vnInstant } from '../../../common/vn-time.util';
 import { SettingsGateway } from '../../integration/services/settings.gateway';
 import { Appointment } from '../entities/appointment.entity';
 import { toStaffAppointmentDto } from '../mappers/appointment.mapper';
@@ -47,6 +49,35 @@ export class StaffBookingService {
     private readonly settings: SettingsGateway,
     private readonly clock: Clock,
   ) {}
+
+  /**
+   * `booking.rooms.in-use`: lịch `confirmed` chưa kết thúc đang giữ ghế lớn hơn `rooms`, gom theo ghế. BFF hỏi trước khi
+   * lưu Cài đặt có ít phòng hơn, để từ chối khi còn lịch ở các phòng sắp bỏ. Không khoá gì: lịch mới đặt vào đúng các
+   * ghế đó giữa lúc hỏi và lúc lưu vẫn được tính chỗ nhờ `effectiveBusy` (slot.util), chỉ là nhân viên cần xếp lại phòng.
+   */
+  async roomsInUse(request: BookingRoomsInUseTcpRequest): Promise<BookingRoomsInUseTcpResponse> {
+    const rooms = Number(request?.rooms);
+    if (!Number.isInteger(rooms) || rooms < 1) {
+      throw rpcError(ERROR_CODE.VALIDATION_ERROR, HttpStatus.BAD_REQUEST, { field: 'rooms' });
+    }
+    const now = this.clock.now();
+    // Mọi lịch confirmed còn chồng lên [bây giờ, rất xa): lịch đang diễn ra và lịch sắp tới.
+    const busy = await this.store.findBusy(now, new Date(now.getTime() + 10 * 365 * 24 * 60 * 60 * 1000));
+    const bySeat = new Map<number, { count: number; first: Date }>();
+    for (const appointment of busy) {
+      if (appointment.seat <= rooms) continue;
+      const entry = bySeat.get(appointment.seat);
+      if (!entry) bySeat.set(appointment.seat, { count: 1, first: appointment.startsAt });
+      else {
+        entry.count += 1;
+        if (appointment.startsAt < entry.first) entry.first = appointment.startsAt;
+      }
+    }
+    const conflicts = [...bySeat]
+      .sort(([a], [b]) => a - b)
+      .map(([seat, { count, first }]) => ({ seat, count, firstStartsAt: toVnIso(first) }));
+    return { rooms, conflicts };
+  }
 
   /**
    * `booking.staff.list`: mọi lịch bắt đầu trong `[from, to]` (giờ Việt Nam), theo giờ bắt đầu, ghế, mã; kèm `schedule`

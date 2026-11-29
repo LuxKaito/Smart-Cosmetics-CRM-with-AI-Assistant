@@ -159,7 +159,7 @@ export class AppointmentWriter {
   ): Promise<Appointment> {
     const date = vnDateOf(data.startsAt);
     const busy = await tx.findBusy(data.startsAt, data.endsAt);
-    if (wantedSeat !== undefined && !isSeatFree(busy, wantedSeat, data.startsAt, data.endsAt)) {
+    if (wantedSeat !== undefined && !isSeatFree(busy, wantedSeat, data.startsAt, data.endsAt, undefined, consultants)) {
       throw bookingError('SEAT_TAKEN', { seat: wantedSeat });
     }
     const seat = wantedSeat ?? findFreeSeat(busy, data.startsAt, data.endsAt, consultants);

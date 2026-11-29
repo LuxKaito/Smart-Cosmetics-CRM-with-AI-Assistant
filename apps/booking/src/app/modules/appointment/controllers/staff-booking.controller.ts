@@ -5,6 +5,8 @@ import { RequestParams } from '@common/decorators/request-param.decorator';
 import { TcpLoggingInterceptor } from '@common/interceptors/tcp-logging.interceptor';
 import { Response } from '@common/interfaces/tcp/common/response.interface';
 import {
+  BookingRoomsInUseTcpRequest,
+  BookingRoomsInUseTcpResponse,
   BookingStaffAppointmentTcpResponse,
   BookingStaffCreateTcpRequest,
   BookingStaffListTcpRequest,
@@ -29,6 +31,14 @@ export class StaffBookingController {
     @RequestParams() request: BookingStaffCreateTcpRequest,
   ): Promise<Response<BookingStaffAppointmentTcpResponse>> {
     return Response.success(await this.staffBookingService.create(request));
+  }
+
+  /** BFF hỏi trước khi admin lưu Cài đặt có ít phòng tư vấn hơn. */
+  @MessagePattern(TCP_REQUEST_MESSAGE.BOOKING.ROOMS_IN_USE, Transport.TCP)
+  async roomsInUse(
+    @RequestParams() request: BookingRoomsInUseTcpRequest,
+  ): Promise<Response<BookingRoomsInUseTcpResponse>> {
+    return Response.success(await this.staffBookingService.roomsInUse(request));
   }
 
   @MessagePattern(TCP_REQUEST_MESSAGE.BOOKING.STAFF_UPDATE, Transport.TCP)
