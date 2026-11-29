@@ -161,6 +161,24 @@ describe('normalizeProductInput: sửa một phần', () => {
     expect(value).toEqual({});
   });
 
+  it('nhãn phân loại: nhận nhãn của danh sách (gộp khoảng trắng), null / rỗng = tự động, sai thì báo lỗi', () => {
+    expect(normalizeProductInput({ variantLabel: 'Dung tích' }, { partial: true })).toEqual({
+      value: { variantLabel: 'Dung tích' },
+      errors: [],
+    });
+    expect(normalizeProductInput({ variant_label: ' Màu sắc/Dung  tích ' }, { partial: true }).value).toEqual({
+      variantLabel: 'Màu sắc / Dung tích',
+    });
+    expect(normalizeProductInput({ variantLabel: null }, { partial: true }).value).toEqual({ variantLabel: null });
+    expect(normalizeProductInput({ variantLabel: '' }, { partial: true }).value).toEqual({ variantLabel: null });
+    expect(normalizeProductInput({ variantLabel: 'Màu' }, { partial: true }).errors).toEqual([
+      expect.stringMatching(/^variantLabel:/),
+    ]);
+    expect(normalizeProductInput({ variantLabel: 3 }, { partial: true }).errors).toHaveLength(1);
+    // Không gửi: giữ nhãn đang có.
+    expect(normalizeProductInput({ name: 'Son môi' }, { partial: true }).value).not.toHaveProperty('variantLabel');
+  });
+
   it('vẫn kiểm tra giá trị của trường được gửi', () => {
     expect(normalizeProductInput({ sale_price: -1 }, { partial: true }).errors).toHaveLength(1);
     expect(normalizeProductInput({ name: '' }, { partial: true }).errors).toHaveLength(1);

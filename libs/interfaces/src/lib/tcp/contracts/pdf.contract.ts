@@ -6,6 +6,8 @@ export interface OrderInvoiceItem {
   name: string;
   /** Tên biến thể đã đặt ("50ml"); thiếu hoặc null với đơn cũ: hoá đơn chỉ in tên sản phẩm. */
   variantTitle?: string | null;
+  /** Nhãn phân loại lúc đặt ("Dung tích"); thiếu hoặc null (đơn cũ) = "Phân loại". */
+  variantLabel?: string | null;
   quantity: number;
   unitPrice: number;
   lineTotal: number;

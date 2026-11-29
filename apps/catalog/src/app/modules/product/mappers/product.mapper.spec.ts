@@ -59,6 +59,12 @@ describe('toProductResponse', () => {
     });
   });
 
+  it('trả nhãn phân loại; sản phẩm chưa chọn nhãn là null (frontend hiện "Phân loại")', () => {
+    expect(toProductResponse(product({ variantLabel: 'Màu sắc' }), chain).variant_label).toBe('Màu sắc');
+    expect(toProductResponse(product({ variantLabel: null }), chain).variant_label).toBeNull();
+    expect(toProductResponse(product(), chain).variant_label).toBeNull();
+  });
+
   it('xếp ảnh theo thứ tự và lấy ảnh chính làm image_url', () => {
     const dto = toProductResponse(product(), chain);
 

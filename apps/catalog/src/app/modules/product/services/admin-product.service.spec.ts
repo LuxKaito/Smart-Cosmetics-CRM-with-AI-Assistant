@@ -112,6 +112,22 @@ describe('AdminProductService: slug theo tên sản phẩm', () => {
     expect(manager.insert).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ slug: 'son-kem-li-2' }));
   });
 
+  it('nhãn phân loại: thêm mới lưu nhãn đã chọn (thiếu = null); sửa ghi nhãn mới, null = về tự động', async () => {
+    const { service, manager } = setup([]);
+    await service.create({ name: 'Son Kem Lì', sale_price: 150000, variantLabel: 'Màu sắc' });
+    expect(manager.insert).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ variantLabel: 'Màu sắc' }),
+    );
+
+    const product = { id: '5', code: 'SP000005', name: 'Son Kem', slug: 'son-kem', variantLabel: 'Màu sắc' };
+    const editing = setup([], product);
+    await editing.service.update({ code: 'SP000005', payload: { variantLabel: null } });
+    expect(editing.manager.update).toHaveBeenCalledWith(expect.anything(), '5', { variantLabel: null });
+
+    await expect(service.update({ code: 'SP000005', payload: { variantLabel: 'Màu' } })).rejects.toBeDefined();
+  });
+
   it('đổi tên: slug đổi theo tên mới (slug cũ không giữ)', async () => {
     const product = { id: '5', code: 'SP000005', name: 'Son Kem', slug: 'son-kem-sp000005' };
     const { service, manager } = setup([], product);

@@ -253,6 +253,7 @@ export const toAdminDetail = (
       image_url: product ? primaryImageUrl(product) : null,
       variant_id: variant ? String(variant.id) : item.variantId ? String(item.variantId) : null,
       variant_title: variant?.title ?? null,
+      variant_label: product?.variantLabel ?? null,
       variant_stock: variant ? variant.stockQuantity : (product?.stockQuantity ?? 0),
       regular_price: regularPrice,
       flash_price: item.flashPrice,

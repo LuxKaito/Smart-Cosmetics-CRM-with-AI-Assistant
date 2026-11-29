@@ -1,4 +1,5 @@
 import { Column, Entity, Index, JoinColumn, ManyToOne } from 'typeorm';
+import { VARIANT_LABEL_MAX_LENGTH } from '@common/constants/variant-label.constant';
 import { BaseEntity } from '@common/utils/base.entity';
 import { Order } from './order.entity';
 
@@ -24,6 +25,13 @@ export class OrderItem extends BaseEntity {
   /** Tên biến thể lúc đặt ("50ml"), để cửa hàng biết giao đúng loại; null với đơn cũ. */
   @Column({ type: 'varchar', length: 255, nullable: true })
   variantTitle: string | null;
+
+  /**
+   * Nhãn phân loại của sản phẩm lúc đặt ("Dung tích", "Màu sắc"), để đơn, email, hoá đơn in "Dung tích: 50ml"; null
+   * với đơn cũ và sản phẩm chưa chọn nhãn (in "Phân loại").
+   */
+  @Column({ type: 'varchar', length: VARIANT_LABEL_MAX_LENGTH, nullable: true })
+  variantLabel: string | null;
 
   @Column({ type: 'varchar', length: 500 })
   nameSnapshot: string;

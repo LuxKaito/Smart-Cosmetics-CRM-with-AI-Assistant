@@ -45,10 +45,17 @@ describe('toProductSnapshot', () => {
       originalPrice: 350000,
       stockQuantity: 7,
       isActive: true,
+      variantLabel: null,
       flashSale: null,
       defaultVariantId: null,
       variants: [],
     });
+  });
+
+  it('gửi nhãn phân loại của sản phẩm để order chụp vào dòng đơn', () => {
+    expect(toProductSnapshot(product({ variantLabel: 'Màu sắc / Dung tích' })).variantLabel).toBe(
+      'Màu sắc / Dung tích',
+    );
   });
 
   it('không trả giá gốc khi không cao hơn giá bán, giống API sản phẩm', () => {

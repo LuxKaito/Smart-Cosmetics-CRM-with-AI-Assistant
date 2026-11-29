@@ -30,10 +30,16 @@ const toCartItemDto = (
   const image = pricing?.imageUrl ?? product?.imageUrl ?? item.imageSnapshot;
   // Không hỏi được catalog thì tạm coi tồn kho bằng số đang có trong giỏ, để giao diện không báo hết hàng oan.
   const stock = pricing ? (isActive ? pricing.stockQuantity : 0) : product || removed ? 0 : item.quantity;
+  // Nhãn phân loại ("Dung tích") của sản phẩm; catalog không trả lời thì null (giỏ hiện "Phân loại").
+  const variantLabel = product?.variantLabel ?? null;
   const selectedVariant = variant
-    ? { variant_id: variant.variantId, variant_title: variant.title }
+    ? { variant_id: variant.variantId, variant_title: variant.title, variant_label: variantLabel }
     : item.variantId
-      ? { variant_id: String(item.variantId), variant_title: item.variantTitleSnapshot ?? '' }
+      ? {
+          variant_id: String(item.variantId),
+          variant_title: item.variantTitleSnapshot ?? '',
+          variant_label: variantLabel,
+        }
       : null;
 
   return {

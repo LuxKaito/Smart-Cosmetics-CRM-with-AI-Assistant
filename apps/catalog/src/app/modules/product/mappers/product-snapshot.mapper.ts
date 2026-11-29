@@ -72,6 +72,7 @@ export const toProductSnapshot = (
       product.originalPrice !== null && product.originalPrice > product.salePrice ? product.originalPrice : null,
     stockQuantity: product.stockQuantity,
     isActive: product.isActive,
+    variantLabel: product.variantLabel ?? null,
     // Không có biến thể (dữ liệu cũ): flash so với giá sản phẩm như trước.
     flashSale: priceSnapshot ? priceSnapshot.flashSale : toFlashSnapshot(flash, product.salePrice, now),
     defaultVariantId: defaultSnapshot?.variantId ?? null,

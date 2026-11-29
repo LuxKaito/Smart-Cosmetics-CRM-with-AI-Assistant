@@ -2,6 +2,7 @@ import { createHash } from 'crypto';
 import { render } from 'ejs';
 import { KAFKA_TOPIC } from '@common/constants/enum/kafka.enum';
 import { ORDER_STATUS, PAYMENT_METHOD, PAYMENT_METHOD_LABELS, PAYMENT_STATUS } from '@common/constants/enum/order.enum';
+import { variantCaption } from '@common/constants/variant-label.constant';
 import type { ShopSettingsDto } from '@common/interfaces/gateway/settings/settings.dto';
 import {
   AppointmentNotificationEvent,
@@ -138,8 +139,9 @@ const orderView = (event: OrderEvent) => ({
   paymentMethod: paymentMethodLabel(event.paymentMethod),
   items: (event.items ?? []).map((item) => ({
     name: item.name,
-    // "Phân loại: 50ml"; chuỗi rỗng với đơn cũ không mang biến thể (template bỏ dòng).
-    variant: item.variantTitle?.trim() ? `Phân loại: ${item.variantTitle.trim()}` : '',
+    // "Dung tích: 50ml" (nhãn phân loại lúc đặt; đơn cũ, sản phẩm chưa chọn nhãn: "Phân loại: 50ml"); chuỗi rỗng với
+    // đơn cũ không mang biến thể (template bỏ dòng).
+    variant: item.variantTitle?.trim() ? variantCaption(item.variantTitle.trim(), item.variantLabel) : '',
     quantity: item.quantity,
     unitPrice: formatVnd(item.unitPrice),
     lineTotal: formatVnd(item.lineTotal),

@@ -19,6 +19,7 @@ import {
   ValidateNested,
   ValidationArguments,
 } from 'class-validator';
+import { isVariantLabel, VARIANT_LABELS } from '@common/constants/variant-label.constant';
 import { PaginationDto, ProductResponseDto } from '../product/product.dto';
 
 const toBoolean = ({ value }: { value: unknown }) =>
@@ -323,6 +324,25 @@ export class AdminProductPayloadDto {
   @IsString()
   @MaxLength(120)
   origin?: string;
+
+  @ApiPropertyOptional({
+    nullable: true,
+    enum: VARIANT_LABELS,
+    description:
+      'Nhãn phân loại hiện trước tên biến thể ("Dung tích: 15ml"): một nhãn của danh sách, hoặc hai nhãn khác nhau ghép ' +
+      '" / " ("Màu sắc / Dung tích"); null = tự động (khách thấy "Phân loại"). Bỏ trống khi sửa = giữ nguyên.',
+    example: 'Dung tích',
+  })
+  @ValidateIf((_object, value) => value !== null && value !== undefined)
+  @ValidateBy({
+    name: 'variantLabel',
+    validator: {
+      validate: (value: unknown) => isVariantLabel(value),
+      defaultMessage: () =>
+        `variantLabel phải là một trong ${VARIANT_LABELS.join(', ')} (hoặc hai nhãn ghép " / "), hoặc null`,
+    },
+  })
+  variantLabel?: string | null;
 
   @ApiPropertyOptional({ default: true })
   @IsOptional()

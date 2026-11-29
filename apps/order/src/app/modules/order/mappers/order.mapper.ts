@@ -30,6 +30,7 @@ export const toOrderDto = (order: Order, withHistory = false): OrderResponseDto 
     // Đơn đặt trước khi bán theo biến thể không có hai cột này: null.
     variant_id: item.variantId ?? null,
     variant_title: item.variantTitle ?? null,
+    variant_label: item.variantLabel ?? null,
     productNameSnapshot: item.nameSnapshot,
     imageSnapshot: item.imageSnapshot,
     quantity: item.quantity,
@@ -174,7 +175,9 @@ export const toOrderEvent = (
   refundRequired: order.refundRequired === true,
   items: (order.items ?? []).map((item) => ({
     productCode: item.productCode,
-    ...(item.variantId ? { variantId: item.variantId, variantTitle: item.variantTitle ?? null } : {}),
+    ...(item.variantId
+      ? { variantId: item.variantId, variantTitle: item.variantTitle ?? null, variantLabel: item.variantLabel ?? null }
+      : {}),
     name: item.nameSnapshot,
     quantity: item.quantity,
     unitPrice: item.unitPrice,
@@ -217,6 +220,7 @@ export const toInvoiceRequest = (
   items: (order.items ?? []).map((item) => ({
     name: item.nameSnapshot,
     variantTitle: item.variantTitle ?? null,
+    variantLabel: item.variantLabel ?? null,
     quantity: item.quantity,
     unitPrice: item.unitPrice,
     lineTotal: item.lineTotal,

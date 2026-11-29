@@ -12,6 +12,7 @@ export const toOrderItemRows = (
     productCode: item.productId,
     variantId: item.variantId ?? null,
     variantTitle: item.variantTitle ?? null,
+    variantLabel: item.variantLabel ?? null,
     nameSnapshot: item.name,
     imageSnapshot: item.image,
     quantity: item.quantity,

@@ -228,6 +228,13 @@ export class AdminFlashSaleItemDto {
   @ApiPropertyOptional({ nullable: true, example: '50ml' })
   variant_title: string | null;
 
+  @ApiPropertyOptional({
+    nullable: true,
+    description: 'Nhãn phân loại của sản phẩm ("Dung tích: 50ml"); null = "Phân loại"',
+    example: 'Dung tích',
+  })
+  variant_label?: string | null;
+
   @ApiProperty({ description: 'Giá bán thường hiện tại của biến thể được gắn suất' })
   regular_price: number;
 

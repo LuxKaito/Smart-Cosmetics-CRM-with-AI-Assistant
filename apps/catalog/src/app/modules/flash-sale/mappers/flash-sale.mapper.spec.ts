@@ -312,6 +312,7 @@ describe('toAdminDetail', () => {
         {
           code: 'SP000007',
           name: 'Kem',
+          variantLabel: 'Dung tích',
           salePrice: 120_000,
           images: [{ url: 'a.jpg', isPrimary: true, sortOrder: 0 }],
           variants: [
@@ -349,6 +350,7 @@ describe('toAdminDetail', () => {
         image_url: 'a.jpg',
         variant_id: '72',
         variant_title: '50ml',
+        variant_label: 'Dung tích',
         variant_stock: 40,
         regular_price: 159_000,
         flash_price: 99_000,
@@ -364,6 +366,7 @@ describe('toAdminDetail', () => {
         // Dòng cũ chưa gắn biến thể: biến thể mặc định.
         variant_id: '80',
         variant_title: 'Mặc định',
+        variant_label: null,
         variant_stock: 12,
         regular_price: 80_000,
         flash_price: 50_000,

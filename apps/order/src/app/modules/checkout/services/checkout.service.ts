@@ -25,10 +25,11 @@ import {
  * Dòng của tóm tắt thanh toán: bỏ khoá dòng flash (chỉ dùng nội bộ), thêm cờ để frontend gắn nhãn "Flash sale", biến
  * thể theo tên trường snake_case của hợp đồng.
  */
-export const toSummaryItem = ({ flashSaleItemId, variantId, variantTitle, ...item }: PricedLine) => ({
+export const toSummaryItem = ({ flashSaleItemId, variantId, variantTitle, variantLabel, ...item }: PricedLine) => ({
   ...item,
   variant_id: variantId,
   variant_title: variantTitle,
+  variant_label: variantLabel,
   flash_sale: !!flashSaleItemId,
 });
 
@@ -146,6 +147,8 @@ export class CheckoutService {
         productCode: product.code,
         variantId: variant?.variantId ?? null,
         variantTitle: variant?.title ?? null,
+        // Chụp vào dòng đơn lúc đặt (order_items.variant_label), như tên biến thể.
+        variantLabel: variant ? (product.variantLabel ?? null) : null,
         name: product.name,
         image: pricing.imageUrl,
         quantity: item.quantity,

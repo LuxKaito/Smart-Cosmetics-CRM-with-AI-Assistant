@@ -189,6 +189,21 @@ describe('renderInvoiceHtml', () => {
     expect(html).not.toContain('Phân loại:');
   });
 
+  it('dòng có nhãn phân loại lúc đặt in "{nhãn}: …"; đơn cũ (null) in "Phân loại: …"', () => {
+    const item = (variantLabel: string | null) => ({
+      name: 'Sữa chống nắng bí đao',
+      variantTitle: '50ml',
+      variantLabel,
+      quantity: 1,
+      unitPrice: 354000,
+      lineTotal: 354000,
+    });
+    const labelled = renderInvoiceHtml(TEMPLATE, request({ items: [item('Dung tích')] }));
+    expect(labelled).toContain('Dung tích: 50ml');
+    expect(labelled).not.toContain('Phân loại:');
+    expect(renderInvoiceHtml(TEMPLATE, request({ items: [item(null)] }))).toContain('Phân loại: 50ml');
+  });
+
   it('giữ nguyên dấu tiếng Việt của tiêu đề, khách hàng, địa chỉ và sản phẩm', () => {
     expect(html).toContain('HOÁ ĐƠN BÁN HÀNG');
     expect(html).toContain('Nguyễn Thị Thuỳ Dương');
