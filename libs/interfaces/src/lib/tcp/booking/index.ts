@@ -101,3 +101,22 @@ export interface BookingStaffCreateTcpRequest extends StaffCreateAppointmentDto 
   source: Extract<AppointmentSource, 'staff'>;
   actor: BookingActor;
 }
+
+/** `booking.rooms.in-use`: số phòng tư vấn admin muốn giữ lại. */
+export interface BookingRoomsInUseTcpRequest {
+  rooms: number;
+}
+
+/** Một ghế (phòng) sẽ bị bỏ mà vẫn còn lịch `confirmed` chưa kết thúc. */
+export interface BookingRoomInUse {
+  seat: number;
+  count: number;
+  /** Giờ bắt đầu sớm nhất (giờ Việt Nam, ISO +07:00). */
+  firstStartsAt: string;
+}
+
+export interface BookingRoomsInUseTcpResponse {
+  rooms: number;
+  /** Rỗng: bớt xuống `rooms` phòng không đụng lịch nào. */
+  conflicts: BookingRoomInUse[];
+}

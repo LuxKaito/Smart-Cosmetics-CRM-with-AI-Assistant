@@ -5,6 +5,14 @@ export const CATALOG_ERRORS = {
   PRODUCT_SLUG_EXISTS: 'Đường dẫn (slug) này đã được dùng cho sản phẩm khác.',
   COLLECTION_NOT_FOUND: 'Không tìm thấy danh mục sản phẩm.',
 
+  // --- Biến thể (đơn vị bán: dung tích, màu…)
+  OUT_OF_STOCK: 'Phân loại sản phẩm đã hết hàng hoặc không đủ số lượng.',
+  VARIANT_REQUIRED: 'Vui lòng chọn phân loại sản phẩm.',
+  VARIANT_INVALID: 'Phân loại sản phẩm không hợp lệ hoặc không còn bán.',
+  VARIANT_STOCK_CHANGED:
+    'Tồn kho của phân loại vừa thay đổi (có đơn mới hoặc người khác vừa sửa). Vui lòng tải lại trang rồi nhập lại số tồn kho.',
+  VARIANT_IN_USE: 'Không xoá được phân loại này vì đang có đơn hàng giữ hàng hoặc chương trình flash sale dùng nó.',
+
   // --- Đánh giá
   REVIEW_ALREADY_EXISTS: 'Bạn đã đánh giá sản phẩm này.',
   REVIEW_PURCHASE_REQUIRED: 'Bạn có thể viết đánh giá sau khi nhận được sản phẩm đã mua.',

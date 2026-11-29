@@ -12,6 +12,7 @@ import {
   MaxLength,
   Min,
   MinLength,
+  ValidateIf,
 } from 'class-validator';
 import { PaginationDto } from '../product/product.dto';
 
@@ -201,11 +202,19 @@ export class CreateVoucherDto {
   @Min(0)
   maxDiscount?: number | null;
 
-  @ApiProperty({ example: '2026-12-01T00:00:00.000Z' })
+  @ApiProperty({
+    example: '2026-12-01',
+    description:
+      'Ngày theo giờ Việt Nam: yyyy-mm-dd = từ 00:00:00.000 +07:00. ISO đầy đủ có múi giờ được giữ nguyên thời điểm; ' +
+      'ISO thiếu múi giờ được hiểu là giờ Việt Nam.',
+  })
   @IsDateString()
   startDate: string;
 
-  @ApiProperty({ example: '2026-12-31T23:59:59.000Z' })
+  @ApiProperty({
+    example: '2026-12-31',
+    description: 'Tính cả ngày này: yyyy-mm-dd = tới 23:59:59.999 +07:00. ISO đầy đủ có múi giờ được giữ nguyên.',
+  })
   @IsDateString()
   endDate: string;
 
@@ -229,8 +238,48 @@ export class CreateVoucherDto {
   isActive?: boolean;
 }
 
-/** `usedCount` mà trang quản trị gửi kèm bị bỏ qua: số lượt dùng chỉ đổi theo đơn hàng (mục 7.2 của thiết kế). */
-export class UpdateVoucherDto extends PartialType(CreateVoucherDto) {}
+/**
+ * Chỉ bỏ qua trường KHÔNG gửi (undefined); gửi `null` thì kiểm như giá trị thật nên bị 400. `@IsOptional()` (do
+ * PartialType hay CreateVoucherDto gắn) bỏ qua cả null: khai lại trường ở lớp con với một `@ValidateIf` riêng thì
+ * class-validator dùng điều kiện của lớp con thay cho điều kiện kế thừa, các ràng buộc khác vẫn giữ.
+ */
+const SkipIfUndefined = () => ValidateIf((_, value: unknown) => value !== undefined);
+
+/**
+ * `usedCount` mà trang quản trị gửi kèm bị bỏ qua: số lượt dùng chỉ đổi theo đơn hàng (mục 7.2 của thiết kế).
+ * `maxDiscount`, `description` nhận null (xoá trần giảm, xoá mô tả); các trường còn lại không nhận null.
+ */
+export class UpdateVoucherDto extends PartialType(CreateVoucherDto, { skipNullProperties: false }) {
+  @SkipIfUndefined()
+  override code?: string;
+
+  @SkipIfUndefined()
+  override name?: string;
+
+  @SkipIfUndefined()
+  override discountType?: VoucherDiscountType;
+
+  @SkipIfUndefined()
+  override discountValue?: number;
+
+  @SkipIfUndefined()
+  override minOrderValue?: number;
+
+  @SkipIfUndefined()
+  override startDate?: string;
+
+  @SkipIfUndefined()
+  override endDate?: string;
+
+  @SkipIfUndefined()
+  override usageLimit?: number;
+
+  @SkipIfUndefined()
+  override perUserLimit?: number;
+
+  @SkipIfUndefined()
+  override isActive?: boolean;
+}
 
 export class VoucherStatsDto {
   @ApiProperty()

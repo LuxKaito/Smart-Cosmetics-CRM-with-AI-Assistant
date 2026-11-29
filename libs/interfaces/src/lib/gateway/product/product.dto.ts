@@ -123,6 +123,71 @@ export class ProductListQueryDto {
   inStock?: boolean;
 }
 
+export const FLASH_SALE_STATUSES = ['UPCOMING', 'ACTIVE', 'ENDED', 'STOPPED'] as const;
+/**
+ * Trạng thái suy ra của một đợt flash sale: STOPPED khi quản trị đã dừng (`is_active` = false), còn lại theo giờ máy chủ:
+ * UPCOMING trước `starts_at`, ACTIVE trong khung giờ, ENDED từ `ends_at`.
+ */
+export type FlashSaleStatus = (typeof FLASH_SALE_STATUSES)[number];
+
+/** Thông tin flash sale của một sản phẩm (hợp đồng "FlashInfo" của kế hoạch flash sale). */
+export class FlashInfoDto {
+  @ApiProperty({ description: 'Khoá chính của dòng flash sale, dạng chuỗi', example: '12' })
+  item_id: string;
+
+  @ApiProperty({ example: 'FS-20261129-01' })
+  sale_code: string;
+
+  @ApiProperty({ example: 99000 })
+  flash_price: number;
+
+  @ApiProperty({ description: 'Giá bán thường hiện tại', example: 159000 })
+  regular_price: number;
+
+  @ApiProperty({ example: 100 })
+  quota: number;
+
+  @ApiProperty({ example: 37 })
+  sold: number;
+
+  @ApiProperty({
+    description:
+      'Suất còn mua được = min(quota − sold, variant_stock); 0 khi hết suất hoặc biến thể được gắn suất hết hàng ' +
+      '(khi đó sản phẩm giữ giá thường)',
+    example: 63,
+  })
+  remaining: number;
+
+  @ApiPropertyOptional({
+    description:
+      'Số còn bán được của biến thể được gắn suất (0 khi biến thể không bán). 0 thì thẻ hiện "Hết hàng" thay vì giá flash.',
+    example: 4,
+  })
+  variant_stock?: number;
+
+  @ApiProperty({ description: 'Số lượng tối đa được mua giá flash trong một đơn', example: 2 })
+  per_order_limit: number;
+
+  @ApiProperty({ example: '2026-11-29T01:00:00.000Z' })
+  starts_at: string;
+
+  @ApiProperty({ example: '2026-12-02T01:00:00.000Z' })
+  ends_at: string;
+
+  @ApiProperty({ enum: FLASH_SALE_STATUSES })
+  status: FlashSaleStatus;
+
+  @ApiPropertyOptional({
+    nullable: true,
+    description: 'Biến thể được gắn suất flash (chỉ mua đúng biến thể này mới được giá flash)',
+    example: '15132',
+  })
+  variant_id?: string | null;
+
+  @ApiPropertyOptional({ nullable: true, example: '50ml' })
+  variant_title?: string | null;
+}
+
 /** Biến thể của sản phẩm (dung tích, màu…). Tên trường theo `ProductVariant` trong `frontend_v2/src/types/product.ts`. */
 export class ProductVariantResponseDto {
   @ApiProperty({ description: 'Mã sản phẩm, ví dụ SP000001' })
@@ -152,12 +217,23 @@ export class ProductVariantResponseDto {
   @ApiPropertyOptional({ nullable: true, description: 'Giá gốc; null khi không cao hơn giá bán' })
   original_price: number | null;
 
-  @ApiProperty({ description: 'Còn hàng theo số lượng của biến thể' })
+  @ApiProperty({ description: 'Mua được ngay: đang bán (is_sellable), giá > 0 và còn hàng' })
   available: boolean;
 
   @ApiProperty({
-    description: 'Số lượng của biến thể trong dữ liệu đã nạp. Việc giữ tồn kho khi đặt hàng tính theo sản phẩm.',
+    description:
+      '"Đang bán". false: hàng tặng, tester, mã chưa có giá — trang sản phẩm hiện nhãn "Không bán", không thêm vào giỏ ' +
+      'được (400 VARIANT_INVALID) và không làm nguồn giá của sản phẩm.',
   })
+  is_sellable: boolean;
+
+  @ApiProperty({
+    description:
+      'Số còn bán được của biến thể (tồn kho thật, đã trừ phần đang giữ cho đơn). Giữ hàng tính theo biến thể.',
+  })
+  stock_quantity: number;
+
+  @ApiProperty({ description: 'Bản sao của `stock_quantity` (tên cũ, giữ để tương thích)' })
   inventory_quantity: number;
 
   @ApiPropertyOptional({ nullable: true })
@@ -165,49 +241,15 @@ export class ProductVariantResponseDto {
 
   @ApiPropertyOptional({ nullable: true })
   image_url: string | null;
-}
 
-export const FLASH_SALE_STATUSES = ['UPCOMING', 'ACTIVE', 'ENDED', 'STOPPED'] as const;
-/**
- * Trạng thái suy ra của một đợt flash sale: STOPPED khi quản trị đã dừng (`is_active` = false), còn lại theo giờ máy chủ:
- * UPCOMING trước `starts_at`, ACTIVE trong khung giờ, ENDED từ `ends_at`.
- */
-export type FlashSaleStatus = (typeof FLASH_SALE_STATUSES)[number];
-
-/** Thông tin flash sale của một sản phẩm (hợp đồng "FlashInfo" của kế hoạch flash sale). */
-export class FlashInfoDto {
-  @ApiProperty({ description: 'Khoá chính của dòng flash sale, dạng chuỗi', example: '12' })
-  item_id: string;
-
-  @ApiProperty({ example: 'FS-20261129-01' })
-  sale_code: string;
-
-  @ApiProperty({ example: 99000 })
-  flash_price: number;
-
-  @ApiProperty({ description: 'Giá bán thường hiện tại', example: 159000 })
-  regular_price: number;
-
-  @ApiProperty({ example: 100 })
-  quota: number;
-
-  @ApiProperty({ example: 37 })
-  sold: number;
-
-  @ApiProperty({ description: 'quota − sold; 0 khi hết suất (khi đó sản phẩm giữ giá thường)', example: 63 })
-  remaining: number;
-
-  @ApiProperty({ description: 'Số lượng tối đa được mua giá flash trong một đơn', example: 2 })
-  per_order_limit: number;
-
-  @ApiProperty({ example: '2026-11-29T01:00:00.000Z' })
-  starts_at: string;
-
-  @ApiProperty({ example: '2026-12-02T01:00:00.000Z' })
-  ends_at: string;
-
-  @ApiProperty({ enum: FLASH_SALE_STATUSES })
-  status: FlashSaleStatus;
+  @ApiPropertyOptional({
+    type: FlashInfoDto,
+    nullable: true,
+    description:
+      'Chỉ có ở API công khai: suất flash sale đang chạy gắn với ĐÚNG biến thể này, null ở biến thể khác. Còn suất thì ' +
+      'sale_price của biến thể = flash_price, original_price = giá gốc (hoặc giá thường) của biến thể.',
+  })
+  flash_sale?: FlashInfoDto | null;
 }
 
 /** Sản phẩm trả cho frontend. Tên trường theo `frontend_v2/src/types/product.ts`. */
@@ -233,7 +275,7 @@ export class ProductResponseDto {
   @ApiPropertyOptional({ nullable: true })
   brand: string | null;
 
-  @ApiProperty({ description: 'Giá bán, đơn vị đồng' })
+  @ApiProperty({ description: 'Giá bán của biến thể làm nguồn giá (default_variant_id), đơn vị đồng' })
   sale_price: number;
 
   @ApiPropertyOptional({ nullable: true, description: 'Giá gốc; null khi không cao hơn giá bán' })
@@ -241,6 +283,24 @@ export class ProductResponseDto {
 
   @ApiProperty()
   discount_percent: number;
+
+  @ApiPropertyOptional({
+    nullable: true,
+    description:
+      'Biến thể chọn sẵn ở trang chi tiết, cũng là biến thể làm nguồn giá cấp sản phẩm: bán được và còn hàng đầu tiên ' +
+      'theo id; hết hàng cả thì bán được đầu tiên; không có thì biến thể đầu. null khi sản phẩm chưa có biến thể (dữ liệu cũ)',
+  })
+  default_variant_id: string | null;
+
+  @ApiProperty({
+    description:
+      'Giá bán thấp nhất trong các biến thể đang bán (giá > 0), theo giá đang áp (giá flash nếu biến thể có suất); ' +
+      'thẻ sản phẩm hiện "từ …" khi price_min < price_max',
+  })
+  price_min: number;
+
+  @ApiProperty({ description: 'Giá bán cao nhất trong các biến thể đang bán, cùng cách tính với price_min' })
+  price_max: number;
 
   @ApiPropertyOptional({ nullable: true })
   image_url: string | null;
@@ -330,7 +390,7 @@ export class ProductResponseDto {
 
   @ApiPropertyOptional({
     type: [ProductVariantResponseDto],
-    description: 'Chỉ có ở API chi tiết sản phẩm; rỗng khi sản phẩm không có biến thể',
+    description: 'Chỉ có ở API chi tiết sản phẩm (công khai và quản trị), theo id tăng dần; biến thể đầu là mặc định',
   })
   variants?: ProductVariantResponseDto[];
 
@@ -338,9 +398,10 @@ export class ProductResponseDto {
     type: FlashInfoDto,
     nullable: true,
     description:
-      'Chỉ có ở API công khai (GET /products, GET /products/:id, GET /flash-sales/current): dòng flash sale đang chạy ' +
-      'của sản phẩm, null khi không có. Khi còn suất thì sale_price = flash_price, original_price = giá gốc (hoặc giá ' +
-      'thường), discount_percent tính lại; hết suất thì giữ giá thường và remaining = 0.',
+      'Chỉ có ở API công khai (GET /products, GET /products/:id, GET /flash-sales/current): suất flash sale đang chạy ' +
+      'của sản phẩm (kèm variant_id, variant_title của biến thể được gắn suất), null khi không có. Ưu tiên suất của ' +
+      'biến thể mặc định. Chỉ khi suất gắn với biến thể mặc định và còn suất thì sale_price = flash_price, ' +
+      'original_price = giá gốc (hoặc giá thường), discount_percent tính lại; hết suất thì giữ giá thường, remaining = 0.',
   })
   flash_sale?: FlashInfoDto | null;
 }

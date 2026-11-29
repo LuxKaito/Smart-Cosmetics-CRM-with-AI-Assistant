@@ -4,6 +4,8 @@ import { InvoiceShopInfo } from '../settings';
 
 export interface OrderInvoiceItem {
   name: string;
+  /** Tên biến thể đã đặt ("50ml"); thiếu hoặc null với đơn cũ: hoá đơn chỉ in tên sản phẩm. */
+  variantTitle?: string | null;
   quantity: number;
   unitPrice: number;
   lineTotal: number;

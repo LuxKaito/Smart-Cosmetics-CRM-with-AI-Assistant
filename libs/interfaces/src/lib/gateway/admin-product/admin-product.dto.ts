@@ -4,15 +4,20 @@ import {
   ArrayMaxSize,
   IsArray,
   IsBoolean,
+  IsIn,
   IsInt,
   IsNumber,
   IsOptional,
   IsString,
   Max,
   MaxLength,
+  Matches,
   Min,
   MinLength,
+  ValidateBy,
   ValidateIf,
+  ValidateNested,
+  ValidationArguments,
 } from 'class-validator';
 import { PaginationDto, ProductResponseDto } from '../product/product.dto';
 
@@ -68,6 +73,106 @@ export class AdminProductListQueryDto {
   @IsString()
   @MaxLength(40)
   sort?: string;
+
+  @ApiPropertyOptional({
+    enum: ['low', 'out'],
+    description:
+      'low: sản phẩm có ít nhất một phân loại đang bán còn 1..ngưỡng "sắp hết" (Cài đặt); out: có phân loại đang bán đã ' +
+      'hết hàng. Cùng điều kiện với stats.lowStock / stats.outOfStock (đếm theo phân loại).',
+  })
+  @IsOptional()
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim().toLowerCase() : value))
+  @IsIn(['low', 'out'])
+  stock?: 'low' | 'out';
+}
+
+/** Số biến thể tối đa của một sản phẩm (dữ liệu nguồn nhiều nhất vài chục màu). */
+export const PRODUCT_VARIANTS_MAX = 100;
+
+/** Khoá chính bigint của biến thể, gửi dạng chuỗi số. */
+export const VARIANT_ID_PATTERN = /^\d{1,19}$/;
+
+/**
+ * Một biến thể trong `variants[]` của form sản phẩm. Thiếu `variantId` = tạo biến thể mới; biến thể đang có mà không có
+ * trong danh sách thì bị xoá (409 VARIANT_IN_USE khi đơn đang giữ hàng hoặc flash sale đang mở dùng nó).
+ */
+export class AdminProductVariantInputDto {
+  @ApiPropertyOptional({ description: 'Khoá của biến thể đang có; bỏ trống để tạo biến thể mới', example: '15132' })
+  @IsOptional()
+  @IsString()
+  @Matches(VARIANT_ID_PATTERN, { message: 'variantId phải là chuỗi số' })
+  variantId?: string;
+
+  @ApiProperty({ minLength: 1, maxLength: 255, example: '50ml' })
+  @IsString()
+  @MinLength(1)
+  @MaxLength(255)
+  title: string;
+
+  @ApiPropertyOptional({ nullable: true, maxLength: 80 })
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  sku?: string | null;
+
+  @ApiProperty({
+    minimum: 0,
+    description: 'Giá bán, đơn vị đồng; phải lớn hơn 0 với dòng đang bán. Dòng không bán (isSellable false) được 0đ.',
+  })
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  @ValidateBy({
+    name: 'sellableVariantPrice',
+    validator: {
+      validate: (value: unknown, args?: ValidationArguments) =>
+        (args?.object as AdminProductVariantInputDto | undefined)?.isSellable === false ||
+        (typeof value === 'number' && value >= 1),
+      defaultMessage: () => 'salePrice phải lớn hơn 0 với phân loại đang bán',
+    },
+  })
+  salePrice: number;
+
+  @ApiPropertyOptional({
+    default: true,
+    description:
+      '"Đang bán". false: hàng tặng, tester, mã chưa giá — hiện "Không bán" ở trang sản phẩm, không vào giỏ, không làm ' +
+      'nguồn giá của sản phẩm; được để giá 0đ/1đ.',
+  })
+  @IsOptional()
+  @IsBoolean()
+  isSellable?: boolean;
+
+  @ApiPropertyOptional({ nullable: true, description: 'Giá gốc; null hoặc lớn hơn giá bán' })
+  @ValidateIf((_object, value) => value !== null && value !== undefined)
+  @IsInt()
+  @Min(1)
+  originalPrice?: number | null;
+
+  @ApiProperty({ minimum: 0, description: 'Số còn bán được của biến thể (giá trị tuyệt đối)' })
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  stockQuantity: number;
+
+  @ApiPropertyOptional({
+    minimum: 0,
+    description:
+      'Tồn kho của biến thể lúc mở form (chỉ với biến thể đang có; form luôn gửi). stockQuantity = expectedStockQuantity ' +
+      '(ô tồn kho không sửa) thì KHÔNG đụng tồn kho, kể cả khi kho vừa đổi. Ô đã sửa mà tồn kho hiện tại khác số lúc ' +
+      'mở form (đơn mới giữ hàng, người khác vừa sửa) thì 409 VARIANT_STOCK_CHANGED { variantId, current }.',
+  })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  expectedStockQuantity?: number;
+
+  @ApiPropertyOptional({ nullable: true, maxLength: 1000 })
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000)
+  imageUrl?: string | null;
 }
 
 /**
@@ -223,13 +328,37 @@ export class AdminProductPayloadDto {
   @IsOptional()
   @IsBoolean()
   isActive?: boolean;
+
+  @ApiPropertyOptional({
+    type: [AdminProductVariantInputDto],
+    description:
+      'Cả bộ biến thể của sản phẩm (ít nhất 1). Có trường này thì sale_price, original_price, stock ở cấp sản phẩm bị ' +
+      'bỏ qua: tồn kho sản phẩm = tổng tồn kho biến thể, giá sản phẩm = giá biến thể mặc định (biến thể đầu tiên theo ' +
+      'id). Thêm sản phẩm mà không gửi: tạo một biến thể "Mặc định" từ sale_price, original_price, stock.',
+  })
+  // Không đặt ArrayMinSize: mảng rỗng đi tới catalog để trả đúng mã 400 VARIANT_REQUIRED của hợp đồng.
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(PRODUCT_VARIANTS_MAX)
+  @ValidateNested({ each: true })
+  @Type(() => AdminProductVariantInputDto)
+  variants?: AdminProductVariantInputDto[];
 }
 
 /** Thân của `PATCH /admin/products/:id`: chỉ gửi trường cần đổi. Hiện lại sản phẩm đã ẩn: `{ "isActive": true }`. */
 export class AdminProductUpdateDto extends PartialType(AdminProductPayloadDto) {}
 
-/** Thân của `PATCH /admin/products/:id/stock`. Gửi đúng một trong hai trường. */
+/**
+ * Thân của `PATCH /admin/products/:id/stock`. Gửi đúng một trong hai trường `stock` / `delta`. Tồn kho nằm ở biến thể:
+ * sản phẩm nhiều biến thể phải gửi `variantId` (thiếu thì 400 VARIANT_REQUIRED).
+ */
 export class AdminProductStockDto {
+  @ApiPropertyOptional({ description: 'Biến thể cần chỉnh; bỏ trống khi sản phẩm chỉ có một biến thể' })
+  @IsOptional()
+  @IsString()
+  @Matches(VARIANT_ID_PATTERN, { message: 'variantId phải là chuỗi số' })
+  variantId?: string;
+
   @ApiPropertyOptional({ minimum: 0, description: 'Đặt số còn bán được về đúng giá trị này' })
   @IsOptional()
   @IsInt()
@@ -254,10 +383,13 @@ export class AdminProductStatsDto {
   @ApiProperty({ description: 'Đã ẩn' })
   hidden: number;
 
-  @ApiProperty({ description: 'Đang bán, còn từ 1 đến 10 sản phẩm' })
+  @ApiProperty({
+    description:
+      'Số PHÂN LOẠI đang bán (của sản phẩm đang bán) còn từ 1 tới ngưỡng "sắp hết hàng" của Cài đặt; lọc bằng ?stock=low',
+  })
   lowStock: number;
 
-  @ApiProperty({ description: 'Đang bán, đã hết hàng' })
+  @ApiProperty({ description: 'Số PHÂN LOẠI đang bán (của sản phẩm đang bán) đã hết hàng; lọc bằng ?stock=out' })
   outOfStock: number;
 
   @ApiProperty({ description: 'Đang bán, đã bán từ 10 sản phẩm trở lên' })

@@ -117,11 +117,34 @@ export class CreateOrderDto {
   @IsString()
   @MaxLength(64)
   voucherCode?: string;
+
+  @ApiPropertyOptional({
+    minimum: 0,
+    description:
+      'Tổng tiền (total) của tóm tắt thanh toán khách vừa xem, cùng tỉnh và mã giảm giá. Khác tổng máy chủ tính lại thì ' +
+      '409 PRICE_CHANGED { expectedTotal, total, summary } và không tạo đơn. Máy chủ vẫn tự tính toàn bộ tiền.',
+    example: 384000,
+  })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  expectedTotal?: number;
 }
 
 export class OrderLineDto {
   @ApiProperty({ description: 'Mã sản phẩm' })
   productId: string;
+
+  @ApiPropertyOptional({ nullable: true, description: 'Biến thể đã đặt; null với đơn đặt trước khi có biến thể' })
+  variant_id: string | null;
+
+  @ApiPropertyOptional({
+    nullable: true,
+    description: 'Tên biến thể lúc đặt (hiện "Phân loại: …"); null với đơn cũ',
+    example: '50ml',
+  })
+  variant_title: string | null;
 
   @ApiProperty()
   productNameSnapshot: string;
