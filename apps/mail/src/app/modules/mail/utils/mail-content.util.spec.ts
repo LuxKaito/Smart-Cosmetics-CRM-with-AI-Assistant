@@ -205,6 +205,24 @@ describe('thư đơn hàng', () => {
     expect(body).toContain('Son Dưỡng Môi &lt;Hồng&gt;');
   });
 
+  it('dòng có biến thể in "Phân loại: …"; đơn cũ không có biến thể thì không in', () => {
+    const withVariant = order({
+      items: [
+        {
+          productCode: 'SP002126',
+          variantId: '15132',
+          variantTitle: '50ml',
+          name: 'Sữa chống nắng',
+          quantity: 1,
+          unitPrice: 354000,
+          lineTotal: 354000,
+        },
+      ],
+    });
+    expect(html(buildOrderCreatedMail(withVariant))).toContain('Phân loại: 50ml');
+    expect(html(buildOrderCreatedMail(order()))).not.toContain('Phân loại:');
+  });
+
   it('order-paid: xác nhận đã nhận tiền', () => {
     const mail = buildOrderPaidMail(order({ paymentMethod: PAYMENT_METHOD.SEPAY, paymentStatus: PAYMENT_STATUS.PAID }));
     expect(mail?.subject).toBe('Đã nhận thanh toán cho đơn hàng DH001430');

@@ -49,6 +49,28 @@ export class MailConfiguration {
   @Min(0)
   RETRY_DELAY_MS: number;
 
+  /**
+   * Hàng đợi gửi lại bền (Redis, sau khi hết MAX_ATTEMPTS lần thử ngay): tổng số lần gửi tối đa của một thư, tính cả lần
+   * đầu. Hết số lần thì thư chuyển sang danh sách "không gửi được" và có một dòng log lỗi `mail_retry_dead`.
+   */
+  @IsNumber()
+  @Min(1)
+  RETRY_QUEUE_MAX_ATTEMPTS: number;
+
+  /** Khoảng chờ trước lần gửi lại đầu tiên của hàng đợi bền (ms); lần sau gấp đôi, không quá RETRY_QUEUE_MAX_DELAY_MS. */
+  @IsNumber()
+  @Min(1000)
+  RETRY_QUEUE_BASE_DELAY_MS: number;
+
+  @IsNumber()
+  @Min(1000)
+  RETRY_QUEUE_MAX_DELAY_MS: number;
+
+  /** Chu kỳ quét hàng đợi gửi lại (ms). */
+  @IsNumber()
+  @Min(1000)
+  RETRY_QUEUE_POLL_MS: number;
+
   /** Thời gian nhớ một thư đã gửi để không gửi trùng (ms). Phải dài hơn chu kỳ phát lại sự kiện của bên phát (mỗi đêm). */
   @IsNumber()
   @Min(1000)
@@ -75,6 +97,11 @@ export class MailConfiguration {
     this.FRONTEND_URL = process.env['FRONTEND_URL'] || 'http://localhost:3000';
     this.MAX_ATTEMPTS = Number(process.env['MAIL_MAX_ATTEMPTS']) || 3;
     this.RETRY_DELAY_MS = Number(process.env['MAIL_RETRY_DELAY_MS']) || 1000;
+    const seconds = (key: string, fallback: number) => (Number(process.env[key]) || fallback) * 1000;
+    this.RETRY_QUEUE_MAX_ATTEMPTS = Number(process.env['MAIL_RETRY_MAX_ATTEMPTS']) || 8;
+    this.RETRY_QUEUE_BASE_DELAY_MS = seconds('MAIL_RETRY_BASE_DELAY_SECONDS', 60);
+    this.RETRY_QUEUE_MAX_DELAY_MS = seconds('MAIL_RETRY_MAX_DELAY_SECONDS', 60 * 60);
+    this.RETRY_QUEUE_POLL_MS = seconds('MAIL_RETRY_POLL_SECONDS', 30);
     this.DEDUP_TTL_MS = (Number(process.env['MAIL_DEDUP_TTL_HOURS']) || 168) * 60 * 60 * 1000;
     this.SETTINGS_TIMEOUT_MS = Number(process.env['MAIL_SETTINGS_TIMEOUT_MS']) || 3000;
     this.KAFKA_GROUP_ID = process.env['MAIL_KAFKA_GROUP_ID'] || KAFKA_GROUP.MAIL;
