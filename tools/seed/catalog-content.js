@@ -23,7 +23,10 @@ const path = require('node:path');
 const ROOT = path.resolve(__dirname, '..', '..');
 const DEFAULT_CONTENT_DIR = path.resolve(__dirname, 'data');
 
-/** Ảnh là tệp tĩnh trong thư mục public của frontend, nên lưu đường dẫn bắt đầu bằng "/". */
+/**
+ * Ảnh ghi bằng đường dẫn tệp tĩnh bắt đầu bằng "/" (cây thư mục public cũ của frontend); tệp nằm ở
+ * tools/seed/data/content-images, seed-content-images tải lên kho ảnh rồi đổi sang link kho ảnh.
+ */
 const BANNERS = {
   // Băng chuyền chính của trang chủ.
   HERO: [

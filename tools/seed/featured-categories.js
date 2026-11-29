@@ -7,7 +7,8 @@
  * hoặc:  node tools/seed/featured-categories.js
  *
  * Danh mục ghi bằng slug (/collections/{slug}); slug là tên danh mục bỏ dấu (xem tools/seed/slugs.js). Chạy lại nhiều lần
- * cho cùng kết quả: media đặt tên tệp theo nội dung nên tải lại cùng ảnh không sinh tệp mới. Không in mật khẩu.
+ * cho cùng danh sách ô trong Cài đặt, nhưng media đặt tên tệp bằng chuỗi ngẫu nhiên nên mỗi lần chạy tải lên một bộ icon
+ * mới, bộ cũ vẫn nằm trên kho ảnh (không ai trỏ tới). Không in mật khẩu.
  */
 const fs = require('node:fs');
 const path = require('node:path');

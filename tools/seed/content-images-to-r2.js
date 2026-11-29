@@ -1,5 +1,5 @@
 /**
- * Chuyển ảnh của banner và ảnh bìa bài viết đang trỏ về thư mục `public/` của frontend (ví dụ `/banner/banner2.png`,
+ * Chuyển ảnh của banner và ảnh bìa bài viết còn lưu đường dẫn tệp tĩnh do seed-content ghi (ví dụ `/banner/banner2.png`,
  * `/brands/lamthao/3ce.png`, `/images/editorial/...`) lên kho ảnh (R2) qua POST /media/upload, rồi cập nhật bản ghi qua
  * API quản trị (PUT /admin/content/banners/:id, PUT /admin/content/posts/:id) — đúng đường quản trị viên đổi ảnh, nên URL
  * theo môi trường đang chạy và từ đó admin thay ảnh ngay trên trang Nội dung.
@@ -7,13 +7,17 @@
  * Chạy:  npx nx run catalog:seed-content-images      (sau seed-content; cần BFF, media đang chạy và tài khoản admin mẫu)
  * hoặc:  node tools/seed/content-images-to-r2.js [--dry-run]
  *
- * Thư mục public của frontend: biến FRONTEND_DIR (mặc định ../Smart-Cosmetics-Frontend). Bản ghi đã dùng link http(s)
+ * Tệp nguồn tìm trước ở tools/seed/data/content-images (cùng đường dẫn, ví dụ data/content-images/banner/banner2.png; frontend
+ * đã bỏ các ảnh này khỏi public/), sau đó mới tới public/ của frontend: biến FRONTEND_DIR (mặc định
+ * ../Smart-Cosmetics-Frontend), dùng cho ảnh admin còn trỏ về public cũ. Bản ghi đã dùng link http(s)
  * thì bỏ qua, nên chạy lại nhiều lần không tải trùng. Không in mật khẩu.
  */
 const fs = require('node:fs');
 const path = require('node:path');
 
 const ROOT = path.resolve(__dirname, '..', '..');
+/** Ảnh nguồn của banner và bài viết mẫu (seed-content), cùng cây thư mục với public/ cũ của frontend. */
+const SEED_IMAGE_DIR = path.join(__dirname, 'data', 'content-images');
 const MIME = {
   '.png': 'image/png',
   '.jpg': 'image/jpeg',
@@ -43,6 +47,12 @@ const localFileOf = (publicDir, url) => {
   return file;
 };
 
+/** Tệp đầu tiên có thật trong các thư mục (theo thứ tự); không có thì tệp ứng với thư mục đầu (để báo thiếu) hoặc null. */
+const findLocalFile = (dirs, url) => {
+  const candidates = dirs.map((dir) => localFileOf(dir, url)).filter(Boolean);
+  return candidates.find((file) => fs.existsSync(file)) ?? candidates[0] ?? null;
+};
+
 /** Thư mục kho ảnh theo loại: banner thương hiệu -> brands, banner khác -> banners, bài viết -> content. */
 const folderOf = (kind, position) => (kind === 'post' ? 'content' : position === 'BRAND' ? 'brands' : 'banners');
 
@@ -50,7 +60,8 @@ const main = async () => {
   const dryRun = process.argv.includes('--dry-run');
   const env = readEnv();
   const publicDir = path.resolve(env.FRONTEND_DIR || path.join(ROOT, '..', 'Smart-Cosmetics-Frontend'), 'public');
-  if (!fs.existsSync(publicDir)) throw new Error(`Không thấy ${publicDir} (đặt FRONTEND_DIR)`);
+  const sourceDirs = [SEED_IMAGE_DIR, publicDir].filter((dir) => fs.existsSync(dir));
+  if (!sourceDirs.length) throw new Error(`Không thấy ${SEED_IMAGE_DIR} hay ${publicDir} (đặt FRONTEND_DIR)`);
   const api = `${(env.BFF_PUBLIC_URL || 'http://localhost:3300').replace(/\/+$/, '')}/${env.GLOBAL_PREFIX || 'api/v1'}`;
   if (!env.SEED_ADMIN_EMAIL || !env.SEED_ADMIN_PASSWORD)
     throw new Error('Thiếu SEED_ADMIN_EMAIL / SEED_ADMIN_PASSWORD trong .env');
@@ -96,7 +107,7 @@ const main = async () => {
   const stats = { moved: 0, skipped: 0, missing: [] };
   const banners = (await call('GET', '/admin/content/banners?limit=200')).items ?? [];
   for (const banner of banners) {
-    const file = localFileOf(publicDir, banner.imageUrl);
+    const file = findLocalFile(sourceDirs, banner.imageUrl);
     if (!file) {
       stats.skipped += 1;
       continue;
@@ -116,7 +127,7 @@ const main = async () => {
   for (let page = 1; ; page += 1) {
     const data = await call('GET', `/admin/content/posts?limit=50&page=${page}`);
     for (const post of data.items ?? []) {
-      const file = localFileOf(publicDir, post.thumbnailUrl);
+      const file = findLocalFile(sourceDirs, post.thumbnailUrl);
       if (!file) {
         stats.skipped += 1;
         continue;
@@ -148,4 +159,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { folderOf, localFileOf };
+module.exports = { SEED_IMAGE_DIR, findLocalFile, folderOf, localFileOf };
