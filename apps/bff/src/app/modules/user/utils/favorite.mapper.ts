@@ -11,6 +11,7 @@ export const discountPercent = (salePrice: number, originalPrice: number | null)
 export const toFavoriteProduct = (product: ProductSnapshotTcpResponse): FavoriteProductDto => ({
   _id: product.code,
   code: product.code,
+  slug: product.slug ?? null,
   name: product.name,
   product_name_vn: product.name,
   brand: product.brand,

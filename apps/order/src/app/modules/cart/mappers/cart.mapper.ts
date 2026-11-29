@@ -29,6 +29,7 @@ const toCartItemDto = (
   return {
     productId: {
       _id: item.productCode,
+      slug: product?.slug ?? null,
       name: product?.name ?? item.nameSnapshot,
       brand: product?.brand ?? null,
       price,

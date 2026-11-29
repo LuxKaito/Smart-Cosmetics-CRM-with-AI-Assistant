@@ -232,9 +232,17 @@ export interface ChatbotProductRow {
 /** Bỏ khoảng trắng và dấu / cuối của một địa chỉ gốc ("http://localhost:3000/" -> "http://localhost:3000"). */
 export const normalizeBaseUrl = (url: string): string => url.trim().replace(/\/+$/, '');
 
-/** Link trang sản phẩm của cửa hàng: `${FRONTEND_URL}/products/${mã SP}` (frontend đọc mã SP ở đường dẫn này). */
-export const productUrlOf = (frontendUrl: string, code: string): string =>
-  `${normalizeBaseUrl(frontendUrl)}/products/${code}`;
+/** Slug hợp lệ của trang sản phẩm: chữ thường không dấu, số, gạch ngang (quy tắc slug của catalog). */
+const PRODUCT_SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+
+/**
+ * Link trang sản phẩm của cửa hàng: `${FRONTEND_URL}/products/${slug}`. Sự kiện của bên phát cũ không có slug (hoặc slug
+ * sai dạng) thì dùng mã SP: frontend vẫn mở được và chuyển hướng 308 sang slug.
+ */
+export const productUrlOf = (frontendUrl: string, code: string, slug?: string | null): string => {
+  const key = typeof slug === 'string' ? slug.trim() : '';
+  return `${normalizeBaseUrl(frontendUrl)}/products/${PRODUCT_SLUG.test(key) ? key : code}`;
+};
 
 /**
  * Sự kiện product-upserted -> dòng của bảng products. Cột nào được ghi đè khi cập nhật: xem ChatbotRepository.upsertProduct.
@@ -262,7 +270,7 @@ export const toChatbotProduct = (event: ProductUpsertedEvent, frontendUrl: strin
     sold_count: count(event.soldCount),
     is_active: event.isActive !== false,
     image_url: text(event.imageUrl),
-    product_url: productUrlOf(frontendUrl, event.code),
+    product_url: productUrlOf(frontendUrl, event.code, event.slug),
   };
 };
 

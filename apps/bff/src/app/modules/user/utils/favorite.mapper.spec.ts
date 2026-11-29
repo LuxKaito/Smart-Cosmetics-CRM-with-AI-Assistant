@@ -3,6 +3,7 @@ import { discountPercent, orderFavorites, toFavoriteProduct } from './favorite.m
 
 const product = (code: string, overrides: Partial<ProductSnapshotTcpResponse> = {}): ProductSnapshotTcpResponse => ({
   code,
+  slug: 'sua-rua-mat-' + code.toLowerCase(),
   name: 'Sữa rửa mặt ' + code,
   brand: 'CeraVe',
   imageUrl: 'https://example.com/' + code + '.jpg',
@@ -32,6 +33,7 @@ describe('toFavoriteProduct', () => {
     expect(toFavoriteProduct(product('SP000001'))).toEqual({
       _id: 'SP000001',
       code: 'SP000001',
+      slug: 'sua-rua-mat-sp000001',
       name: 'Sữa rửa mặt SP000001',
       product_name_vn: 'Sữa rửa mặt SP000001',
       brand: 'CeraVe',
@@ -42,6 +44,10 @@ describe('toFavoriteProduct', () => {
       stock: 12,
       isActive: true,
     });
+  });
+
+  it('catalog cũ không gửi slug thì slug = null (frontend dựng link bằng mã)', () => {
+    expect(toFavoriteProduct(product('SP000002', { slug: undefined })).slug).toBeNull();
   });
 });
 

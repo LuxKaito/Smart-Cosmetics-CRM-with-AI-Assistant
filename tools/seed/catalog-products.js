@@ -11,6 +11,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const ExcelJS = require('exceljs');
 const { Client } = require('pg');
+const { assignCategorySlugs, assignProductSlugs, slugify } = require('./slug-rules');
 
 const ROOT = path.resolve(__dirname, '..', '..');
 const DEFAULT_SEED_DIR = path.resolve(ROOT, '..', 'smart-cosmetics-chatbot', 'data', 'seed');
@@ -24,16 +25,6 @@ const cleanText = (value) => {
   const text = String(value).normalize('NFC').replace(/\s+/g, ' ').trim();
   return text || null;
 };
-
-const slugify = (text) =>
-  String(text)
-    .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
-    .replace(/đ/g, 'd')
-    .replace(/Đ/g, 'D')
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '');
 
 const toInt = (value) => {
   if (value === null || value === undefined || value === '') return null;
@@ -101,13 +92,13 @@ const applyCategoryRules = (products) =>
 /**
  * Dựng cây danh mục (tối đa 4 cấp) từ các cột category_level_1..4 của từng sản phẩm.
  * Danh mục được nhận diện bằng CẢ ĐƯỜNG DẪN TÊN (có dấu), không phải bằng slug: "Trang Điểm Mặt" và "Trang Điểm Mắt"
- * bỏ dấu ra cùng một slug nhưng là hai danh mục khác nhau. Slug trùng thì thêm hậu tố -2, -3 theo thứ tự xuất hiện.
+ * bỏ dấu ra cùng một slug nhưng là hai danh mục khác nhau. Slug theo quy tắc chung (slug-rules.js): `slugify(tên)`,
+ * "Chưa phân loại" ghép slug cha, trùng thì -2, -3…, đúng như lệnh chuyển slug (slugs.js) tính trên database.
  *
  * @returns categories: danh sách danh mục theo thứ tự xuất hiện; leafKeys[i]: khoá danh mục sâu nhất của sản phẩm thứ i
  */
 const buildCategoryTree = (rows) => {
   const byKey = new Map();
-  const usedSlugs = new Set();
 
   const leafKeys = rows.map((row) => {
     const names = [row.category_level_1, row.category_level_2, row.category_level_3, row.category_level_4].map(
@@ -121,12 +112,7 @@ const buildCategoryTree = (rows) => {
       const key = parent ? `${parent.key} > ${name}` : name;
       let category = byKey.get(key);
       if (!category) {
-        const baseSlug = [parent?.slug, slugify(name) || `danh-muc-${byKey.size + 1}`].filter(Boolean).join('-');
-        let slug = baseSlug;
-        for (let n = 2; usedSlugs.has(slug); n += 1) slug = `${baseSlug}-${n}`;
-        usedSlugs.add(slug);
-
-        category = { key, name, level, parentKey: parent ? parent.key : null, slug, sortOrder: byKey.size };
+        category = { key, name, level, parentKey: parent ? parent.key : null, slug: null, sortOrder: byKey.size };
         byKey.set(key, category);
       }
       parent = category;
@@ -134,7 +120,12 @@ const buildCategoryTree = (rows) => {
     return parent ? parent.key : null;
   });
 
-  return { categories: [...byKey.values()], leafKeys };
+  const categories = [...byKey.values()];
+  const slugs = assignCategorySlugs(categories);
+  categories.forEach((category) => {
+    category.slug = slugs.get(category.key);
+  });
+  return { categories, leafKeys };
 };
 
 // ---------- đọc tệp ----------
@@ -298,11 +289,13 @@ const main = async () => {
       'usage_instructions',
       'is_active',
     ];
+    // Slug theo quy tắc chung (slug-rules.js): slugify(tên), trùng thì -2, -3… theo thứ tự mã SP.
+    const productSlugs = assignProductSlugs(products.map((row) => ({ code: row.code, name: row.product_name_vn })));
     const productRows = products.map((row, index) => [
       row.code,
       row.product_name_vn,
       cleanText(row.product_name_en),
-      `${slugify(row.product_name_vn).slice(0, 280)}-${row.code.toLowerCase()}`,
+      productSlugs.get(row.code),
       brandIds.get(cleanText(row.brand)) ?? null,
       categoryIds.get(slugByKey.get(leafKeys[index])) ?? null,
       toInt(row.sale_price) ?? 0,

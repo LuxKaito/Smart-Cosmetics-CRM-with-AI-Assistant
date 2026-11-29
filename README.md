@@ -43,6 +43,8 @@ npx nx run order:seed             # 1429 đơn lịch sử DH000001…DH001429
 npx nx run catalog:seed-sales     # số đã bán (trước khi lên web + đơn) và điểm đánh giá
 npx nx run catalog:seed-content   # bài viết, banner
 npx nx run catalog:seed-flash-sale # đợt flash sale mẫu FS-DEMO: 12 sản phẩm, từ đầu giờ hiện tại tới +3 ngày (cần catalog đã chạy một lần để có bảng)
+npx nx run catalog:seed-slugs         # slug ngắn cho sản phẩm và danh mục (/products/{tên}, /collections/{danh-mục}); chạy một lần
+npx nx run catalog:seed-featured-categories # 8 ô "Danh mục nổi bật": tải icon lên kho ảnh rồi lưu vào Cài đặt (cần BFF, media đang chạy)
 ```
 
 Các lệnh nạp chạy lại nhiều lần không sinh trùng và không phát sự kiện Kafka (chatbot đã có sẵn các dòng này).
@@ -52,6 +54,8 @@ Frontend: trong `Smart-Cosmetics-Frontend` chạy `docker compose up -d --build`
 Một lệnh cho cả cửa hàng (hạ tầng → tạo database còn thiếu → chatbot → 10 ứng dụng → frontend, chờ từng phần sẵn sàng): `npm run docker:start:everything` (thêm `-- --build` để build lại image backend và frontend từ code hiện tại), dừng: `npm run docker:stop:everything` (chỉ dừng, không xoá dữ liệu). Ba repo nằm cạnh nhau; để chỗ khác thì đặt `CHATBOT_DIR`, `FRONTEND_DIR`.
 
 Lệnh hữu ích: `npm run docker:logs:apps`, `npm run docker:stop:apps`.
+
+Sao lưu / chuyển dữ liệu sang máy khác: `npm run db:backup` (PostgreSQL backend + chatbot, knowledge graph Neo4j, kèm manifest sha256 và hướng dẫn nạp, ra `../_sao-luu/<ngày giờ>-database`); máy nhận chạy `npm run db:restore -- "<thư mục>"`. Đổi mật khẩu database theo .env: `npm run docker:db:passwords` (`-- --same` để đặt một mật khẩu chung).
 
 Thêm dịch vụ có database mới (booking_db) khi PostgreSQL đã có dữ liệu: `docker/postgres/init/01-databases.sh` chỉ tự chạy lúc tạo volume lần đầu, nên điền `BOOKING_DB_PASSWORD` (và `BOOKING_DB_*` khác nếu muốn đổi) vào `.env` rồi chạy `npm run docker:db:ensure`. Lệnh gọi lại chính script đó trong container `cosmetics-postgres` (role, database đã có thì bỏ qua), không xoá volume, không khởi động lại container. Thiếu `BOOKING_DB_PASSWORD` thì `docker compose -f docker-compose.provider.yaml …` báo lỗi ngay. Lệnh tay tương đương:
 
