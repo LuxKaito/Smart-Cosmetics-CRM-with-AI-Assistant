@@ -8,12 +8,14 @@ class FakeClient {
   readonly queries: { sql: string; params: unknown[] }[] = [];
   current: { status: string; customer_id: string } | null = null;
   paymentRowsChanged = 1;
+  variantRows: Record<string, unknown>[] = [];
 
   async query(sql: string, params: unknown[] = []) {
     this.queries.push({ sql, params });
     if (sql.startsWith('SELECT status, customer_id FROM orders')) return { rows: this.current ? [this.current] : [] };
     if (sql.includes('UPDATE orders SET payment_status')) return { rows: [], rowCount: this.paymentRowsChanged };
     if (sql.startsWith('SELECT product_id FROM products')) return { rows: [] };
+    if (sql.startsWith('SELECT variant_id, variant_title')) return { rows: this.variantRows };
     return { rows: [], rowCount: 1 };
   }
 
@@ -156,5 +158,141 @@ describe('ChatbotRepository.upsertProduct — chữ mô tả', () => {
   it('không có gì đổi thì trả unchanged', async () => {
     poolQuery.mockResolvedValue({ rowCount: 0, rows: [] });
     expect(await repository.upsertProduct(product())).toBe('unchanged');
+  });
+});
+
+describe('ChatbotRepository.upsertProduct — biến thể vào bảng product_variants có sẵn của chatbot', () => {
+  const product = (variants: ChatbotProductRow['variants']): ChatbotProductRow => ({
+    product_id: 'SP002126',
+    product_name_vn: 'Sữa chống nắng bí đao',
+    product_name_en: null,
+    brand: 'Cocoon',
+    origin: null,
+    category_group: null,
+    category: null,
+    skin_type: null,
+    sale_price: 170000,
+    original_price: 210000,
+    stock_quantity: 72,
+    sold_count: 0,
+    is_active: true,
+    image_url: null,
+    product_url: 'http://localhost:3000/products/sp',
+    description: null,
+    usage_instructions: null,
+    benefits: null,
+    highlights: null,
+    variants,
+  });
+  const variant = (id: string, title: string, salePrice: number, inventory: number) => ({
+    variant_id: id,
+    variant_title: title,
+    option1: title,
+    option2: null,
+    option3: null,
+    sku: null,
+    sale_price: salePrice,
+    original_price: null,
+    available: inventory > 0,
+    inventory_quantity: inventory,
+  });
+
+  let repository: ChatbotRepository;
+  let poolQuery: jest.Mock;
+
+  beforeEach(() => {
+    mockClient.queries.length = 0;
+    mockClient.variantRows = [];
+    const config = { get: () => undefined } as unknown as ConfigService;
+    const loyalty = { tiers: async () => null } as unknown as LoyaltyTiersGateway;
+    repository = new ChatbotRepository(config, loyalty);
+    poolQuery = (repository as unknown as { pool: { query: jest.Mock } }).pool.query;
+    poolQuery.mockReset();
+    // Dòng products không đổi gì.
+    poolQuery.mockResolvedValue({ rowCount: 0, rows: [] });
+  });
+
+  it('khớp theo tên biến thể (khoá của chatbot là id của web nguồn): cập nhật giá, còn hàng; biến thể mới thì thêm', async () => {
+    mockClient.variantRows = [
+      {
+        variant_id: '1142603968',
+        variant_title: '15ml',
+        sale_price: 170000,
+        original_price: null,
+        available: true,
+        inventory_quantity: 4,
+      },
+      {
+        variant_id: '1145423824',
+        variant_title: '50ml',
+        sale_price: 354000,
+        original_price: 395000,
+        available: true,
+        inventory_quantity: 68,
+      },
+    ];
+
+    const outcome = await repository.upsertProduct(
+      product([
+        variant('15131', '15ml', 170000, 4),
+        variant('15132', '50ml', 350000, 60),
+        variant('15140', '100ml', 600000, 3),
+      ]),
+    );
+
+    expect(outcome).toBe('updated');
+    const writes = mockClient.queries.filter(({ sql }) => /^\s*(INSERT|UPDATE)/.test(sql));
+    const updates = writes.filter(({ sql }) => sql.includes('UPDATE product_variants'));
+    // 15ml không đổi gì thì không ghi; 50ml đổi giá, tồn kho.
+    expect(updates.map(({ params }) => params[0])).toEqual(['1145423824']);
+    expect(updates[0].params).toEqual(expect.arrayContaining([350000, 60]));
+    const inserts = writes.filter(({ sql }) => sql.includes('INSERT INTO product_variants'));
+    expect(inserts.map(({ params }) => params.slice(0, 3))).toEqual([['15140', 'SP002126', '100ml']]);
+    const names = writes.find(({ sql }) => sql.includes('variant_names'));
+    expect(names?.params).toEqual(['SP002126', '15ml | 50ml | 100ml']);
+    expect(mockClient.queries.some(({ sql }) => sql === 'COMMIT')).toBe(true);
+  });
+
+  it('biến thể không còn bên cửa hàng: không xoá dòng, chỉ đánh dấu hết hàng', async () => {
+    mockClient.variantRows = [
+      {
+        variant_id: '1',
+        variant_title: '15ml',
+        sale_price: 170000,
+        original_price: null,
+        available: true,
+        inventory_quantity: 4,
+      },
+      {
+        variant_id: '2',
+        variant_title: 'Tester',
+        sale_price: 0,
+        original_price: null,
+        available: true,
+        inventory_quantity: 2,
+      },
+    ];
+
+    await repository.upsertProduct(product([variant('15131', '15ml', 170000, 4)]));
+
+    expect(mockClient.queries.some(({ sql }) => /DELETE/i.test(sql))).toBe(false);
+    const soldOut = mockClient.queries.find(
+      ({ sql }) => sql.includes('UPDATE product_variants') && sql.includes('available = false'),
+    );
+    expect(soldOut?.params).toEqual([['2']]);
+  });
+
+  it('không có gì đổi (sản phẩm lẫn biến thể): unchanged', async () => {
+    mockClient.variantRows = [
+      {
+        variant_id: '1',
+        variant_title: '15ml',
+        sale_price: 170000,
+        original_price: null,
+        available: true,
+        inventory_quantity: 4,
+      },
+    ];
+    expect(await repository.upsertProduct(product([variant('15131', '15ml', 170000, 4)]))).toBe('unchanged');
   });
 });

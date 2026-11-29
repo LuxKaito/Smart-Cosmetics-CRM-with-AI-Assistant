@@ -9,6 +9,7 @@ import {
   ChatbotCustomerRow,
   ChatbotOrderRow,
   ChatbotProductRow,
+  ChatbotVariantRow,
   defaultTierOf,
   LoyaltyTier,
   shouldApplyStatus,
@@ -28,6 +29,9 @@ export interface OrderUpsertResult {
 
 /** Ngày hôm nay theo giờ Việt Nam, dùng cho cột joined_at của khách mới. */
 const TODAY_VN = `(now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date`;
+
+/** Tên biến thể để khớp hai bên: dữ liệu gốc của chatbot còn khoảng trắng đôi mà catalog đã gộp ("09  Driftwood"). */
+const titleKey = (title: string): string => title.normalize('NFC').replace(/\s+/g, ' ').trim().toLowerCase();
 
 const UNIQUE_VIOLATION = '23505';
 const constraintOf = (error: unknown): string | undefined =>
@@ -131,6 +135,14 @@ export class ChatbotRepository implements OnModuleDestroy {
    *   thị): sự kiện có mang thì luôn ghi đè, để quản trị đổi danh mục thì hai bên vẫn khớp.
    */
   async upsertProduct(row: ChatbotProductRow): Promise<UpsertOutcome> {
+    const outcome = await this.writeProductRow(row);
+    if (!row.variants) return outcome;
+    const variantsChanged = await this.syncVariants(row.product_id, row.variants);
+    // Chỉ biến thể đổi (giá 50ml, còn hàng) cũng phải làm mới đồ thị tri thức của sản phẩm.
+    return outcome === 'unchanged' && variantsChanged ? 'updated' : outcome;
+  }
+
+  private async writeProductRow(row: ChatbotProductRow): Promise<UpsertOutcome> {
     try {
       return await this.writeProduct(row);
     } catch (error) {
@@ -144,6 +156,114 @@ export class ChatbotRepository implements OnModuleDestroy {
       const fallbackName = existing.rows[0]?.product_name_vn ?? `${row.product_name_vn} (${row.product_id})`;
       this.logger.warn(`${row.product_id}: tên trùng với sản phẩm khác bên chatbot, dùng tên "${fallbackName}"`);
       return this.writeProduct({ ...row, product_name_vn: fallbackName });
+    }
+  }
+
+  /**
+   * Ghi biến thể của sản phẩm vào bảng `product_variants` CÓ SẴN của chatbot (không đổi cấu trúc bảng), trong một
+   * transaction. Khoá `variant_id` của chatbot là id biến thể của web nguồn, khác id bên catalog, nên khớp theo TÊN biến
+   * thể (bỏ qua khác biệt khoảng trắng, hoa thường; tên trùng thì ghép lần lượt theo thứ tự id):
+   * - khớp: cập nhật giá bán, giá gốc, còn hàng, tồn kho, sku khi khác;
+   * - biến thể mới của cửa hàng: thêm dòng với `variant_id` = id bên catalog;
+   * - dòng của chatbot không còn bên cửa hàng: không xoá (quy tắc của repository), chỉ đánh dấu hết hàng.
+   * `products.variant_names` ("15ml | 50ml") được ghi lại khi sản phẩm có từ hai biến thể.
+   * @returns true khi có dòng nào đổi
+   */
+  private async syncVariants(productId: string, variants: ChatbotVariantRow[]): Promise<boolean> {
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      const existing = await client.query<{
+        variant_id: string;
+        variant_title: string;
+        sale_price: number | null;
+        original_price: number | null;
+        available: boolean;
+        inventory_quantity: number;
+        sku?: string | null;
+      }>(
+        `SELECT variant_id, variant_title, sale_price, original_price, available, inventory_quantity, sku
+           FROM product_variants WHERE product_id = $1 ORDER BY variant_id FOR UPDATE`,
+        [productId],
+      );
+      const unmatched = [...(existing.rows ?? [])];
+      let changed = false;
+
+      for (const variant of variants) {
+        const index = unmatched.findIndex(
+          (current) => titleKey(current.variant_title) === titleKey(variant.variant_title),
+        );
+        if (index < 0) {
+          const inserted = await client.query(
+            `INSERT INTO product_variants (variant_id, product_id, variant_title, option1, option2, option3, sku,
+                                           sale_price, original_price, available, inventory_quantity)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+             ON CONFLICT (variant_id) DO NOTHING`,
+            [
+              variant.variant_id,
+              productId,
+              variant.variant_title,
+              variant.option1,
+              variant.option2,
+              variant.option3,
+              variant.sku,
+              variant.sale_price,
+              variant.original_price,
+              variant.available,
+              variant.inventory_quantity,
+            ],
+          );
+          changed = changed || (inserted.rowCount ?? 0) > 0;
+          continue;
+        }
+        const [current] = unmatched.splice(index, 1);
+        const same =
+          Number(current.sale_price) === variant.sale_price &&
+          (current.original_price === null ? null : Number(current.original_price)) === variant.original_price &&
+          current.available === variant.available &&
+          Number(current.inventory_quantity) === variant.inventory_quantity &&
+          (variant.sku === null || current.sku === variant.sku);
+        if (same) continue;
+        await client.query(
+          `UPDATE product_variants
+              SET sale_price = $2, original_price = $3, available = $4, inventory_quantity = $5, sku = COALESCE($6, sku)
+            WHERE variant_id = $1`,
+          [
+            current.variant_id,
+            variant.sale_price,
+            variant.original_price,
+            variant.available,
+            variant.inventory_quantity,
+            variant.sku,
+          ],
+        );
+        changed = true;
+      }
+
+      const gone = unmatched.filter((current) => current.available || Number(current.inventory_quantity) !== 0);
+      if (gone.length > 0) {
+        await client.query(
+          `UPDATE product_variants SET available = false, inventory_quantity = 0 WHERE variant_id = ANY($1::bigint[])`,
+          [gone.map((current) => String(current.variant_id))],
+        );
+        changed = true;
+      }
+
+      if (variants.length > 1) {
+        const names = await client.query(
+          `UPDATE products SET variant_names = $2 WHERE product_id = $1 AND variant_names IS DISTINCT FROM $2`,
+          [productId, variants.map((variant) => variant.variant_title).join(' | ')],
+        );
+        changed = changed || (names.rowCount ?? 0) > 0;
+      }
+
+      await client.query('COMMIT');
+      return changed;
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => undefined);
+      throw error;
+    } finally {
+      client.release();
     }
   }
 

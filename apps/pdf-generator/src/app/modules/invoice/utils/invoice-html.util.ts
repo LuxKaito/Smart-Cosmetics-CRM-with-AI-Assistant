@@ -6,6 +6,8 @@ import { InvoiceShopInfo } from '@common/interfaces/tcp/settings';
 export interface InvoiceItemView {
   index: number;
   name: string;
+  /** "Phân loại: 50ml"; rỗng với đơn cũ không mang biến thể. */
+  variant: string;
   quantity: number;
   unitPrice: string;
   lineTotal: string;
@@ -129,6 +131,7 @@ export const buildInvoiceViewModel = (request: OrderInvoicePdfTcpRequest): Invoi
     items: request.items.map((item, index) => ({
       index: index + 1,
       name: item.name,
+      variant: item.variantTitle?.trim() ? `Phân loại: ${item.variantTitle.trim()}` : '',
       quantity: item.quantity,
       unitPrice: formatVnd(item.unitPrice),
       lineTotal: formatVnd(item.lineTotal),

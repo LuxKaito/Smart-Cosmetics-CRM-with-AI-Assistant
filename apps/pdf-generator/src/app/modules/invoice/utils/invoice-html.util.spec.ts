@@ -106,6 +106,7 @@ describe('buildInvoiceViewModel', () => {
       {
         index: 1,
         name: 'Sữa Rửa Mặt Dịu Nhẹ Cho Da Nhạy Cảm 150ml',
+        variant: '',
         quantity: 2,
         unitPrice: '245.000 ₫',
         lineTotal: '490.000 ₫',
@@ -113,6 +114,7 @@ describe('buildInvoiceViewModel', () => {
       {
         index: 2,
         name: 'Kem Chống Nắng Phổ Rộng SPF50+ PA++++',
+        variant: '',
         quantity: 1,
         unitPrice: '389.000 ₫',
         lineTotal: '389.000 ₫',
@@ -172,6 +174,19 @@ describe('renderInvoiceHtml', () => {
     expect(html).toMatch(/^<!DOCTYPE html>/i);
     expect(html).toContain('<html lang="vi">');
     expect(html).toContain('<meta charset="utf-8"');
+  });
+
+  it('dòng có biến thể in "Phân loại: …" dưới tên sản phẩm (đơn cũ không có thì không in)', () => {
+    const withVariant = renderInvoiceHtml(
+      TEMPLATE,
+      request({
+        items: [
+          { name: 'Sữa chống nắng bí đao', variantTitle: '50ml', quantity: 1, unitPrice: 354000, lineTotal: 354000 },
+        ],
+      }),
+    );
+    expect(withVariant).toContain('Phân loại: 50ml');
+    expect(html).not.toContain('Phân loại:');
   });
 
   it('giữ nguyên dấu tiếng Việt của tiêu đề, khách hàng, địa chỉ và sản phẩm', () => {

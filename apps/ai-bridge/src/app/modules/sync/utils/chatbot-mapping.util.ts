@@ -235,7 +235,28 @@ export interface ChatbotProductRow {
   usage_instructions: string | null;
   benefits: string | null;
   highlights: string | null;
+  /**
+   * Các biến thể cho bảng `product_variants` CÓ SẴN của chatbot (đồ thị tri thức đọc bảng này để trả lời "50ml giá bao
+   * nhiêu, còn không"). `undefined` khi sự kiện không mang biến thể (bên phát cũ): không đụng dữ liệu biến thể của chatbot.
+   */
+  variants?: ChatbotVariantRow[];
 }
+
+/** Một biến thể, tên cột theo bảng `product_variants` của chatbot. `variant_id` là khoá biến thể bên catalog. */
+export interface ChatbotVariantRow {
+  variant_id: string;
+  variant_title: string;
+  option1: string | null;
+  option2: string | null;
+  option3: string | null;
+  sku: string | null;
+  sale_price: number;
+  original_price: number | null;
+  available: boolean;
+  inventory_quantity: number;
+}
+
+const VARIANT_ID = /^\d{1,19}$/;
 
 /** Bỏ khoảng trắng và dấu / cuối của một địa chỉ gốc ("http://localhost:3000/" -> "http://localhost:3000"). */
 export const normalizeBaseUrl = (url: string): string => url.trim().replace(/\/+$/, '');
@@ -283,6 +304,32 @@ export const toChatbotProduct = (event: ProductUpsertedEvent, frontendUrl: strin
     usage_instructions: text(event.usageInstructions),
     benefits: text(event.benefits),
     highlights: text(event.shortDescription),
+    ...(Array.isArray(event.variants)
+      ? {
+          variants: event.variants
+            .filter((variant) => text(variant?.title) && VARIANT_ID.test(String(variant?.variantId ?? '')))
+            .map((variant): ChatbotVariantRow => {
+              const title = text(variant.title) as string;
+              const [option1, option2, option3] = title.split(' / ').map((part) => text(part));
+              return {
+                variant_id: String(variant.variantId),
+                variant_title: title,
+                option1: option1 ?? null,
+                option2: option2 ?? null,
+                option3: option3 ?? null,
+                sku: text(variant.sku),
+                sale_price: money(variant.salePrice),
+                original_price:
+                  variant.originalPrice === null || variant.originalPrice === undefined
+                    ? null
+                    : money(variant.originalPrice),
+                available: variant.available === true,
+                // Không bán được (hết hàng, hàng tặng, tester): số lượng 0 để chatbot không báo "còn N" cho thứ không mua được.
+                inventory_quantity: variant.available === true ? count(variant.stockQuantity) : 0,
+              };
+            }),
+        }
+      : {}),
   };
 };
 

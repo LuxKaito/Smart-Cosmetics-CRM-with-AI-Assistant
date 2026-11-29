@@ -282,6 +282,84 @@ describe('toChatbotProduct', () => {
     });
   });
 
+  it('mang các biến thể (giá, giá gốc, còn hàng của riêng từng biến thể) cho bảng product_variants có sẵn của chatbot', () => {
+    const row = toChatbotProduct(
+      {
+        ...event,
+        variants: [
+          {
+            variantId: '15131',
+            title: '15ml',
+            sku: 'A',
+            salePrice: 170000,
+            originalPrice: 210000,
+            stockQuantity: 4,
+            available: true,
+          },
+          {
+            variantId: '15132',
+            title: 'Xanh / 50ml',
+            sku: null,
+            salePrice: 354000,
+            originalPrice: null,
+            stockQuantity: 0,
+            available: false,
+          },
+        ],
+      },
+      FRONTEND,
+    );
+    expect(row?.variants).toEqual([
+      {
+        variant_id: '15131',
+        variant_title: '15ml',
+        option1: '15ml',
+        option2: null,
+        option3: null,
+        sku: 'A',
+        sale_price: 170000,
+        original_price: 210000,
+        available: true,
+        inventory_quantity: 4,
+      },
+      {
+        variant_id: '15132',
+        variant_title: 'Xanh / 50ml',
+        option1: 'Xanh',
+        option2: '50ml',
+        option3: null,
+        sku: null,
+        sale_price: 354000,
+        original_price: null,
+        available: false,
+        inventory_quantity: 0,
+      },
+    ]);
+    // Bên phát cũ không gửi biến thể: không đụng tới dữ liệu biến thể của chatbot.
+    expect(toChatbotProduct(event, FRONTEND)).not.toHaveProperty('variants');
+  });
+
+  it('biến thể không bán (hàng tặng còn 55 trong kho): available false, inventory_quantity 0 để chatbot không báo "còn hàng"', () => {
+    const row = toChatbotProduct(
+      {
+        ...event,
+        variants: [
+          {
+            variantId: '11762',
+            title: '1 Túi (HÀNG TẶNG KHÔNG BÁN)',
+            sku: null,
+            salePrice: 1,
+            originalPrice: null,
+            stockQuantity: 55,
+            available: false,
+          },
+        ],
+      },
+      FRONTEND,
+    );
+    expect(row?.variants?.[0]).toMatchObject({ variant_id: '11762', available: false, inventory_quantity: 0 });
+  });
+
   it('chép chữ mô tả sang cột cùng tên của chatbot (mô tả ngắn -> highlights); thiếu hoặc rỗng thì null (giữ nguyên)', () => {
     expect(
       toChatbotProduct(
