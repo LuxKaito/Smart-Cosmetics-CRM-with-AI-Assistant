@@ -10,6 +10,7 @@ import { UserGrpcController } from './controllers/user-grpc.controller';
 import { UserController } from './controllers/user.controller';
 import { EmailVerificationToken } from './entities/email-verification-token.entity';
 import { FavoriteProduct } from './entities/favorite-product.entity';
+import { PasswordResetToken } from './entities/password-reset-token.entity';
 import { ShippingAddress } from './entities/shipping-address.entity';
 import { User } from './entities/user.entity';
 import { UserRepository } from './repositories/user.repository';
@@ -19,12 +20,21 @@ import { AuthorizerClientService } from './services/authorizer-client.service';
 import { CustomerReplayService } from './services/customer-replay.service';
 import { CustomerService } from './services/customer.service';
 import { FavoriteService } from './services/favorite.service';
+import { PasswordResetService } from './services/password-reset.service';
 import { RegistrationService } from './services/registration.service';
 import { UserService } from './services/user.service';
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([User, Role, Permission, ShippingAddress, FavoriteProduct, EmailVerificationToken]),
+    TypeOrmModule.forFeature([
+      User,
+      Role,
+      Permission,
+      ShippingAddress,
+      FavoriteProduct,
+      EmailVerificationToken,
+      PasswordResetToken,
+    ]),
     // user-access gọi authorizer qua TCP để tạo, khoá, cập nhật, xoá tài khoản ở Keycloak (mục 4.3 của thiết kế).
     ClientsModule.registerAsync([TcpProvider(TCP_SERVICES.AUTHORIZER_SERVICE)]),
   ],
@@ -34,6 +44,7 @@ import { UserService } from './services/user.service';
     UserRepository,
     UserService,
     RegistrationService,
+    PasswordResetService,
     AddressService,
     FavoriteService,
     AdminUserService,

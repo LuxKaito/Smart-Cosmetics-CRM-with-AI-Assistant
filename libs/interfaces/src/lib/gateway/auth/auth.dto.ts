@@ -54,6 +54,28 @@ export class ResendVerificationRequestDto {
   email: string;
 }
 
+export class ForgotPasswordRequestDto {
+  @ApiProperty({ example: 'khach@example.com' })
+  @Transform(lowerTrim)
+  @IsEmail()
+  @MaxLength(255)
+  email: string;
+}
+
+export class ResetPasswordRequestDto {
+  // Không kiểm độ dài tối thiểu: mã cụt, mã sai đều phải ra 400 RESET_TOKEN_INVALID chứ không phải VALIDATION_ERROR.
+  @ApiProperty({ description: 'Mã trong liên kết đặt lại mật khẩu gửi qua email' })
+  @IsString()
+  @MaxLength(256)
+  token: string;
+
+  @ApiProperty({ minLength: PASSWORD_MIN_LENGTH, maxLength: PASSWORD_MAX_LENGTH })
+  @IsString()
+  @MinLength(PASSWORD_MIN_LENGTH)
+  @MaxLength(PASSWORD_MAX_LENGTH)
+  newPassword: string;
+}
+
 export class VerifyEmailQueryDto {
   @ApiProperty({ minLength: 32, description: 'Mã trong liên kết xác thực gửi qua email' })
   @IsString()
@@ -120,6 +142,11 @@ export class MessageResponseDto {
 export class VerifyEmailResponseDto {
   @ApiProperty()
   verified: boolean;
+}
+
+export class ResetPasswordResponseDto {
+  @ApiProperty()
+  passwordReset: boolean;
 }
 
 export class LogoutResponseDto {

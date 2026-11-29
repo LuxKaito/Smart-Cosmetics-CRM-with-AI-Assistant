@@ -27,4 +27,6 @@ export enum KEYCLOAK {
   UPDATE_USER = 'keycloak.update_user',
   /** Khoá hoặc mở tài khoản; khi khoá thì đăng xuất mọi phiên và xoá đệm xác thực. */
   SET_ENABLED = 'keycloak.set_enabled',
+  /** Đặt mật khẩu mới (quên mật khẩu) rồi đăng xuất mọi phiên, thu hồi luôn access token đang lưu hành. */
+  RESET_PASSWORD = 'keycloak.reset_password',
 }

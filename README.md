@@ -105,7 +105,17 @@ Giá trị khởi tạo (lần đầu catalog chạy) chỉ nằm ở `apps/cata
 
 ## Email
 
-Mọi email của LuxBerry (xác thực tài khoản, đơn hàng, lịch hẹn tư vấn) do dịch vụ `mail` gửi: Kafka → mẫu EJS (`apps/mail/src/assets/templates`) → nodemailer. Người gửi `"<tên cửa hàng>" <MAIL_SENDER_EMAIL>` (`luxberry.shop168@gmail.com`), Reply-To là email cửa hàng trong Cài đặt. `MAIL_HOST` để trống thì thư vào Mailpit (http://localhost:8025); gửi thật qua Gmail: `MAIL_HOST=smtp.gmail.com`, `MAIL_PORT=587`, `MAIL_USER` = `MAIL_SENDER_EMAIL`, `MAIL_PASS` = app password.
+Mọi email của LuxBerry (xác thực tài khoản, đặt lại mật khẩu, đơn hàng, lịch hẹn tư vấn) do dịch vụ `mail` gửi: Kafka → mẫu EJS (`apps/mail/src/assets/templates`) → nodemailer. Người gửi `"<tên cửa hàng>" <MAIL_SENDER_EMAIL>` (`luxberry.shop168@gmail.com`), Reply-To là email cửa hàng trong Cài đặt. `MAIL_HOST` để trống thì thư vào Mailpit (http://localhost:8025); gửi thật qua Gmail: `MAIL_HOST=smtp.gmail.com`, `MAIL_PORT=587`, `MAIL_USER` = `MAIL_SENDER_EMAIL`, `MAIL_PASS` = app password.
+
+## Quên mật khẩu
+
+Trang `/forgot-password` → BFF `POST /api/v1/auth/forgot-password {email}` → user-access (TCP `user.forgot_password`) → Kafka `password-reset-requested {email, name, resetUrl, expiresAt}` → `mail` gửi thư mẫu `reset-password` (nút "Đặt lại mật khẩu", hạn 30 phút, chống gửi trùng theo băm `email|resetUrl`). Trang `/reset-password?token=…` → `POST /api/v1/auth/reset-password {token, newPassword}` → user-access → authorizer (TCP `keycloak.reset_password`).
+
+- **Không lộ email**: `forgot-password` luôn trả 200 "Nếu email có tài khoản, chúng tôi đã gửi link đặt lại mật khẩu", kể cả email không có tài khoản, tài khoản bị khoá, vượt giới hạn hay dịch vụ phía sau lỗi (BFF không chờ user-access trả lời).
+- **Giới hạn** (vượt thì chỉ ghi log, vẫn trả câu chung): mỗi email tối đa 3 thư / giờ và cách nhau ít nhất 60 giây (user-access đếm trên bảng `password_reset_tokens`, khoá dòng người dùng khi đếm; `PASSWORD_RESET_MAX_PER_HOUR`, `PASSWORD_RESET_COOLDOWN_SECONDS`); mỗi IP 10 yêu cầu / 15 phút (BFF, kho đếm Redis của throttler; `FORGOT_PASSWORD_IP_LIMIT`, `FORGOT_PASSWORD_IP_TTL_SECONDS`; `THROTTLE_DISABLED=true` tắt). `reset-password` dùng mức `@LoginThrottle()`.
+- **Mã**: 32 byte ngẫu nhiên (base64url) chỉ nằm trong link; bảng `password_reset_tokens` của user-access (FK `user_id` xoá dây chuyền) chỉ giữ băm SHA-256, hạn 30 phút (`PASSWORD_RESET_TTL_MINUTES`); mã mới làm mã cũ còn hiệu lực mất hiệu lực. Bảng do TypeORM `synchronize` tạo (môi trường thật tắt synchronize thì phải tạo tay).
+- **Đặt lại**: mã sai, hết hạn, đã dùng, hoặc tài khoản đã bị khoá → 400 `RESET_TOKEN_INVALID`. Trong một transaction giữ khoá dòng mã: authorizer đặt mật khẩu bằng Admin API (`PUT …/users/{id}/reset-password`, `temporary: false`), đăng xuất mọi phiên (`POST …/users/{id}/logout`) và thu hồi luôn access token đang lưu hành (như đổi mật khẩu), rồi mới đánh dấu mã đã dùng và đặt `email_verified = true` (cờ ở Keycloak đặt theo kiểu cố gắng, lỗi chỉ ghi log). Keycloak lỗi thì transaction rollback, mã vẫn dùng lại được; mọi bước gọi lặp lại được.
+- Tài khoản đăng nhập Google cũng đặt được mật khẩu (Keycloak giữ người dùng Google như người dùng thường của realm, chỉ chưa có mật khẩu); sau đó đăng nhập được cả bằng Google lẫn email + mật khẩu.
 
 ## Dọn dữ liệu thử
 
@@ -113,7 +123,7 @@ Mọi email của LuxBerry (xác thực tài khoản, đơn hàng, lịch hẹn 
 
 ## Thử nhanh
 
-- `node tools/smoke/e2e.mjs`: thử toàn bộ hệ thống qua BFF (đăng ký → email → giỏ → COD và SePay → nhân viên xử lý → đánh giá → quản trị → chatbot: đúng tài khoản, link sản phẩm của cửa hàng, trí nhớ, lịch hẹn, không có đăng nhập thử → đồng bộ sang chatbot). Để lại một khách và hai đơn thử ở cả hai phía. Thêm `E2E_PRINT_CREDENTIALS=1` để in email và mật khẩu (ngẫu nhiên, dùng một lần) của khách thử, dùng tiếp trên trình duyệt.
+- `node tools/smoke/e2e.mjs`: thử toàn bộ hệ thống qua BFF (đăng ký → email → giỏ → COD và SePay → nhân viên xử lý → đánh giá → quản trị → chatbot: đúng tài khoản, link sản phẩm của cửa hàng, trí nhớ, lịch hẹn, không có đăng nhập thử → đồng bộ sang chatbot → quên mật khẩu của chính khách thử: thư → đặt lại → đăng nhập bằng mật khẩu mới, mật khẩu cũ và link đã dùng bị từ chối). Để lại một khách và hai đơn thử ở cả hai phía. Thêm `E2E_PRINT_CREDENTIALS=1` để in email và mật khẩu (ngẫu nhiên, dùng một lần) của khách thử, dùng tiếp trên trình duyệt.
 - `node tools/smoke/auth.mjs`, `node tools/smoke/products.mjs`: thử riêng xác thực và sản phẩm.
 - `node tools/dev/sepay-simulate.mjs <mã đơn> --url http://localhost:3300/api/v1/webhooks/sepay`: giả lập SePay báo tiền về (ký HMAC bằng `SEPAY_WEBHOOK_KEY`).
 - `node tools/dev/tcp-call.mjs <cổng TCP> <pattern> '<json>'`: gọi thẳng một `@MessagePattern`.

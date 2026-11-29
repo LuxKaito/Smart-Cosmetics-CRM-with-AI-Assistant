@@ -5,6 +5,7 @@ import {
   AppointmentNotificationEvent,
   EmailVerificationRequestedEvent,
   OrderEvent,
+  PasswordResetRequestedEvent,
   UserRegisteredEvent,
 } from '@common/interfaces/queue/events.interface';
 import { MailEventsService } from '../services/mail-events.service';
@@ -15,6 +16,7 @@ import {
   buildOrderCreatedMail,
   buildOrderPaidMail,
   buildOrderStatusChangedMail,
+  buildPasswordResetMail,
   buildUserRegisteredMail,
 } from '../utils/mail-content.util';
 
@@ -31,6 +33,11 @@ export class MailEventsController {
   @EventPattern(KAFKA_TOPIC.EMAIL_VERIFICATION_REQUESTED)
   async onEmailVerificationRequested(@Payload() event: EmailVerificationRequestedEvent): Promise<void> {
     await this.mailEvents.handle(KAFKA_TOPIC.EMAIL_VERIFICATION_REQUESTED, event, buildEmailVerificationMail);
+  }
+
+  @EventPattern(KAFKA_TOPIC.PASSWORD_RESET_REQUESTED)
+  async onPasswordResetRequested(@Payload() event: PasswordResetRequestedEvent): Promise<void> {
+    await this.mailEvents.handle(KAFKA_TOPIC.PASSWORD_RESET_REQUESTED, event, buildPasswordResetMail);
   }
 
   @EventPattern(KAFKA_TOPIC.ORDER_CREATED)

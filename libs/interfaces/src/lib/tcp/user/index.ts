@@ -5,7 +5,7 @@ import {
   AdminUserListQueryDto,
   AdminUserListResponseDto,
 } from '../../gateway/admin-user/admin-user.dto';
-import { RegisterRequestDto } from '../../gateway/auth/auth.dto';
+import { RegisterRequestDto, ResetPasswordRequestDto } from '../../gateway/auth/auth.dto';
 import {
   StaffCustomerListQueryDto,
   StaffCustomerListResponseDto,
@@ -49,6 +49,22 @@ export interface ResendVerificationTcpRequest {
 
 export interface ResendVerificationTcpResponse {
   sent: boolean;
+}
+
+/** user.forgot_password: luôn trả cùng một kết quả dù email có tồn tại, bị khoá hay vượt giới hạn gửi. */
+export interface ForgotPasswordTcpRequest {
+  email: string;
+}
+
+export interface ForgotPasswordTcpResponse {
+  accepted: boolean;
+}
+
+/** user.reset_password: mã gốc lấy từ liên kết trong thư và mật khẩu mới. */
+export type ResetPasswordTcpRequest = ResetPasswordRequestDto;
+
+export interface ResetPasswordTcpResponse {
+  passwordReset: boolean;
 }
 
 /** user.get_profile, user.record_login: khoá users.id. */

@@ -11,6 +11,7 @@ import {
   buildOrderCreatedMail,
   buildOrderPaidMail,
   buildOrderStatusChangedMail,
+  buildPasswordResetMail,
   buildUserRegisteredMail,
   dedupKey,
   formatDateTime,
@@ -116,6 +117,43 @@ describe('thư xác thực tài khoản', () => {
 
   it('không có địa chỉ nhận thì không gửi', () => {
     expect(buildEmailVerificationMail({ email: '', name: 'An', verifyUrl: 'http://x' })).toBeNull();
+  });
+});
+
+describe('thư đặt lại mật khẩu', () => {
+  const now = new Date('2026-11-29T03:00:00.000Z');
+  const event = {
+    email: 'nguyet@example.com',
+    name: 'Trần Thị Ánh Nguyệt',
+    resetUrl: 'http://localhost:3000/reset-password?token=Abc-_123',
+    expiresAt: '2026-11-29T03:30:00.000Z',
+  };
+
+  it('có nút "Đặt lại mật khẩu", hạn 30 phút, câu "nếu không phải bạn", layout và thông tin cửa hàng', () => {
+    const mail = buildPasswordResetMail(event, CONTEXT, now);
+    expect(mail).toMatchObject({ to: 'nguyet@example.com', template: 'reset-password' });
+    expect(mail?.subject).toContain('Đặt lại mật khẩu');
+    const body = html(mail);
+    expect(body).toContain('href="http://localhost:3000/reset-password?token=Abc-_123"');
+    expect(body).toContain('>Đặt lại mật khẩu</a>');
+    expect(body).toContain('30 phút');
+    expect(body).toContain('10:30'); // giờ Việt Nam của expiresAt
+    expect(body).toContain('Nếu không phải bạn yêu cầu, hãy bỏ qua thư này');
+    expect(body).toContain('LuxBerry Beauty');
+    expect(body).toContain('Hotline: 19006750');
+  });
+
+  it('chưa đọc được cài đặt thì chân thư chỉ có tên mặc định', () => {
+    const body = html(buildPasswordResetMail(event, BARE_CONTEXT, now), BARE_CONTEXT);
+    expect(body).toContain('Tên mặc định');
+    expect(body).not.toContain('Hotline');
+  });
+
+  it('liên kết đã hết hạn (sự kiện tới quá trễ), thiếu người nhận hay liên kết thì không gửi', () => {
+    expect(buildPasswordResetMail(event, CONTEXT, new Date('2026-11-29T03:31:00.000Z'))).toBeNull();
+    expect(buildPasswordResetMail({ ...event, email: ' ' }, CONTEXT, now)).toBeNull();
+    expect(buildPasswordResetMail({ ...event, resetUrl: '' }, CONTEXT, now)).toBeNull();
+    expect(buildPasswordResetMail({ ...event, expiresAt: 'không phải ngày' }, CONTEXT, now)).toBeNull();
   });
 });
 
@@ -307,6 +345,15 @@ describe('dedupKey', () => {
     expect(first).toBe(same);
     expect(first).not.toBe(next);
     expect(first).not.toContain('token=1');
+  });
+
+  it('mỗi liên kết đặt lại mật khẩu là một thư; giao lại cùng thông điệp là trùng; khoá không chứa mã', () => {
+    const event = (token: string) => ({ email: 'a@example.com', resetUrl: `http://x/reset-password?token=${token}` });
+    const first = dedupKey(KAFKA_TOPIC.PASSWORD_RESET_REQUESTED, event('t1'));
+    expect(first).toMatch(/^password-reset-requested:[0-9a-f]{32}$/);
+    expect(dedupKey(KAFKA_TOPIC.PASSWORD_RESET_REQUESTED, event('t1'))).toBe(first);
+    expect(dedupKey(KAFKA_TOPIC.PASSWORD_RESET_REQUESTED, event('t2'))).not.toBe(first);
+    expect(first).not.toContain('t1');
   });
 });
 

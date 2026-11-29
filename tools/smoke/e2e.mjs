@@ -11,6 +11,8 @@
 //  5. quản trị viên xem tổng quan, sản phẩm, khoản tiền chưa khớp; nhân viên không xác nhận được đơn chờ thanh toán;
 //     bài viết HTML được làm sạch, gỡ xuất bản thì 404; banner BRAND và bộ lọc sản phẩm có ở API công khai
 //  6. chatbot qua BFF (SSE, token chatbot do authorizer ký) → thư đơn hàng trong Mailpit → dữ liệu đã sang database chatbot
+//  7. quên mật khẩu (chính khách thử ở bước 1, sau khi đã đăng xuất): thư trong Mailpit → đặt lại → đăng nhập bằng mật khẩu mới,
+//     mật khẩu cũ bị từ chối, dùng lại link bị từ chối; email không có tài khoản cũng nhận đúng câu trả lời chung
 // Dữ liệu thử để lại cả hai phía (khách "Khách thử E2E", email e2e-…@example.test) để hai bên vẫn khớp nhau.
 // Script không in mật khẩu, token hay cookie.
 import { spawnSync } from 'node:child_process';
@@ -436,7 +438,38 @@ await customer.call('POST', '/auth/logout');
 const afterLogout = await customer.call('GET', '/auth/me');
 check('đăng xuất', afterLogout.status === 401, brief(afterLogout));
 
+// ---------- 7. quên mật khẩu (chỉ khách thử của e2e; không đụng admin, nhân viên, khách mẫu) ----------
+// Chạy sau cùng: đặt lại mật khẩu đăng xuất mọi phiên của khách, và thư mới không làm lệch các bước đếm thư ở trên.
+// Gọi bằng email thật trước, email không có tài khoản sau: giới hạn theo IP chỉ ghi log, vượt thì thư không tới (bước 7.2 báo).
+console.log('\n# 7. Quên mật khẩu');
+let currentPassword = password;
+const guest = new Session();
+const forgot = await guest.call('POST', '/auth/forgot-password', { email });
+check('quên mật khẩu: 200 và câu trả lời chung', forgot.status === 200 && /^Nếu email có tài khoản/.test(forgot.json?.message ?? ''), brief(forgot));
+const resetMail = await waitFor(async () => (await mailpitSearch(`to:"${email}" subject:"Đặt lại mật khẩu"`))[0]);
+check('thư đặt lại mật khẩu tới Mailpit', Boolean(resetMail), resetMail?.Subject ?? 'không thấy thư (vượt giới hạn theo IP? xem log bff)');
+const resetText = resetMail ? await mailpitText(resetMail.ID) : '';
+const resetToken = /reset-password\?token=([A-Za-z0-9_%-]+)/.exec(resetText)?.[1];
+check('thư có link đặt lại, ghi hạn 30 phút', Boolean(resetToken) && resetText.includes('30 phút'));
+const newPassword = `E2e!${randomBytes(6).toString('hex')}`;
+const token = resetToken ? decodeURIComponent(resetToken) : '';
+const reset = await guest.call('POST', '/auth/reset-password', { token, newPassword });
+check('đặt lại mật khẩu', reset.status === 200 && reset.data?.passwordReset === true, brief(reset));
+if (reset.status === 200) currentPassword = newPassword;
+const newLogin = await login(new Session(), email, newPassword);
+check('đăng nhập bằng mật khẩu mới', newLogin.status === 200, brief(newLogin));
+const oldLogin = await login(new Session(), email, password);
+check('mật khẩu cũ bị từ chối', oldLogin.status === 401 && oldLogin.json?.data?.code === 'INVALID_CREDENTIALS', brief(oldLogin));
+const reuse = await guest.call('POST', '/auth/reset-password', { token, newPassword: `E2e!${randomBytes(6).toString('hex')}` });
+check('dùng lại link bị từ chối (400 RESET_TOKEN_INVALID)', reuse.status === 400 && reuse.json?.data?.code === 'RESET_TOKEN_INVALID', brief(reuse));
+const unknownForgot = await new Session().call('POST', '/auth/forgot-password', { email: `e2e-khong-co-${tag}@example.test` });
+check(
+  'email không có tài khoản: cũng 200, cùng câu trả lời',
+  unknownForgot.status === 200 && unknownForgot.json?.message === forgot.json?.message,
+  brief(unknownForgot),
+);
+
 console.log(`\n${failures ? `${failures} bước LỖI` : 'Tất cả các bước đạt'} (khách ${customerCode}, đơn ${codCode}, ${sepayCode})`);
 // Để thử tiếp trên trình duyệt bằng chính khách thử này (email @example.test, mật khẩu ngẫu nhiên dùng một lần).
-if (process.env.E2E_PRINT_CREDENTIALS === '1') console.log(`Đăng nhập khách thử: ${email} / ${password}`);
+if (process.env.E2E_PRINT_CREDENTIALS === '1') console.log(`Đăng nhập khách thử: ${email} / ${currentPassword}`);
 process.exitCode = failures ? 1 : 0;

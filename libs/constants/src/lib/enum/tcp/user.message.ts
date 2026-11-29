@@ -11,6 +11,10 @@ export enum USER {
   REGISTER = 'user.register',
   VERIFY_EMAIL = 'user.verify_email',
   RESEND_VERIFICATION = 'user.resend_verification',
+  /** Quên mật khẩu: tạo mã đặt lại và phát password-reset-requested; luôn trả cùng một kết quả dù email có tồn tại hay không. */
+  FORGOT_PASSWORD = 'user.forgot_password',
+  /** Đặt lại mật khẩu bằng mã trong thư: đặt mật khẩu ở Keycloak, đăng xuất mọi phiên, rồi mới đánh dấu mã đã dùng. */
+  RESET_PASSWORD = 'user.reset_password',
   /** Hồ sơ đầy đủ (địa chỉ, sản phẩm yêu thích, quyền) theo khoá users.id. */
   GET_PROFILE = 'user.get_profile',
   /** Ghi nhận lần đăng nhập và trả hồ sơ đầy đủ. */

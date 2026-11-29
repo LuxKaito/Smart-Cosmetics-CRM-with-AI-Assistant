@@ -7,11 +7,19 @@ import {
   AppointmentNotificationEvent,
   EmailVerificationRequestedEvent,
   OrderEvent,
+  PasswordResetRequestedEvent,
   UserRegisteredEvent,
 } from '@common/interfaces/queue/events.interface';
 
 export type MailTemplateName =
-  'verify-email' | 'welcome' | 'order-created' | 'order-paid' | 'order-confirmed' | 'order-status' | 'appointment';
+  | 'verify-email'
+  | 'reset-password'
+  | 'welcome'
+  | 'order-created'
+  | 'order-paid'
+  | 'order-confirmed'
+  | 'order-status'
+  | 'appointment';
 
 /** Một thư đã quyết định xong người nhận, tiêu đề, template và dữ liệu; chưa dựng HTML. */
 export interface MailMessage {
@@ -168,6 +176,35 @@ export const buildUserRegisteredMail = (event: UserRegisteredEvent): MailMessage
 /** email-verification-requested: khách bấm "gửi lại thư xác thực". */
 export const buildEmailVerificationMail = (event: EmailVerificationRequestedEvent): MailMessage | null =>
   verificationMail(event.email, event.name, event.verifyUrl, true);
+
+/**
+ * password-reset-requested: khách bấm "Quên mật khẩu". Thời hạn in trong thư tính từ `expiresAt` lúc dựng thư (bình thường
+ * là 30 phút); liên kết đã hết hạn (sự kiện tới quá trễ) thì không gửi nữa. `now`: lúc dựng thư.
+ */
+export const buildPasswordResetMail = (
+  event: PasswordResetRequestedEvent,
+  _context?: MailContext,
+  now: Date = new Date(),
+): MailMessage | null => {
+  const to = recipient(event.email);
+  const expiresAt = new Date(event.expiresAt ?? '');
+  if (!to || !event.resetUrl || Number.isNaN(expiresAt.getTime())) return null;
+  // Làm tròn lên: thư dựng chậm vài giây sau khi phát vẫn ghi đúng "30 phút".
+  const minutesLeft = Math.ceil((expiresAt.getTime() - now.getTime()) / 60_000);
+  if (minutesLeft <= 0) return null;
+  return {
+    to,
+    subject: 'Đặt lại mật khẩu tài khoản của bạn',
+    template: 'reset-password',
+    data: {
+      name: event.name || to,
+      resetUrl: event.resetUrl,
+      ttlMinutes: minutesLeft,
+      expiresAtLabel: formatDateTime(event.expiresAt),
+      preheader: `Liên kết đặt lại mật khẩu, hết hạn sau ${minutesLeft} phút. Nếu không phải bạn yêu cầu, hãy bỏ qua thư này.`,
+    },
+  };
+};
 
 const orderMail = (
   event: OrderEvent,
@@ -490,13 +527,20 @@ export const buildAppointmentMail = (
  */
 export const dedupKey = (topic: KAFKA_TOPIC, payload: object): string => {
   const event = payload as Partial<
-    OrderEvent & UserRegisteredEvent & EmailVerificationRequestedEvent & AppointmentNotificationEvent
+    OrderEvent &
+      UserRegisteredEvent &
+      EmailVerificationRequestedEvent &
+      PasswordResetRequestedEvent &
+      AppointmentNotificationEvent
   >;
   switch (topic) {
     case KAFKA_TOPIC.USER_REGISTERED:
       return `${topic}:${event.userId}`;
     case KAFKA_TOPIC.EMAIL_VERIFICATION_REQUESTED:
       return `${topic}:${createHash('sha256').update(`${event.email}|${event.verifyUrl}`).digest('hex').slice(0, 32)}`;
+    // Mỗi lần bấm "Quên mật khẩu" là một mã mới nên một thư mới; giao lại cùng thông điệp thì cùng khoá. Băm để khoá không chứa mã.
+    case KAFKA_TOPIC.PASSWORD_RESET_REQUESTED:
+      return `${topic}:${createHash('sha256').update(`${event.email}|${event.resetUrl}`).digest('hex').slice(0, 32)}`;
     case KAFKA_TOPIC.ORDER_STATUS_CHANGED:
       return `${topic}:${event.orderCode}:${event.status}`;
     // Một dòng outbox = một thư; phát lại cùng dòng (lỗi giữa chừng) vẫn ra cùng khoá. Nguồn phát duy nhất là outbox của

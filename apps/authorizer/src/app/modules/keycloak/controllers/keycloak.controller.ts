@@ -7,11 +7,13 @@ import {
   CreateKeycloakUserTcpResponse,
   DeleteKeycloakUserTcpRequest,
   KeycloakOperationTcpResponse,
+  ResetKeycloakPasswordTcpRequest,
   SetKeycloakUserEnabledTcpRequest,
   UpdateKeycloakUserTcpRequest,
 } from '@common/interfaces/tcp/authorizer';
 import { Request } from '@common/interfaces/tcp/common/request.interface';
 import { Response } from '@common/interfaces/tcp/common/response.interface';
+import { AuthorizerService } from '../../authorizer/services/authorizer.service';
 import { SessionRevocationService } from '../../authorizer/services/session-revocation.service';
 import { KeycloakHttpService } from '../services/keycloak-http.service';
 
@@ -22,6 +24,7 @@ export class KeycloakController {
   constructor(
     private readonly keycloak: KeycloakHttpService,
     private readonly revocation: SessionRevocationService,
+    private readonly authorizer: AuthorizerService,
   ) {}
 
   @MessagePattern(TCP_REQUEST_MESSAGE.KEYCLOAK.CREATE_USER)
@@ -65,6 +68,15 @@ export class KeycloakController {
     await this.keycloak.updateUser(keycloakUserId, { enabled });
     if (!enabled) await this.keycloak.logoutAllSessions(keycloakUserId);
     await this.revocation.bumpGeneration(keycloakUserId);
+    return Response.success({ done: true });
+  }
+
+  /** Quên mật khẩu: đặt mật khẩu mới, đăng xuất mọi phiên (thu hồi cả access token), đặt cờ email đã xác thực. */
+  @MessagePattern(TCP_REQUEST_MESSAGE.KEYCLOAK.RESET_PASSWORD)
+  async resetPassword(
+    @Payload() request: Request<ResetKeycloakPasswordTcpRequest>,
+  ): Promise<Response<KeycloakOperationTcpResponse>> {
+    await this.authorizer.resetPassword(request.data);
     return Response.success({ done: true });
   }
 }

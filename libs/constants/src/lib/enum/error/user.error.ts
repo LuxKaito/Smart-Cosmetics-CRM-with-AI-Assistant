@@ -10,6 +10,8 @@ export const USER_ERRORS = {
   PASSWORD_UNCHANGED: 'Mật khẩu mới phải khác mật khẩu hiện tại.',
   INVALID_VERIFICATION_TOKEN: 'Liên kết xác thực không hợp lệ hoặc đã được sử dụng.',
   VERIFICATION_TOKEN_EXPIRED: 'Liên kết xác thực đã hết hạn. Vui lòng yêu cầu gửi lại thư xác thực.',
+  // Một mã chung cho mã sai, hết hạn, đã dùng: không cho biết mã nào từng tồn tại.
+  RESET_TOKEN_INVALID: 'Liên kết đặt lại mật khẩu không hợp lệ hoặc đã hết hạn. Vui lòng yêu cầu gửi lại liên kết mới.',
   ADDRESS_NOT_FOUND: 'Không tìm thấy địa chỉ giao hàng.',
   ADMIN_UPDATE_DENIED: 'Không thể sửa hoặc khóa tài khoản của quản trị viên khác.',
   CANNOT_BLOCK_SELF: 'Bạn không thể tự khóa tài khoản của chính mình.',

@@ -10,6 +10,7 @@ import {
   DeleteKeycloakUserTcpRequest,
   InvalidateUserTcpRequest,
   KeycloakOperationTcpResponse,
+  ResetKeycloakPasswordTcpRequest,
   SetKeycloakUserEnabledTcpRequest,
   UpdateKeycloakUserTcpRequest,
 } from '@common/interfaces/tcp/authorizer';
@@ -74,6 +75,15 @@ export class AuthorizerClientService {
     await this.call<KeycloakOperationTcpResponse, SetKeycloakUserEnabledTcpRequest>(
       TCP_REQUEST_MESSAGE.KEYCLOAK.SET_ENABLED,
       { keycloakUserId, enabled },
+      processId,
+    );
+  }
+
+  /** Quên mật khẩu: đặt mật khẩu mới ở Keycloak, đăng xuất mọi phiên. Gọi lặp lại được. */
+  async resetPassword(input: ResetKeycloakPasswordTcpRequest, processId?: string): Promise<void> {
+    await this.call<KeycloakOperationTcpResponse, ResetKeycloakPasswordTcpRequest>(
+      TCP_REQUEST_MESSAGE.KEYCLOAK.RESET_PASSWORD,
+      input,
       processId,
     );
   }

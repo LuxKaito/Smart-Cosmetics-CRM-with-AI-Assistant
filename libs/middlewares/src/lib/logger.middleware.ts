@@ -2,6 +2,7 @@ import { Injectable, Logger, NestMiddleware } from '@nestjs/common';
 import { Request, Response, NextFunction } from 'express';
 import { getProcessId } from '@common/utils/string.util';
 import { MetadataKeys } from '@common/constants/common.constant';
+import { redactSecrets } from '@common/guards/utils/redact.util';
 
 @Injectable()
 export class LoggerMiddleware implements NestMiddleware {
@@ -14,8 +15,9 @@ export class LoggerMiddleware implements NestMiddleware {
     (req as any)[MetadataKeys.PROCESS_ID] = processId;
     (req as any)[MetadataKeys.START_TIME] = startTime;
 
+    // Che mật khẩu, mã đặt lại mật khẩu, token trong thân yêu cầu (đăng nhập, đăng ký, đặt lại mật khẩu...).
     Logger.log(
-      `HTTP >> Start process '${processId}' >> path: '${originalUrl}' >> method: '${method}' at '${now}' >> Input: ${JSON.stringify(body)}`,
+      `HTTP >> Start process '${processId}' >> path: '${originalUrl}' >> method: '${method}' at '${now}' >> Input: ${JSON.stringify(redactSecrets(body))}`,
     );
 
     const originalSend = res.send.bind(res);

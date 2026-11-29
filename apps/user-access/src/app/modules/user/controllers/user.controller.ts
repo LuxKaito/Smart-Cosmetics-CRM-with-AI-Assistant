@@ -29,12 +29,16 @@ import {
   EnsureFromIdentityTcpResponse,
   FavoriteTcpRequest,
   FavoriteTcpResponse,
+  ForgotPasswordTcpRequest,
+  ForgotPasswordTcpResponse,
   GetByCustomerCodesTcpRequest,
   GetByCustomerCodeTcpRequest,
   RegisterTcpRequest,
   RegisterTcpResponse,
   ResendVerificationTcpRequest,
   ResendVerificationTcpResponse,
+  ResetPasswordTcpRequest,
+  ResetPasswordTcpResponse,
   UpdateAddressTcpRequest,
   UpdateProfileTcpRequest,
   UserIdTcpRequest,
@@ -46,6 +50,7 @@ import { AddressService } from '../services/address.service';
 import { AdminUserService } from '../services/admin-user.service';
 import { CustomerService } from '../services/customer.service';
 import { FavoriteService } from '../services/favorite.service';
+import { PasswordResetService } from '../services/password-reset.service';
 import { RegistrationService } from '../services/registration.service';
 import { UserService } from '../services/user.service';
 
@@ -62,6 +67,7 @@ export class UserController {
     private readonly favoriteService: FavoriteService,
     private readonly adminUserService: AdminUserService,
     private readonly customerService: CustomerService,
+    private readonly passwordResetService: PasswordResetService,
   ) {}
 
   // ---------- đăng ký, xác thực email ----------
@@ -81,6 +87,22 @@ export class UserController {
     @Payload() request: Request<ResendVerificationTcpRequest>,
   ): Promise<Response<ResendVerificationTcpResponse>> {
     return Response.success(await this.registrationService.resendVerification(request.data?.email));
+  }
+
+  // ---------- quên mật khẩu ----------
+
+  @MessagePattern(USER.FORGOT_PASSWORD)
+  async forgotPassword(
+    @Payload() request: Request<ForgotPasswordTcpRequest>,
+  ): Promise<Response<ForgotPasswordTcpResponse>> {
+    return Response.success(await this.passwordResetService.forgotPassword(request.data?.email));
+  }
+
+  @MessagePattern(USER.RESET_PASSWORD)
+  async resetPassword(
+    @Payload() request: Request<ResetPasswordTcpRequest>,
+  ): Promise<Response<ResetPasswordTcpResponse>> {
+    return Response.success(await this.passwordResetService.resetPassword(request.data, request.processId));
   }
 
   // ---------- hồ sơ ----------

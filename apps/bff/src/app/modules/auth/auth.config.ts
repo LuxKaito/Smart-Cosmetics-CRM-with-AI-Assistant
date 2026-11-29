@@ -13,5 +13,12 @@ export const authConfig = registerAs('BFF_AUTH_CONFIG', () => {
     GLOBAL_PREFIX: (process.env['GLOBAL_PREFIX'] || 'api/v1').replace(/^\/+|\/+$/g, ''),
     /** Chờ dịch vụ order gộp giỏ tối đa chừng này mili giây; quá thì đăng nhập vẫn thành công. */
     CART_MERGE_TIMEOUT_MS: Number(process.env['CART_MERGE_TIMEOUT_MS']) || 3000,
+    /** Tắt mọi giới hạn tần suất (cùng biến với ThrottlerConfiguration). */
+    THROTTLE_DISABLED: process.env['THROTTLE_DISABLED'] === 'true',
+    /** Quên mật khẩu: mỗi IP tối đa chừng này yêu cầu trong cửa sổ bên dưới; quá thì vẫn trả câu chung, không gửi thư. */
+    FORGOT_PASSWORD_IP_LIMIT: Number(process.env['FORGOT_PASSWORD_IP_LIMIT']) || 10,
+    FORGOT_PASSWORD_IP_TTL_MS: (Number(process.env['FORGOT_PASSWORD_IP_TTL_SECONDS']) || 15 * 60) * 1000,
+    /** Đặt lại mật khẩu đi qua user-access → authorizer → Keycloak (vài lời gọi Admin API): chờ lâu hơn mặc định 15 giây. */
+    RESET_PASSWORD_TIMEOUT_MS: Number(process.env['RESET_PASSWORD_TIMEOUT_MS']) || 30_000,
   };
 });

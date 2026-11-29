@@ -23,6 +23,7 @@ import {
   LoginTcpResponse,
   LogoutTcpRequest,
   LogoutTcpResponse,
+  ResetKeycloakPasswordTcpRequest,
   TokenPair,
 } from '@common/interfaces/tcp/authorizer';
 import {
@@ -177,16 +178,42 @@ export class AuthorizerService implements OnModuleInit, OnApplicationBootstrap {
     }
 
     await this.keycloak.resetPassword(request.keycloakUserId, request.newPassword);
-    // Thu hồi theo từng phiên (sid) chứ không chỉ theo mốc `iat`: mốc tính bằng giây nên token của thiết bị khác phát
-    // trong cùng giây với lúc đổi mật khẩu sẽ lọt qua. Mốc vẫn giữ làm lớp dự phòng cho token không mang `sid`.
-    const closedSessions = await this.keycloak.logoutAllSessions(request.keycloakUserId);
-    await this.revocation.revokeSessions(closedSessions);
-    await this.revocation.revokeTokensIssuedBefore(request.keycloakUserId);
-    await this.revocation.bumpGeneration(request.keycloakUserId);
+    await this.signOutEverywhere(request.keycloakUserId);
 
     // Cấp phiên mới cho thiết bị vừa đổi mật khẩu để người dùng không bị văng ra; các thiết bị khác phải đăng nhập lại.
     const tokens = await this.keycloak.passwordGrant(request.email, request.newPassword).catch(() => null);
     return { passwordChanged: true, refreshTokenRevoked: true, tokens };
+  }
+
+  /**
+   * Quên mật khẩu (user-access gọi sau khi đã kiểm mã trong thư): đặt mật khẩu mới rồi đăng xuất mọi phiên, giống đổi mật khẩu
+   * nhưng không cần mật khẩu cũ và không cấp phiên mới. Gọi lặp lại được: đặt lại cùng mật khẩu, đăng xuất lần nữa vẫn là xong.
+   * Tài khoản Google (tạo qua nhà cung cấp danh tính, chưa có mật khẩu) cũng là người dùng cục bộ của realm nên đặt được mật khẩu.
+   */
+  async resetPassword(request: ResetKeycloakPasswordTcpRequest): Promise<void> {
+    await this.keycloak.resetPassword(request.keycloakUserId, request.newPassword);
+    await this.signOutEverywhere(request.keycloakUserId);
+    if (request.markEmailVerified) {
+      // Cờ ở Keycloak chỉ để hai bên khớp nhau; đăng nhập dựa vào `users.email_verified` nên lỗi ở đây không làm hỏng việc đặt lại.
+      await this.keycloak.updateUser(request.keycloakUserId, { emailVerified: true }).catch((error: unknown) => {
+        const payload = (error as { getError?: () => unknown }).getError?.() ?? (error as Error)?.message;
+        this.logger.warn(
+          `Không đặt được cờ email đã xác thực ở Keycloak sau khi đặt lại mật khẩu: ${JSON.stringify(payload)}`,
+        );
+      });
+    }
+  }
+
+  /**
+   * Đăng xuất mọi phiên và làm mất hiệu lực ngay access token đang lưu hành. Thu hồi theo từng phiên (sid) chứ không chỉ
+   * theo mốc `iat`: mốc tính bằng giây nên token của thiết bị khác phát trong cùng giây với lúc đổi mật khẩu sẽ lọt qua.
+   * Mốc vẫn giữ làm lớp dự phòng cho token không mang `sid`.
+   */
+  private async signOutEverywhere(keycloakUserId: string): Promise<void> {
+    const closedSessions = await this.keycloak.logoutAllSessions(keycloakUserId);
+    await this.revocation.revokeSessions(closedSessions);
+    await this.revocation.revokeTokensIssuedBefore(keycloakUserId);
+    await this.revocation.bumpGeneration(keycloakUserId);
   }
 
   async invalidateUser(request: InvalidateUserTcpRequest): Promise<void> {

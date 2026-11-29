@@ -21,6 +21,16 @@ export interface EmailVerificationRequestedEvent {
   verifyUrl: string;
 }
 
+/** password-reset-requested */
+export interface PasswordResetRequestedEvent {
+  email: string;
+  name: string;
+  /** `{FRONTEND_URL}/reset-password?token=…`; mã gốc chỉ nằm ở đây, database chỉ giữ băm SHA-256. */
+  resetUrl: string;
+  /** Hạn của liên kết, chuỗi ISO. */
+  expiresAt: string;
+}
+
 /** customer-updated */
 export interface CustomerUpdatedEvent {
   customerCode: string;

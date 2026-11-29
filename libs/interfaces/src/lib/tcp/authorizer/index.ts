@@ -115,6 +115,14 @@ export interface UpdateKeycloakUserTcpRequest {
   emailVerified?: boolean;
 }
 
+/** keycloak.reset_password: gọi lặp lại được (đặt lại cùng mật khẩu, đăng xuất phiên đã đăng xuất vẫn là xong). */
+export interface ResetKeycloakPasswordTcpRequest {
+  keycloakUserId: string;
+  newPassword: string;
+  /** true: đặt luôn cờ đã xác thực email ở Keycloak (khách vừa chứng minh có hộp thư). */
+  markEmailVerified?: boolean;
+}
+
 /** keycloak.set_enabled */
 export interface SetKeycloakUserEnabledTcpRequest {
   keycloakUserId: string;

@@ -31,6 +31,7 @@ import { AuthorizedUser } from '@common/interfaces/common/authorized-user.interf
 import {
   ChangePasswordRequestDto,
   ChangePasswordResponseDto,
+  ForgotPasswordRequestDto,
   GoogleCallbackQueryDto,
   LoginRequestDto,
   LoginResponseDto,
@@ -39,6 +40,8 @@ import {
   RefreshRequestDto,
   RegisterRequestDto,
   ResendVerificationRequestDto,
+  ResetPasswordRequestDto,
+  ResetPasswordResponseDto,
   VerifyEmailQueryDto,
   VerifyEmailResponseDto,
 } from '@common/interfaces/gateway/auth/auth.dto';
@@ -63,16 +66,21 @@ import { MergeCartTcpRequest, MergeCartTcpResponse } from '@common/interfaces/tc
 import {
   EnsureFromIdentityTcpRequest,
   EnsureFromIdentityTcpResponse,
+  ForgotPasswordTcpRequest,
+  ForgotPasswordTcpResponse,
   RegisterTcpRequest,
   RegisterTcpResponse,
   ResendVerificationTcpRequest,
   ResendVerificationTcpResponse,
+  ResetPasswordTcpRequest,
+  ResetPasswordTcpResponse,
   UserIdTcpRequest,
   UserTcpResponse,
   VerifyEmailTcpRequest,
   VerifyEmailTcpResponse,
 } from '@common/interfaces/tcp/user';
 import { authConfig } from '../auth.config';
+import { ForgotPasswordLimiter } from '../services/forgot-password-limiter.service';
 import { baseCookieOptions, clearAuthCookies, landingPath, setAuthCookies } from '../utils/auth-cookie.util';
 import { BusinessError, tcpCall } from '../utils/tcp.util';
 
@@ -86,6 +94,9 @@ const MESSAGES = {
   REGISTERED: 'Đăng ký thành công. Vui lòng mở email để xác thực tài khoản.',
   // Cùng một câu dù email có tồn tại hay không, để không ai dò được email nào đã đăng ký.
   VERIFICATION_SENT: 'Nếu email đã đăng ký và chưa xác thực, chúng tôi đã gửi lại thư xác thực.',
+  // Cùng một câu cho mọi trường hợp: có tài khoản, không có, bị khoá, vượt giới hạn, dịch vụ phía sau lỗi.
+  PASSWORD_RESET_SENT: 'Nếu email có tài khoản, chúng tôi đã gửi link đặt lại mật khẩu',
+  PASSWORD_RESET_DONE: 'Đã đổi mật khẩu, mời đăng nhập lại',
 };
 
 @ApiTags('Auth')
@@ -99,6 +110,7 @@ export class AuthController {
     @Inject(TCP_SERVICES.ORDER_SERVICE) private readonly orderClient: TcpClient,
     @Inject(authConfig.KEY) private readonly config: ConfigType<typeof authConfig>,
     private readonly authCache: AuthCacheService,
+    private readonly forgotPasswordLimiter: ForgotPasswordLimiter,
   ) {}
 
   /**
@@ -169,6 +181,67 @@ export class AuthController {
       data: { message: MESSAGES.VERIFICATION_SENT },
       message: MESSAGES.VERIFICATION_SENT,
     });
+  }
+
+  // ---------- quên mật khẩu ----------
+
+  /**
+   * Không gắn `@LoginThrottle()` (vượt giới hạn sẽ ra 429): giới hạn theo IP nằm trong ForgotPasswordLimiter, theo email
+   * nằm ở user-access, và cả hai chỉ ghi log. Không chờ user-access trả lời: thời gian phản hồi như nhau dù email có tài
+   * khoản hay không (có tài khoản thì phải ghi database, phát Kafka), và lỗi phía sau cũng không làm đổi câu trả lời.
+   */
+  @Post('forgot-password')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Quên mật khẩu: gửi link đặt lại; luôn trả cùng một thông báo dù email có tồn tại hay không',
+  })
+  @ApiOkResponse({ type: MessageResponseDto })
+  async forgotPassword(
+    @Body() body: ForgotPasswordRequestDto,
+    @Req() request: Request,
+    @ProcessId() processId: string,
+  ) {
+    if (await this.forgotPasswordLimiter.allow(request.ip)) {
+      void tcpCall<ForgotPasswordTcpResponse, ForgotPasswordTcpRequest>(
+        this.userClient,
+        USER.FORGOT_PASSWORD,
+        { email: body.email },
+        processId,
+      ).catch((error: unknown) =>
+        this.logger.error(
+          `Không xử lý được yêu cầu quên mật khẩu (${processId}): ${(error as { code?: string })?.code ?? (error as Error)?.message}`,
+        ),
+      );
+    }
+    return new ResponseDto<MessageResponseDto>({
+      data: { message: MESSAGES.PASSWORD_RESET_SENT },
+      message: MESSAGES.PASSWORD_RESET_SENT,
+    });
+  }
+
+  @Post('reset-password')
+  @HttpCode(HttpStatus.OK)
+  @LoginThrottle()
+  @ApiOperation({
+    summary:
+      'Đặt mật khẩu mới bằng mã trong thư; mọi phiên bị đăng xuất. Mã sai, hết hạn hoặc đã dùng: 400 RESET_TOKEN_INVALID',
+  })
+  @ApiOkResponse({ type: ResetPasswordResponseDto })
+  async resetPassword(
+    @Body() body: ResetPasswordRequestDto,
+    @Res({ passthrough: true }) response: Response,
+    @ProcessId() processId: string,
+  ) {
+    const data = await tcpCall<ResetPasswordTcpResponse, ResetPasswordTcpRequest>(
+      this.userClient,
+      USER.RESET_PASSWORD,
+      { token: body.token, newPassword: body.newPassword },
+      processId,
+      this.config.RESET_PASSWORD_TIMEOUT_MS,
+    );
+    // Mọi phiên đã bị thu hồi: cookie của trình duyệt này (nếu có) cũng không còn dùng được.
+    clearAuthCookies(response, this.config.COOKIE_SECURE);
+    return new ResponseDto<ResetPasswordResponseDto>({ data, message: MESSAGES.PASSWORD_RESET_DONE });
   }
 
   // ---------- đăng nhập, làm mới phiên, đăng xuất ----------

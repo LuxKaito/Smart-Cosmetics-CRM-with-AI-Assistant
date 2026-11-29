@@ -2,6 +2,8 @@
 export enum KAFKA_TOPIC {
   USER_REGISTERED = 'user-registered',
   EMAIL_VERIFICATION_REQUESTED = 'email-verification-requested',
+  /** Khách bấm "Quên mật khẩu": user-access phát kèm liên kết đặt lại (token gốc chỉ nằm trong liên kết); mail gửi thư. */
+  PASSWORD_RESET_REQUESTED = 'password-reset-requested',
   CUSTOMER_UPDATED = 'customer-updated',
   PRODUCT_UPSERTED = 'product-upserted',
   ORDER_CREATED = 'order-created',
