@@ -3,7 +3,8 @@ import { ExecutionContext, Module } from '@nestjs/common';
 import { ConfigModule, ConfigType, registerAs } from '@nestjs/config';
 import { Reflector } from '@nestjs/core';
 import { ThrottlerModule, ThrottlerOptions } from '@nestjs/throttler';
-import { IsBoolean, IsNumber } from 'class-validator';
+import { IsBoolean, IsNumber, IsString } from 'class-validator';
+import { hasInternalApiKey } from './proxy.util';
 import { redisConfig } from './redis.config';
 
 /** Tên các cấu hình giới hạn tần suất. `default` áp dụng cho mọi route; hai cái còn lại chỉ áp dụng ở route khai báo rõ. */
@@ -42,6 +43,14 @@ export class ThrottlerConfiguration {
   @IsNumber()
   AI_LIMIT: number;
 
+  /**
+   * Khoá bí mật dùng chung với Next server (header x-internal-api-key). Lời gọi mang đúng khoá không bị tính vào giới hạn
+   * `default`: mọi trang SSR đi từ một IP (container frontend) nên nếu tính thì vài người mở trang là hết lượt của nhau.
+   * Để trống (mặc định) thì không lời gọi nào được miễn. Giới hạn `login`, `ai` vẫn áp dụng.
+   */
+  @IsString()
+  INTERNAL_API_KEY: string;
+
   constructor() {
     const seconds = (key: string, fallback: number) => (Number(process.env[key]) || fallback) * 1000;
     const count = (key: string, fallback: number) => Number(process.env[key]) || fallback;
@@ -53,6 +62,7 @@ export class ThrottlerConfiguration {
     this.LOGIN_LIMIT = count('THROTTLE_LOGIN_LIMIT', 10);
     this.AI_TTL = seconds('THROTTLE_AI_TTL_SECONDS', 60);
     this.AI_LIMIT = count('THROTTLE_AI_LIMIT', 20);
+    this.INTERNAL_API_KEY = (process.env['INTERNAL_API_KEY'] || '').trim();
   }
 }
 
@@ -62,6 +72,14 @@ export const throttlerConfig = registerAs('THROTTLER_CONFIG', () => new Throttle
  * Danh sách throttler. Theo mã của ThrottlerGuard, MỌI throttler có tên đều chạy trên MỌI route; vì vậy `login` và `ai`
  * có `skipIf` bỏ qua những route không gắn `@Throttle({ login: ... })` hay `@Throttle({ ai: ... })`.
  */
+/** Lời gọi từ Next server (mang đúng INTERNAL_API_KEY). Chỉ HTTP mới có header. */
+const isInternalRequest = (context: ExecutionContext, key: string): boolean =>
+  context.getType() === 'http' &&
+  hasInternalApiKey(
+    context.switchToHttp().getRequest<{ headers?: Record<string, string | string[] | undefined> }>().headers,
+    key,
+  );
+
 export const buildThrottlers = (config: ThrottlerConfiguration, reflector = new Reflector()): ThrottlerOptions[] => {
   const notDeclared = (name: THROTTLER_NAME) => (context: ExecutionContext) =>
     config.DISABLED ||
@@ -69,7 +87,12 @@ export const buildThrottlers = (config: ThrottlerConfiguration, reflector = new 
       undefined;
 
   return [
-    { name: THROTTLER_NAME.DEFAULT, ttl: config.TTL, limit: config.LIMIT, skipIf: () => config.DISABLED },
+    {
+      name: THROTTLER_NAME.DEFAULT,
+      ttl: config.TTL,
+      limit: config.LIMIT,
+      skipIf: (context) => config.DISABLED || isInternalRequest(context, config.INTERNAL_API_KEY),
+    },
     {
       name: THROTTLER_NAME.LOGIN,
       ttl: config.LOGIN_TTL,
