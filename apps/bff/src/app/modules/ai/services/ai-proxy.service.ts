@@ -3,6 +3,7 @@ import { ConfigType } from '@nestjs/config';
 import type { Response } from 'express';
 import { Agent as HttpAgent, ClientRequest, IncomingMessage, request as httpRequest } from 'http';
 import { Agent as HttpsAgent, request as httpsRequest } from 'https';
+import { pipeline } from 'stream';
 import { MetadataKeys } from '@common/constants/common.constant';
 import { AuthorizedUser } from '@common/interfaces/common/authorized-user.interface';
 import { bffAiConfig } from '../ai.config';
@@ -17,6 +18,11 @@ import {
   isTokenRejection,
   pickResponseHeaders,
 } from '../utils/ai-proxy.util';
+import { createSseFieldFilter } from '../utils/sse-field-filter';
+
+/** Số liệu nội bộ trong sự kiện `final` của chatbot (token, chi phí, mã theo dõi LangSmith): chỉ quản trị, nhân viên thấy. */
+const INTERNAL_FINAL_FIELDS = ['usage', 'cost_usd', 'run_id'] as const;
+const canSeeInternalMetrics = (user: AuthorizedUser | null) => user?.role === 'admin' || user?.role === 'staff';
 
 export interface AiForwardOptions {
   /** Các đoạn đường dẫn phía chatbot, sau tiền tố /api/v1. */
@@ -130,7 +136,18 @@ export class AiProxyService implements OnModuleDestroy {
       return {};
     }
 
-    const status = await this.pipeThrough({ request, response, method, path, body, limit, token, identity, processId });
+    const status = await this.pipeThrough({
+      request,
+      response,
+      method,
+      path,
+      body,
+      limit,
+      token,
+      identity,
+      processId,
+      revealMetrics: canSeeInternalMetrics(user),
+    });
     this.logger.log(
       `AI >> ${method} ${options.segments.join('/')} >> ${identityKey(identity).replace(/^guest:.*/, 'guest')} >> ${status} >> ${Date.now() - startedAt} ms`,
     );
@@ -171,6 +188,8 @@ export class AiProxyService implements OnModuleDestroy {
     token: string;
     identity: ChatbotIdentity;
     processId?: string;
+    /** false: xoá số liệu nội bộ khỏi sự kiện `final` của luồng SSE trước khi gửi cho trình duyệt. */
+    revealMetrics: boolean;
   }): Promise<number | string> {
     const { request, response, method, path, body, limit, token, identity } = input;
 
@@ -240,10 +259,21 @@ export class AiProxyService implements OnModuleDestroy {
         for (const [name, value] of Object.entries(pickResponseHeaders(upstreamResponse.headers))) {
           response.setHeader(name, value);
         }
-        if (isEventStream(upstreamResponse.headers['content-type'])) {
+        const eventStream = isEventStream(upstreamResponse.headers['content-type']);
+        const filtered = eventStream && !input.revealMetrics;
+        // Thân đã lọc đổi độ dài: bỏ Content-Length (SSE vốn gửi dạng chunked).
+        if (filtered) response.removeHeader('content-length');
+        if (eventStream) {
           // Gửi header ngay và tắt thuật toán Nagle để từng sự kiện SSE không bị gom chờ gói sau.
           response.flushHeaders();
           response.socket?.setNoDelay(true);
+        }
+        if (filtered && status !== HttpStatus.UNAUTHORIZED) {
+          // pipeline để lỗi ở bất kỳ đoạn nào cũng huỷ cả chuỗi (pipe() không chuyển lỗi qua Transform).
+          pipeline(upstreamResponse, createSseFieldFilter('final', INTERNAL_FINAL_FIELDS), response, (error) => {
+            if (error && !response.destroyed) response.destroy();
+          });
+          return;
         }
         upstreamResponse.on('error', () => response.destroy());
         if (status !== HttpStatus.UNAUTHORIZED) {
