@@ -83,6 +83,22 @@ const assignCodes = (rows) => {
 };
 
 /**
+ * Sửa phân loại của tệp nguồn cho đúng nghiệp vụ, trước khi dựng cây danh mục. Tệp nguồn xếp mặt nạ đất sét / bùn chung
+ * với mặt nạ rửa thường; cửa hàng tách riêng loại "Mặt Nạ Đất Sét" (giống các trang mỹ phẩm) để khách lọc đúng công dụng.
+ * Quản trị đổi danh mục sau đó bằng trang quản trị; quy tắc này chỉ giúp nạp lại dữ liệu mẫu vẫn ra cùng kết quả.
+ */
+const CATEGORY_RULES = [{ level: 4, from: 'Mặt Nạ Rửa', to: 'Mặt Nạ Đất Sét', name: /đất sét|clay|\bbùn\b|\bmud\b/i }];
+
+const applyCategoryRules = (products) =>
+  products.map((row) => {
+    const rule = CATEGORY_RULES.find(
+      (item) =>
+        cleanText(row[`category_level_${item.level}`]) === item.from && item.name.test(row.product_name_vn ?? ''),
+    );
+    return rule ? { ...row, [`category_level_${rule.level}`]: rule.to } : row;
+  });
+
+/**
  * Dựng cây danh mục (tối đa 4 cấp) từ các cột category_level_1..4 của từng sản phẩm.
  * Danh mục được nhận diện bằng CẢ ĐƯỜNG DẪN TÊN (có dấu), không phải bằng slug: "Trang Điểm Mặt" và "Trang Điểm Mắt"
  * bỏ dấu ra cùng một slug nhưng là hai danh mục khác nhau. Slug trùng thì thêm hậu tố -2, -3 theo thứ tự xuất hiện.
@@ -177,7 +193,7 @@ const main = async () => {
   const variantsFile = path.join(seedDir, 'variants.json');
   if (!fs.existsSync(productsFile)) throw new Error(`Không thấy ${productsFile}`);
 
-  const products = assignCodes(await readProducts(productsFile));
+  const products = applyCategoryRules(assignCodes(await readProducts(productsFile)));
   const variants = fs.existsSync(variantsFile) ? JSON.parse(fs.readFileSync(variantsFile, 'utf8')) : [];
   console.log(`Đọc được ${products.length} sản phẩm, ${variants.length} biến thể từ ${seedDir}`);
 
@@ -383,4 +399,13 @@ if (require.main === module) {
   });
 }
 
-module.exports = { assignCodes, buildCategoryTree, cleanText, importedStats, readProducts, slugify, DEFAULT_SEED_DIR };
+module.exports = {
+  applyCategoryRules,
+  assignCodes,
+  buildCategoryTree,
+  cleanText,
+  importedStats,
+  readProducts,
+  slugify,
+  DEFAULT_SEED_DIR,
+};

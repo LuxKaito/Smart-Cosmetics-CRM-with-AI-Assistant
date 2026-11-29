@@ -1,7 +1,7 @@
 // Chạy: node --test tools/seed
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { assignCodes, buildCategoryTree, importedStats } = require('./catalog-products');
+const { applyCategoryRules, assignCodes, buildCategoryTree, importedStats } = require('./catalog-products');
 
 const row = (level3, level4) => ({
   category_level_1: 'Sức Khỏe - Làm Đẹp',
@@ -63,4 +63,17 @@ test('importedStats: số đã bán, điểm và số lượt đánh giá có t�
   assert.deepEqual(importedStats({ sold_count: null, rating: 4.5, review_count: 0 }), [0, 0, 0]);
   assert.deepEqual(importedStats({ sold_count: 12, rating: 7, review_count: 3 }), [12, 0, 0]);
   assert.deepEqual(importedStats({ sold_count: -5, rating: null, review_count: null }), [0, 0, 0]);
+});
+
+test('applyCategoryRules: mặt nạ đất sét / bùn trong "Mặt Nạ Rửa" chuyển sang "Mặt Nạ Đất Sét", mặt nạ rửa khác giữ nguyên', () => {
+  const rows = applyCategoryRules([
+    { product_name_vn: 'Mặt Nạ Đất Sét Trà Xanh Colorkey', category_level_4: 'Mặt Nạ Rửa' },
+    { product_name_vn: 'Mặt Nạ Bùn Kiềm Dầu Luvum Pore Reset Mud Mask', category_level_4: 'Mặt Nạ Rửa' },
+    { product_name_vn: 'Mặt Nạ Rửa Skinfood Mask Wash Off', category_level_4: 'Mặt Nạ Rửa' },
+    { product_name_vn: 'Sữa Rửa Mặt Đất Sét Kiehls', category_level_4: 'Sữa Rửa Mặt' },
+  ]);
+  assert.deepEqual(
+    rows.map((row) => row.category_level_4),
+    ['Mặt Nạ Đất Sét', 'Mặt Nạ Đất Sét', 'Mặt Nạ Rửa', 'Sữa Rửa Mặt'],
+  );
 });
