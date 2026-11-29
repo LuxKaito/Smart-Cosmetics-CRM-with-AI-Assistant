@@ -31,6 +31,11 @@ import {
   SHOP_ANNOUNCEMENT_MAX_LENGTH,
   SHOP_ANNOUNCEMENTS_MAX,
   SHOP_HIGHLIGHT_ICONS,
+  COLLECTION_SLUG_PATTERN,
+  SHOP_FEATURED_CATEGORIES_MAX,
+  SHOP_FEATURED_ICON_URL_MAX,
+  SHOP_FEATURED_LABEL_MAX,
+  ShopFeaturedCategoryDto,
   SHOP_HIGHLIGHT_SUBTITLE_MAX,
   SHOP_HIGHLIGHT_TITLE_MAX,
   SHOP_HIGHLIGHTS_MAX,
@@ -147,7 +152,8 @@ const minutesOfDay = (time: string) => Number(time.slice(0, 2)) * 60 + Number(ti
  * database, không đọc biến môi trường, không sửa `current`.
  * - Chỉ đổi nhóm, trường được gửi; trường lạ (kể cả `websiteUrl`) bị bỏ qua. `booking.consultants` cũng bị bỏ qua: luôn
  *   bằng số phần tử của `booking.rooms`.
- * - Trường dạng danh sách (highlights, announcements, innerProvinces, rooms, services, tiers) thay cả danh sách; một phần tử
+ * - Trường dạng danh sách (highlights, announcements, featuredCategories, innerProvinces, rooms, services, tiers) thay cả
+ *   danh sách; một phần tử
  *   sai thì giữ nguyên danh sách cũ. `socials`, `innerDays`, `nationwideDays`, `methods` gộp theo từng khoá.
  * - Kiểm tra theo Hợp đồng dùng chung. Luật giữa nhiều trường xét trên kết quả sau khi gộp, nên gửi một nửa cũng bị
  *   chặn: `open < close`, `min ≤ max` của số ngày giao, ít nhất một phương thức thanh toán, dịch vụ không dài hơn khung
@@ -244,6 +250,37 @@ export const normalizeSettingsInput = (
         return { icon: raw['icon'] as ShopHighlightIcon, title: title.text ?? '', subtitle: subtitle.text ?? '' };
       });
       if (errors.length === before) value.shop.highlights = parsed;
+    }
+
+    const featured = list(shop['featuredCategories'], 'shop.featuredCategories', 0, SHOP_FEATURED_CATEGORIES_MAX);
+    if (featured) {
+      const before = errors.length;
+      const seen = new Set<string>();
+      const parsed = featured.map((item, index): ShopFeaturedCategoryDto => {
+        const path = `shop.featuredCategories[${index}]`;
+        const raw = record(item, path) ?? {};
+        const collection = typeof raw['collection'] === 'string' ? raw['collection'].trim() : '';
+        if (!COLLECTION_SLUG_PATTERN.test(collection) || collection.length > 160) {
+          errors.push(`${path}.collection: slug danh mục không hợp lệ`);
+        } else if (seen.has(collection)) {
+          errors.push(`${path}.collection: danh mục bị lặp`);
+        }
+        seen.add(collection);
+        const label = textValue(raw['label'], SHOP_FEATURED_LABEL_MAX);
+        if (label.error) errors.push(`${path}.label: ${label.error}`);
+        const icon = raw['icon_url'];
+        let iconUrl: string | null = null;
+        if (icon !== undefined && icon !== null && icon !== '') {
+          const url = typeof icon === 'string' ? icon.trim() : '';
+          if (!/^https?:\/\//i.test(url) || url.length > SHOP_FEATURED_ICON_URL_MAX) {
+            errors.push(`${path}.icon_url: phải là link http(s) tối đa ${SHOP_FEATURED_ICON_URL_MAX} ký tự`);
+          } else {
+            iconUrl = url;
+          }
+        }
+        return { collection, label: label.text ?? '', icon_url: iconUrl };
+      });
+      if (errors.length === before) value.shop.featuredCategories = parsed;
     }
 
     const socials = record(shop['socials'], 'shop.socials');

@@ -38,6 +38,9 @@ export const DEFAULT_SETTINGS: SettingsValues = {
       'Cam kết 100% hàng chính hãng, nguồn gốc rõ ràng',
       'Ưu đãi mới cập nhật mỗi tuần, xem ngay mục Khuyến mãi',
     ],
+    // Icon là ảnh tải lên R2 (URL theo môi trường) nên không có mặc định trong code: tools/seed/featured-categories.js
+    // tải icon lên và lưu danh sách qua API quản trị, như quản trị viên tự làm.
+    featuredCategories: [],
   },
   shipping: {
     innerHcmFee: 30_000,

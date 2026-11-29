@@ -56,6 +56,12 @@ export type ShopHighlightIcon = (typeof SHOP_HIGHLIGHT_ICONS)[number];
 export const SHOP_HIGHLIGHTS_MAX = 6;
 export const SHOP_HIGHLIGHT_TITLE_MAX = 60;
 export const SHOP_HIGHLIGHT_SUBTITLE_MAX = 120;
+/** Ô "Danh mục nổi bật" ở trang chủ: tối đa bấy nhiêu ô; tên hiển thị tối đa bấy nhiêu ký tự. */
+export const SHOP_FEATURED_CATEGORIES_MAX = 12;
+export const SHOP_FEATURED_LABEL_MAX = 40;
+export const SHOP_FEATURED_ICON_URL_MAX = 500;
+/** Slug danh mục (đường dẫn /collections/{slug}). */
+export const COLLECTION_SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 /** Mạng xã hội hiện ở footer; link trống thì frontend ẩn biểu tượng. */
 export const SHOP_SOCIAL_KEYS = ['facebook', 'instagram', 'tiktok', 'youtube', 'zalo'] as const;
@@ -114,6 +120,18 @@ export class ShopHighlightDto {
 
   @ApiProperty({ example: `Đơn từ ${SETTINGS_THRESHOLD_TOKEN}`, description: 'Dòng phụ; có thể rỗng' })
   subtitle: string;
+}
+
+/** Một ô "Danh mục nổi bật" ở trang chủ: danh mục (slug), tên hiển thị và icon (ảnh đã tải lên). */
+export class ShopFeaturedCategoryDto {
+  @ApiProperty({ example: 'cham-soc-da-mat', description: 'Slug danh mục; link là /collections/{collection}' })
+  collection: string;
+
+  @ApiProperty({ example: 'Chăm Sóc Da Mặt', maxLength: SHOP_FEATURED_LABEL_MAX })
+  label: string;
+
+  @ApiProperty({ nullable: true, type: String, description: 'Ảnh icon (URL do POST /media/upload trả về)' })
+  icon_url: string | null;
 }
 
 /** Link mạng xã hội; null khi chưa có (frontend ẩn biểu tượng). */
@@ -176,6 +194,13 @@ export class ShopInfoDto {
     example: ['Cam kết 100% hàng chính hãng, nguồn gốc rõ ràng'],
   })
   announcements: string[];
+
+  @ApiProperty({
+    type: [ShopFeaturedCategoryDto],
+    maxItems: SHOP_FEATURED_CATEGORIES_MAX,
+    description: 'Ô "Danh mục nổi bật" ở trang chủ theo thứ tự; mảng rỗng thì trang chủ tự chọn danh mục bán chạy',
+  })
+  featuredCategories: ShopFeaturedCategoryDto[];
 }
 
 /** Số ngày giao dự kiến, `min ≤ max`. */
@@ -405,6 +430,29 @@ export class ShopHighlightUpdateDto {
   subtitle?: string;
 }
 
+export class ShopFeaturedCategoryUpdateDto {
+  @ApiProperty({ example: 'cham-soc-da-mat' })
+  @IsString()
+  @Matches(COLLECTION_SLUG_PATTERN, { message: 'Slug danh mục chỉ gồm chữ thường không dấu, số và dấu -' })
+  @MaxLength(160)
+  collection: string;
+
+  @ApiProperty({ maxLength: SHOP_FEATURED_LABEL_MAX })
+  @IsString()
+  @MinLength(1)
+  @MaxLength(SHOP_FEATURED_LABEL_MAX)
+  label: string;
+
+  @ApiPropertyOptional({ nullable: true, type: String, description: 'http(s)://… hoặc null để dùng icon mặc định' })
+  @IsOptional()
+  @IsUrl(
+    { protocols: ['http', 'https'], require_protocol: true, require_tld: false },
+    { message: 'Link icon phải bắt đầu bằng http:// hoặc https://' },
+  )
+  @MaxLength(SHOP_FEATURED_ICON_URL_MAX)
+  icon_url?: string | null;
+}
+
 /** Chỉ đổi link được gửi; null hoặc "" để xoá link. */
 export class ShopSocialsUpdateDto {
   @ApiPropertyOptional({ nullable: true, type: String, maxLength: SHOP_SOCIAL_URL_MAX })
@@ -508,6 +556,18 @@ export class ShopInfoUpdateDto {
   @MinLength(1, { each: true })
   @MaxLength(SHOP_ANNOUNCEMENT_MAX_LENGTH, { each: true })
   announcements?: string[];
+
+  @ApiPropertyOptional({
+    type: [ShopFeaturedCategoryUpdateDto],
+    maxItems: SHOP_FEATURED_CATEGORIES_MAX,
+    description: 'Cả danh sách mới, đúng thứ tự hiển thị; [] để trang chủ tự chọn',
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(SHOP_FEATURED_CATEGORIES_MAX)
+  @ValidateNested({ each: true })
+  @Type(() => ShopFeaturedCategoryUpdateDto)
+  featuredCategories?: ShopFeaturedCategoryUpdateDto[];
 }
 
 /** `min ≤ max` do catalog kiểm trên kết quả sau khi gộp. */

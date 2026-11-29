@@ -72,6 +72,7 @@ export const toSettingsValues = (row: ShopSettings): SettingsValues => {
       highlights: listOr(row.shopHighlights, DEFAULT_SETTINGS.shop.highlights),
       socials: socialsOf(row.shopSocials),
       announcements: listOr(row.shopAnnouncements, DEFAULT_SETTINGS.shop.announcements),
+      featuredCategories: listOr(row.shopFeaturedCategories, DEFAULT_SETTINGS.shop.featuredCategories),
     },
     shipping: {
       innerHcmFee: row.shippingInnerHcmFee,
@@ -116,6 +117,7 @@ export const toSettingsColumns = (value: SettingsValues): Omit<ShopSettings, 'up
   shopHighlights: value.shop.highlights,
   shopSocials: value.shop.socials,
   shopAnnouncements: value.shop.announcements,
+  shopFeaturedCategories: value.shop.featuredCategories,
   shippingInnerHcmFee: value.shipping.innerHcmFee,
   shippingNationwideFee: value.shipping.nationwideFee,
   shippingFreeThreshold: value.shipping.freeShippingThreshold,

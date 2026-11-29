@@ -4,6 +4,7 @@ import {
   DayRangeDto,
   LoyaltyTierDto,
   PaymentMethodsDto,
+  ShopFeaturedCategoryDto,
   ShopHighlightDto,
   ShopSocialsDto,
 } from '@common/interfaces/gateway/settings/settings.dto';
@@ -55,6 +56,10 @@ export class ShopSettings {
   /** Dòng chữ chạy đầu trang. */
   @Column({ type: 'jsonb', nullable: true })
   shopAnnouncements: string[] | null;
+
+  /** Ô "Danh mục nổi bật" ở trang chủ; null = chưa lưu lần nào (trang chủ tự chọn). */
+  @Column({ type: 'jsonb', nullable: true })
+  shopFeaturedCategories: ShopFeaturedCategoryDto[] | null;
 
   /** Phí giao nội thành TP.HCM (đồng). */
   @Column({ type: 'int' })
