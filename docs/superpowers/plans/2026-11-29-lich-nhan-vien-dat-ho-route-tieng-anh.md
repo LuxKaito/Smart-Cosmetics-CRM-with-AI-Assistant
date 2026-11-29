@@ -21,9 +21,18 @@
 
 ---
 
+## Quyết định 29/11: "Phòng tư vấn" thay cho "chuyên viên"
+
+- Hệ thống quản lý SỨC CHỨA theo phòng, không gắn lịch với nhân viên cụ thể. Mỗi `seat` = một phòng tư vấn.
+- Cài đặt thêm `booking.rooms: string[]` (1–20 tên, không trùng, ≤ 60 ký tự; mặc định `["Phòng tư vấn 1", "Phòng tư vấn 2"]`). `booking.consultants` giữ trong hợp đồng để tương thích nhưng TÍNH TỪ `rooms.length` (admin không sửa trực tiếp nữa; PUT gửi `consultants` thì bỏ qua). Dòng cài đặt cũ có `consultants = n` mà chưa có `rooms` → mapper sinh `Phòng tư vấn 1…n`.
+- Ghế i ↔ `rooms[i-1]`; ghế vượt số phòng hiện tại (sau khi admin bớt phòng) hiển thị "Phòng {i}".
+- `AppointmentDto.roomName` (tính lúc đọc) trả cho KHÁCH và NHÂN VIÊN; email xác nhận / đổi giờ / nhắc lịch có dòng "Phòng: …" (thêm `roomName` vào `AppointmentNotificationEvent`, tuỳ chọn); trang chi tiết lịch của khách hiện phòng.
+- Giao diện: cột lịch nhân viên = tên phòng; trang Cài đặt tab Lịch tư vấn: danh sách phòng (thêm / xoá / đổi tên / sắp xếp) thay ô "Số chuyên viên". Không còn chữ "chuyên viên" cho ý nghĩa sức chứa ở mọi giao diện, email, chatbot.
+- Chatbot: không cần đổi logic (đọc `consultants`); câu trả lời nếu có nói "chuyên viên" về sức chứa thì đổi.
+
 ## Task C1 — Backend: lưới lịch theo khoảng ngày + nhân viên đặt hộ
 
-**Files:** `libs/interfaces/src/lib/gateway/booking/booking.dto.ts`, `libs/interfaces/src/lib/tcp/booking/index.ts`, `libs/constants/src/lib/enum/tcp/booking.message.ts`; `apps/booking/src/app/modules/appointment/**` (mapper, `staff-booking.service.ts`, controller, spec); `apps/bff/src/app/modules/booking/**` (staff controller, spec); `apps/mail` (thư xác nhận khi `source = staff`); `tools/smoke/e2e.mjs`.
+**Files:** `libs/interfaces/src/lib/gateway/settings/settings.dto.ts` + catalog settings (rooms, mặc định, mapper, validate, spec), `libs/interfaces/src/lib/gateway/booking/booking.dto.ts`, `libs/interfaces/src/lib/tcp/booking/index.ts`, `libs/constants/src/lib/enum/tcp/booking.message.ts`; `apps/booking/src/app/modules/appointment/**` (mapper, `staff-booking.service.ts`, controller, spec); `apps/bff/src/app/modules/booking/**` (staff controller, spec); `apps/mail` (thư xác nhận khi `source = staff`); `tools/smoke/e2e.mjs`.
 
 - [ ] `StaffAppointmentDto extends AppointmentDto` thêm `seat: number`, `customerCode: string`; chỉ route nhân viên trả kiểu này (route khách giữ `AppointmentDto`, không lọc tay).
 - [ ] `GET /staff/appointments?from=YYYY-MM-DD&to=YYYY-MM-DD` (giữ `?date=` cũ = from = to; khoảng tối đa 7 ngày; thiếu cả hai = hôm nay giờ VN) → `{ from, to, schedule: { open, close, slotMinutes, consultants, timezone: 'Asia/Ho_Chi_Minh' }, items: AppointmentDto[] }`. `schedule` lấy từ Cài đặt; chưa đọc được Cài đặt → 503 `SETTINGS_UNAVAILABLE`.
@@ -45,15 +54,15 @@
 - [ ] **Lưới dựng từ cả Cài đặt LẪN dữ liệu** (admin đổi Cài đặt không làm lịch cũ lệch / mất): hàng phủ từ min(open, giờ bắt đầu sớm nhất) đến max(close, giờ kết thúc muộn nhất), bước `slotMinutes`; lịch không thẳng khung (đặt khi khung khác) nằm ở hàng chứa giờ bắt đầu; số cột = max(`consultants`, seat lớn nhất); lịch dài tô ⌈thời lượng / khung⌉ − 1 ô kế tiếp. `consultants` tới 20 → lưới cuộn ngang, cột giờ dính trái.
 - [ ] **Một ô nhiều lịch:** lịch đã huỷ vẫn giữ `seat`; ô hiện lịch CÒN HIỆU LỰC (đã đặt / đã đến / không đến), lịch huỷ cùng ô thành huy hiệu "n đã huỷ" (bấm xem); ô chỉ có lịch huỷ vẫn là ô trống đặt hộ được.
 - [ ] **Ô bằng nhau:** hàng = các khung theo `slotMinutes`; mọi ô cùng kích thước (desktop cao 72px, mobile 64px; rộng chia đều cột). Thẻ lịch nằm trọn trong ô bắt đầu: dòng 1 giờ `14:30–15:00` + nhãn nguồn (emoji + chữ), dòng 2 dịch vụ · tên khách (rút gọn "…"). Lịch dài hơn 1 khung: ô kế tiếp tô sọc nhạt cùng màu + chữ "đang tư vấn" (không phải thẻ thứ hai).
-- [ ] **Ngày:** cột = Chuyên viên 1…N (theo `consultants`); ô trống bấm được → hộp "Đặt hộ khách" điền sẵn giờ + ghế (chỉ ô tương lai, trong giờ mở). Vạch "giờ hiện tại" (giờ VN, cập nhật mỗi phút) trên ngày hôm nay.
+- [ ] **Ngày:** cột = tên phòng (`schedule.rooms`, trả kèm trong `schedule`); ô trống bấm được → hộp "Đặt hộ khách" điền sẵn giờ + ghế (chỉ ô tương lai, trong giờ mở). Vạch "giờ hiện tại" (giờ VN, cập nhật mỗi phút) trên ngày hôm nay.
 - [ ] **Tuần:** cột = 7 ngày (T2–CN), hàng = khung giờ; mỗi ô chứa tối đa `consultants` thẻ mini xếp cạnh nhau (mỗi thẻ = 1 ghế, cùng kích thước), quá chỗ thì "+n"; bấm ô có lịch → mở chi tiết; bấm tên ngày → sang xem ngày.
 - [ ] **Danh sách:** giữ bảng hiện tại làm tab thứ ba.
 - [ ] **Chú thích** (dòng ngay trên lưới, như ảnh duyệt): ô màu Đã đặt · Đã đến · Không đến · Đã huỷ, rồi 🌐 Web · 🤖 Trợ lý AI · 🧑‍💼 Nhân viên. Màu đạt tương phản WCAG AA cho chữ; trạng thái không chỉ dựa vào màu (đã huỷ gạch ngang + nhãn, không đến có biểu tượng).
 - [ ] **Thanh công cụ:** ‹ ngày/tuần › , "Hôm nay", chọn ngày (input date), tab Ngày / Tuần / Danh sách, ô đếm (Hôm nay n lịch · Sắp tới · Chưa chốt · Đã huỷ), nút "Đặt hộ khách". Trạng thái xem (view, ngày) nằm trên URL (`?view=day|week|list&date=`).
 - [ ] **Chi tiết:** desktop panel bên phải (dính khi cuộn), mobile bottom sheet (focus trap, Esc, kéo xuống đóng); nội dung như bản mẫu + số điện thoại bấm gọi (`tel:`), email, ghi chú, lý do huỷ, người huỷ; nút Hoàn thành / Không đến (từ giờ hẹn), Đổi giờ (dùng lại `RescheduleDialog` có sẵn — không kéo/bấm ô để đổi vì API đổi giờ không nhận ghế), Huỷ (lý do bắt buộc) theo `canReschedule` / `canCancel` và trạng thái.
 - [ ] **Đặt hộ khách:** hộp có ô tìm khách (`/staff/customers?search=`, debounce 300ms, hiện tên · mã · SĐT), chọn dịch vụ, ngày, giờ, ghi chú. Giờ trống tính từ CHÍNH dữ liệu lịch nhân viên (ghế × khung còn trống, bỏ qua lead time) — KHÔNG dùng `/appointments/slots` công khai (route đó áp `leadMinutes`); server quyết cuối cùng bằng 409; lỗi theo mã (`SLOT_UNAVAILABLE`/`SEAT_TAKEN`, `BOOKING_LIMIT_REACHED`…) bằng tiếng Việt; thành công → làm mới lịch, mở chi tiết lịch mới.
-- [ ] **Responsive:** ≥1024px ngày = 1 cột giờ + N cột chuyên viên + panel; 640–1023px ngày không panel (chi tiết dạng sheet); <640px **vẫn là lịch**: tab chọn chuyên viên (segmented "CV 1 | CV 2 | Tất cả") + 1–2 cột, tuần = cuộn ngang theo ngày với cột ngày rộng cố định, cột giờ dính trái. Không tràn ngang trang.
-- [ ] **a11y:** lưới `role="grid"`, ô `role="gridcell"` là `button` có `aria-label` đầy đủ ("14:30, Chuyên viên 1, Soi da 1:1, Lê H. Vy, Đã đặt, nguồn Trợ lý AI"), di chuyển bằng phím mũi tên, Enter mở chi tiết; `prefers-reduced-motion`.
+- [ ] **Responsive:** ≥1024px ngày = 1 cột giờ + N cột chuyên viên + panel; 640–1023px ngày không panel (chi tiết dạng sheet); <640px **vẫn là lịch**: tab chọn phòng (segmented theo tên phòng + "Tất cả"; nhiều phòng → chọn dạng dropdown) + 1–2 cột, tuần = cuộn ngang theo ngày với cột ngày rộng cố định, cột giờ dính trái. Không tràn ngang trang.
+- [ ] **a11y:** lưới `role="grid"`, ô `role="gridcell"` là `button` có `aria-label` đầy đủ ("14:30, Phòng tư vấn 1, Soi da 1:1, Lê H. Vy, Đã đặt, nguồn Trợ lý AI"), di chuyển bằng phím mũi tên, Enter mở chi tiết; `prefers-reduced-motion`.
 - [ ] **Dữ liệu:** React Query khoá `['staff-schedule', from, to]`, `refetchInterval` 60s, `refetchOnWindowFocus`; sau thao tác `invalidateQueries`. Skeleton đúng kích thước lưới khi tải.
 - [ ] Chụp 390 / 768 / 1440 cho ngày, tuần, chi tiết, đặt hộ; tự xem lại và sửa.
 
