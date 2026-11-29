@@ -11,6 +11,8 @@
     "docker:start:provider": "docker compose -f docker-compose.provider.yaml up -d",
     "docker:db:ensure": "node tools/dev/ensure-databases.mjs",
     "docker:db:passwords": "node tools/dev/db-passwords.mjs",
+    "db:backup": "node tools/dev/db-backup.mjs",
+    "db:restore": "node tools/dev/db-restore.mjs",
     "docker:stop:provider": "docker compose -f docker-compose.provider.yaml down",
     "dev:local": "npm run docker:start:provider && npm run dev",
     "seed:catalog": "nx run catalog:seed",
