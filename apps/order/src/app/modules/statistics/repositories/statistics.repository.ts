@@ -5,7 +5,7 @@ import { ORDER_STATUS, PAYMENT_METHOD, PAYMENT_STATUS } from '@common/constants/
 import { TopSellingProductDto } from '@common/interfaces/gateway/statistics/statistics.dto';
 import { InstantRange, VN_TIME_ZONE } from '../../../common/vn-time.util';
 import { VISIBLE_ORDER_STATUSES } from '../../order/utils/order-state.util';
-import { CountRow, DailyRow, MonthlyRow } from '../utils/statistics.util';
+import { CountRow, DailyRow, MonthlyRow, toTopProduct, TopProductRow } from '../utils/statistics.util';
 
 /**
  * Đơn có doanh thu (mục 6.10 của thiết kế): không huỷ, không trả hàng, và đã thanh toán hoặc đang giao, đã giao.
@@ -80,7 +80,10 @@ export class StatisticsRepository {
     return rows.map((row) => ({ key: row.key, count: Number(row.count) }));
   }
 
-  /** Sản phẩm bán chạy theo số lượng trong các đơn có doanh thu; tên và ảnh lấy từ ảnh chụp gần nhất. */
+  /**
+   * Bán chạy theo PHÂN LOẠI (mỗi dòng một cặp mã sản phẩm + phân loại; dòng đơn cũ chưa ghi phân loại gộp thành một dòng
+   * variant_id null) theo số lượng trong các đơn có doanh thu; tên, tên phân loại và ảnh lấy từ ảnh chụp gần nhất.
+   */
   async topProducts(
     range: Required<InstantRange>,
     limit: number,
@@ -89,23 +92,20 @@ export class StatisticsRepository {
       .innerJoin('order_items', 'i', 'i.order_id = o.id')
       .andWhere(REVENUE_PREDICATE)
       .select('i.product_code', 'product_code')
+      .addSelect('i.variant_id', 'variant_id')
+      .addSelect('(ARRAY_AGG(i.variant_title ORDER BY i.id DESC))[1]', 'variant_title')
       .addSelect('SUM(i.quantity)', 'units')
       .addSelect('SUM(i.line_total)', 'revenue')
       .addSelect('(ARRAY_AGG(i.name_snapshot ORDER BY i.id DESC))[1]', 'name')
       .addSelect('(ARRAY_AGG(i.image_snapshot ORDER BY i.id DESC))[1]', 'image')
       .groupBy('i.product_code')
+      .addGroupBy('i.variant_id')
       .orderBy('units', 'DESC')
       .addOrderBy('revenue', 'DESC')
-      .getRawMany<{ product_code: string; units: string; revenue: string; name: string; image: string | null }>();
+      .getRawMany<TopProductRow>();
     return {
       soldProducts: rows.reduce((sum, row) => sum + Number(row.units), 0),
-      products: rows.slice(0, limit).map((row) => ({
-        productId: row.product_code,
-        name: row.name,
-        image: row.image,
-        unitsSold: Number(row.units),
-        revenue: Number(row.revenue),
-      })),
+      products: rows.slice(0, limit).map(toTopProduct),
     };
   }
 

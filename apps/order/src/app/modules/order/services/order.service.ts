@@ -26,6 +26,7 @@ import { OrderRepository } from '../repositories/order.repository';
 import { OrderPlaceContext, OrderPlaceSaga } from '../sagas/order-place.saga';
 import { OrderCancelService } from './order-cancel.service';
 import { OrderEventPublisher } from './order-event.publisher';
+import { toStockItems } from '../utils/order-lines.util';
 
 const DEFAULT_CUSTOMER_CANCEL_REASON = 'Khách hàng hủy';
 
@@ -51,7 +52,9 @@ export class OrderService implements OnModuleInit {
   }
 
   /**
-   * Đặt hàng từ giỏ hiện tại của khách bằng saga ORDER_PLACE. Máy chủ tính lại toàn bộ tiền; request không mang số tiền nào.
+   * Đặt hàng từ giỏ hiện tại của khách bằng saga ORDER_PLACE. Máy chủ tính lại toàn bộ tiền; `expectedTotal` (tổng khách
+   * vừa thấy ở tóm tắt) chỉ dùng để so: khác tổng tính lại (giá, flash, phí giao hàng, voucher vừa đổi) thì 409
+   * PRICE_CHANGED kèm tóm tắt mới, trước khi giữ hàng, để khách xem lại rồi bấm đặt lần nữa.
    * Saga lỗi (hết hàng, catalog không trả lời...) thì đã được hoàn tác trước khi lỗi được trả về.
    */
   async create(request: OrderCreateTcpRequest, processId?: string): Promise<OrderCreateTcpResponse> {
@@ -71,6 +74,13 @@ export class OrderService implements OnModuleInit {
         availablePaymentMethods: calculation.paymentMethods,
       });
     }
+    if (typeof request.expectedTotal === 'number' && request.expectedTotal !== calculation.total) {
+      throw rpcError(ERROR_CODE.PRICE_CHANGED, HttpStatus.CONFLICT, {
+        expectedTotal: request.expectedTotal,
+        total: calculation.total,
+        summary: this.checkoutService.toSummary(calculation),
+      });
+    }
 
     const context: OrderPlaceContext = {
       processId,
@@ -78,11 +88,8 @@ export class OrderService implements OnModuleInit {
       cartId: calculation.cart.id,
       paymentMethod: request.paymentMethod,
       // Dòng flash mang khoá dòng flash sang bước giữ hàng: catalog trừ suất trong cùng transaction (quy tắc 5).
-      items: calculation.priced.items.map((item) => ({
-        productCode: item.productId,
-        quantity: item.quantity,
-        ...(item.flashSaleItemId ? { flashSaleItemId: item.flashSaleItemId } : {}),
-      })),
+      // Mỗi dòng một biến thể: catalog trừ đúng tồn kho biến thể.
+      items: toStockItems(calculation.priced.items),
     };
     const result = await this.orchestrator.execute(
       this.placeSaga.definition({

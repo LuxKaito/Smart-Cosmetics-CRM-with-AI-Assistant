@@ -92,3 +92,45 @@ describe('OrderService.create: dòng flash sale', () => {
     expect(error).toBe(failure);
   });
 });
+
+describe('OrderService.create: giá đổi giữa lúc xem tóm tắt và lúc đặt (expectedTotal)', () => {
+  const calculation = {
+    paymentMethods: [PAYMENT_METHOD.COD],
+    cart: { id: '7' },
+    priced: { items: [{ productId: 'SP002126', variantId: '15132', quantity: 1 }] },
+    total: 384_000,
+  };
+  const withTotal = (expectedTotal?: number) =>
+    ({
+      ...request(PAYMENT_METHOD.COD),
+      ...(expectedTotal === undefined ? {} : { expectedTotal }),
+    }) as OrderCreateTcpRequest;
+
+  it('tổng tính lại khác tổng khách đã thấy: 409 PRICE_CHANGED kèm tóm tắt mới, không giữ hàng, không tạo đơn', async () => {
+    const { service, orchestrator, checkoutService } = setup([PAYMENT_METHOD.COD]);
+    checkoutService.calculate.mockResolvedValue(calculation);
+    const summary = { cartId: '7', total: 384_000, items: [] };
+    (checkoutService as unknown as { toSummary: jest.Mock }).toSummary = jest.fn().mockReturnValue(summary);
+
+    const error = await service.create(withTotal(354_000)).catch((caught: RpcException) => caught);
+
+    expect((error as RpcException).getError()).toMatchObject({
+      code: 'PRICE_CHANGED',
+      statusCode: 409,
+      details: { expectedTotal: 354_000, total: 384_000, summary },
+    });
+    expect(orchestrator.execute).not.toHaveBeenCalled();
+  });
+
+  it('tổng khớp, hoặc client cũ không gửi expectedTotal: đặt hàng như thường', async () => {
+    for (const expectedTotal of [384_000, undefined]) {
+      const { service, orchestrator, checkoutService } = setup([PAYMENT_METHOD.COD]);
+      checkoutService.calculate.mockResolvedValue(calculation);
+      const failure = new RpcException({ code: 'OUT_OF_STOCK', statusCode: 400 });
+      orchestrator.execute.mockResolvedValue({ status: 'COMPENSATED', error: failure });
+
+      await expect(service.create(withTotal(expectedTotal))).rejects.toBe(failure);
+      expect(orchestrator.execute).toHaveBeenCalledTimes(1);
+    }
+  });
+});

@@ -1,5 +1,9 @@
 import { ORDER_STATUS, PAYMENT_METHOD, PAYMENT_METHOD_LABELS } from '@common/constants/enum/order.enum';
-import { OverviewStatusStatDto, RevenuePointDto } from '@common/interfaces/gateway/statistics/statistics.dto';
+import {
+  OverviewStatusStatDto,
+  RevenuePointDto,
+  TopSellingProductDto,
+} from '@common/interfaces/gateway/statistics/statistics.dto';
 import { addDays } from '../../../common/vn-time.util';
 import { ORDER_STATUS_LABELS } from '../../order/utils/order-state.util';
 
@@ -77,3 +81,24 @@ export const toMethodStats = (rows: CountRow<PAYMENT_METHOD>[]): OverviewStatusS
 /** Giá trị đơn trung bình = doanh thu chia số đơn CÓ doanh thu (backend cũ chia cho mọi đơn). */
 export const averageOf = (revenue: number, revenueOrders: number): number =>
   revenueOrders > 0 ? Math.round(revenue / revenueOrders) : 0;
+
+/** Một dòng của truy vấn bán chạy: gộp theo (mã sản phẩm, phân loại). */
+export interface TopProductRow {
+  product_code: string;
+  variant_id: string | number | null;
+  variant_title: string | null;
+  units: string | number;
+  revenue: string | number;
+  name: string;
+  image: string | null;
+}
+
+export const toTopProduct = (row: TopProductRow): TopSellingProductDto => ({
+  productId: row.product_code,
+  variantId: row.variant_id === null || row.variant_id === undefined ? null : String(row.variant_id),
+  variantTitle: row.variant_title ?? null,
+  name: row.name,
+  image: row.image,
+  unitsSold: Number(row.units),
+  revenue: Number(row.revenue),
+});

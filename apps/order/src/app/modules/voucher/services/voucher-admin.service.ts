@@ -1,6 +1,6 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { ERROR_CODE } from '@common/constants/enum/error-code.enum';
-import { CreateVoucherDto, UpdateVoucherDto } from '@common/interfaces/gateway/voucher/voucher.dto';
+import { CreateVoucherDto } from '@common/interfaces/gateway/voucher/voucher.dto';
 import {
   VoucherAdminDeleteTcpResponse,
   VoucherAdminListTcpRequest,
@@ -12,9 +12,13 @@ import { rpcError } from '@common/utils/rpc.util';
 import { Voucher } from '../entities/voucher.entity';
 import { toVoucherDto } from '../mappers/voucher.mapper';
 import { VoucherRepository } from '../repositories/voucher.repository';
-import { validateVoucherDefinition } from '../utils/voucher.util';
+import { validateVoucherDefinition, VoucherChanges, VoucherPatch, voucherPatchOf } from '../utils/voucher.util';
 
-/** Quản trị voucher (mục 6.9 của thiết kế): mã viết hoa và duy nhất, xoá là ngừng kích hoạt. */
+/**
+ * Quản trị voucher (mục 6.9 của thiết kế): mã viết hoa và duy nhất, xoá là ngừng kích hoạt.
+ * Sửa và xoá chỉ ghi đúng các cột quản trị viên đổi (`UPDATE ... SET <cột đổi>`), không `save(entity)`: save ghi lại cả
+ * `used_count` đọc từ trước, xoá mất lượt dùng mà đơn hàng vừa tăng trong lúc đó.
+ */
 @Injectable()
 export class VoucherAdminService {
   constructor(private readonly voucherRepository: VoucherRepository) {}
@@ -35,38 +39,45 @@ export class VoucherAdminService {
   }
 
   async create(input: CreateVoucherDto): Promise<VoucherAdminTcpResponse> {
-    const code = input.code.trim().toUpperCase();
+    const patch = this.patchOf({ minOrderValue: 0, usageLimit: 0, perUserLimit: 1, isActive: true, ...input });
+    const code = patch.code ?? '';
     if (await this.voucherRepository.findByCode(code)) {
       throw rpcError(ERROR_CODE.VOUCHER_CODE_EXISTS, HttpStatus.CONFLICT, { code });
     }
 
-    const voucher = this.voucherRepository.create({ code, usedCount: 0 });
-    this.apply(voucher, { minOrderValue: 0, usageLimit: 0, perUserLimit: 1, isActive: true, ...input });
+    // Dòng mới: chưa có đơn nào dùng nên ghi usedCount = 0 bằng save() là đúng.
+    const voucher = this.voucherRepository.create({ maxDiscount: null, description: null, ...patch, usedCount: 0 });
+    this.normalizeAndValidate(voucher, patch);
     return { voucher: toVoucherDto(await this.voucherRepository.save(voucher)) };
   }
 
   async update(request: VoucherAdminUpdateTcpRequest): Promise<VoucherAdminTcpResponse> {
-    const voucher = await this.requireVoucher(request.id);
-    const changes = request.changes ?? {};
+    const current = await this.requireVoucher(request.id);
+    const patch = this.patchOf(request.changes as VoucherChanges);
 
-    if (changes.code !== undefined) {
-      const code = changes.code.trim().toUpperCase();
-      const duplicate = await this.voucherRepository.findByCode(code);
-      if (duplicate && duplicate.id !== voucher.id) {
-        throw rpcError(ERROR_CODE.VOUCHER_CODE_EXISTS, HttpStatus.CONFLICT, { code });
+    if (patch.code !== undefined) {
+      const duplicate = await this.voucherRepository.findByCode(patch.code);
+      if (duplicate && duplicate.id !== current.id) {
+        throw rpcError(ERROR_CODE.VOUCHER_CODE_EXISTS, HttpStatus.CONFLICT, { code: patch.code });
       }
-      voucher.code = code;
     }
 
-    this.apply(voucher, changes);
-    return { voucher: toVoucherDto(await this.voucherRepository.save(voucher)) };
+    // Kiểm trên bản gộp (sửa một trường có thể làm sai quan hệ với trường khác), nhưng chỉ ghi các cột trong patch.
+    const merged = Object.assign(new Voucher(), current, patch);
+    this.normalizeAndValidate(merged, patch);
+    // Đổi sang loại cố định thì trần giảm đang có cũng phải xoá ở database.
+    // Trần gửi kèm một voucher loại cố định cũng bị bỏ (ghi null), như khi tạo.
+    if ('maxDiscount' in patch || merged.maxDiscount !== current.maxDiscount) patch.maxDiscount = merged.maxDiscount;
+
+    if (Object.keys(patch).length > 0) await this.voucherRepository.update(current.id, patch);
+    return { voucher: toVoucherDto(await this.requireVoucher(current.id)) };
   }
 
   /** Không xoá dòng: voucher còn được các đơn cũ tham chiếu. */
   async delete(id: string): Promise<VoucherAdminDeleteTcpResponse> {
     const voucher = await this.requireVoucher(id);
-    voucher.isActive = false;
-    return { deleted: true, voucher: toVoucherDto(await this.voucherRepository.save(voucher)) };
+    await this.voucherRepository.update(voucher.id, { isActive: false });
+    return { deleted: true, voucher: toVoucherDto(await this.requireVoucher(voucher.id)) };
   }
 
   private async requireVoucher(id: string): Promise<Voucher> {
@@ -75,21 +86,18 @@ export class VoucherAdminService {
     return voucher;
   }
 
-  /** Ghi các trường được gửi lên rồi kiểm lại toàn bộ định nghĩa (sửa một trường có thể làm sai quan hệ với trường khác). */
-  private apply(voucher: Voucher, input: UpdateVoucherDto | CreateVoucherDto): void {
-    if (input.name !== undefined) voucher.name = input.name.trim();
-    if (!voucher.name) voucher.name = voucher.code;
-    if (input.description !== undefined) voucher.description = input.description?.trim() || null;
-    if (input.discountType !== undefined) voucher.discountType = input.discountType;
-    if (input.discountValue !== undefined) voucher.discountValue = input.discountValue;
-    if (input.minOrderValue !== undefined) voucher.minOrderValue = input.minOrderValue;
-    if (input.maxDiscount !== undefined) voucher.maxDiscount = input.maxDiscount || null;
-    if (input.startDate !== undefined) voucher.startDate = new Date(input.startDate);
-    if (input.endDate !== undefined) voucher.endDate = new Date(input.endDate);
-    if (input.usageLimit !== undefined) voucher.usageLimit = input.usageLimit;
-    if (input.perUserLimit !== undefined) voucher.perUserLimit = input.perUserLimit;
-    if (input.isActive !== undefined) voucher.isActive = input.isActive;
+  private patchOf(changes: VoucherChanges): VoucherPatch {
+    const result = voucherPatchOf(changes);
+    if ('invalid' in result) {
+      throw rpcError(ERROR_CODE.VALIDATION_ERROR, HttpStatus.BAD_REQUEST, [`${result.invalid} không hợp lệ`]);
+    }
+    return result.patch;
+  }
 
+  /** Tên trống thì lấy theo mã; loại cố định không có trần giảm; rồi kiểm toàn bộ định nghĩa. */
+  private normalizeAndValidate(voucher: Voucher, patch: VoucherPatch): void {
+    if (!voucher.name) voucher.name = voucher.code;
+    if (patch.name !== undefined && !patch.name) patch.name = voucher.name;
     // Mức giảm tối đa chỉ có nghĩa với loại phần trăm.
     if (voucher.discountType === 'fixed') voucher.maxDiscount = null;
 

@@ -2,6 +2,7 @@ import { CartDto, CartItemResponseDto } from '@common/interfaces/gateway/cart/ca
 import { ProductSnapshotTcpResponse } from '@common/interfaces/tcp/contracts/catalog.contract';
 import { effectiveUnitPrice } from '../../checkout/utils/pricing.util';
 import { CartItem } from '../entities/cart-item.entity';
+import { linePricing, pickVariant } from '../utils/cart-variant.util';
 import { CART_STATUS, Cart } from '../entities/cart.entity';
 
 /**
@@ -17,14 +18,23 @@ const toCartItemDto = (
   const product = products?.get(item.productCode);
   // Có kết quả từ catalog mà không thấy mã này nghĩa là sản phẩm đã bị gỡ.
   const removed = products !== null && !product;
-  const isActive = product ? product.isActive : !removed;
+  // Biến thể của dòng (dòng cũ: biến thể mặc định); `undefined` khi catalog không còn biến thể này.
+  const variant = product ? pickVariant(product, item.variantId) : null;
+  const variantGone = variant === undefined;
+  const isActive = product ? product.isActive && !variantGone : !removed;
+  const pricing = product && !variantGone ? linePricing(product, variant ?? null) : null;
   // Cùng hàm giá với tóm tắt thanh toán và đặt hàng, để giá trong giỏ khớp số tiền khách sẽ trả.
-  const effective = product ? effectiveUnitPrice(product, item.quantity, now) : null;
+  const effective = pricing ? effectiveUnitPrice(pricing, item.quantity, now) : null;
   const price = effective?.unitPrice ?? item.priceSnapshot;
   const isFlash = !!effective?.flashSaleItemId;
-  const image = product?.imageUrl ?? item.imageSnapshot;
+  const image = pricing?.imageUrl ?? product?.imageUrl ?? item.imageSnapshot;
   // Không hỏi được catalog thì tạm coi tồn kho bằng số đang có trong giỏ, để giao diện không báo hết hàng oan.
-  const stock = product ? (product.isActive ? product.stockQuantity : 0) : removed ? 0 : item.quantity;
+  const stock = pricing ? (isActive ? pricing.stockQuantity : 0) : product || removed ? 0 : item.quantity;
+  const selectedVariant = variant
+    ? { variant_id: variant.variantId, variant_title: variant.title }
+    : item.variantId
+      ? { variant_id: String(item.variantId), variant_title: item.variantTitleSnapshot ?? '' }
+      : null;
 
   return {
     productId: {
@@ -34,9 +44,9 @@ const toCartItemDto = (
       brand: product?.brand ?? null,
       price,
       sale_price: price,
-      // Dòng flash: giá gạch là giá gốc, không có thì giá thường.
+      // Dòng flash: giá gạch là giá gốc, không có thì giá thường (của biến thể).
       original_price:
-        isFlash && product ? (product.originalPrice ?? product.salePrice) : (product?.originalPrice ?? null),
+        isFlash && pricing ? (pricing.originalPrice ?? pricing.salePrice) : (pricing?.originalPrice ?? null),
       images: image ? [image] : [],
       image_url: image,
       stock,
@@ -46,7 +56,7 @@ const toCartItemDto = (
     priceSnapshot: price,
     productNameSnapshot: product?.name ?? item.nameSnapshot,
     imageSnapshot: image,
-    selectedVariant: null,
+    selectedVariant,
     flash_sale: isFlash,
     flash_sale_limit: effective?.perOrderLimit ?? null,
   };

@@ -15,10 +15,13 @@ export type ShippingZone = 'inner_hcm' | 'nationwide';
 /** Một dòng giỏ đã ghép với giá hiện tại lấy từ catalog. */
 export interface PricingLineInput {
   productCode: string;
+  /** Biến thể của dòng; null khi sản phẩm không có biến thể (dữ liệu cũ). Thiếu = null. */
+  variantId?: string | null;
+  variantTitle?: string | null;
   name: string;
   image: string | null;
   quantity: number;
-  /** Giá bán THƯỜNG hiện tại (kể cả khi dòng hưởng giá flash). */
+  /** Giá bán THƯỜNG hiện tại của biến thể (kể cả khi dòng hưởng giá flash). */
   salePrice: number;
   originalPrice: number | null;
   /** Giá lúc bỏ vào giỏ. */
@@ -30,6 +33,8 @@ export interface PricingLineInput {
 
 export interface PricedLine {
   productId: string;
+  variantId: string | null;
+  variantTitle: string | null;
   name: string;
   image: string | null;
   quantity: number;
@@ -131,6 +136,8 @@ export const priceLines = (lines: PricingLineInput[]): PricedCart => {
     const lineOriginalTotal = originalUnitPrice * line.quantity;
     return {
       productId: line.productCode,
+      variantId: line.variantId ?? null,
+      variantTitle: line.variantTitle ?? null,
       name: line.name,
       image: line.image,
       quantity: line.quantity,

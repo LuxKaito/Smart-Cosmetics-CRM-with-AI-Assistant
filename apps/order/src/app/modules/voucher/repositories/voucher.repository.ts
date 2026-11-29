@@ -5,6 +5,7 @@ import { AdminVoucherListQueryDto, VoucherStatsDto } from '@common/interfaces/ga
 import { CustomerVoucher } from '../entities/customer-voucher.entity';
 import { VoucherRedemption } from '../entities/voucher-redemption.entity';
 import { Voucher } from '../entities/voucher.entity';
+import { VoucherPatch } from '../utils/voucher.util';
 
 /** Các cột quản trị viên được sắp xếp theo (tên trường API -> thuộc tính entity). */
 const SORTABLE: Record<string, keyof Voucher> = {
@@ -197,8 +198,17 @@ export class VoucherRepository {
     };
   }
 
+  /** Chỉ dùng cho voucher MỚI. Sửa voucher đã có dùng `update` để không ghi đè `used_count`. */
   save(voucher: Voucher): Promise<Voucher> {
     return this.repository.save(voucher);
+  }
+
+  /**
+   * `UPDATE vouchers SET <các cột trong patch> WHERE id = ...`. Kiểu `VoucherPatch` không có `usedCount`: số lượt dùng
+   * chỉ đổi qua `incrementUsage` / `decrementUsage` trong transaction của đơn hàng. `patch` không được rỗng.
+   */
+  async update(id: string, patch: VoucherPatch): Promise<void> {
+    await this.repository.update(id, patch);
   }
 
   create(values: Partial<Voucher>): Voucher {

@@ -5,6 +5,7 @@ import { CheckoutSummaryTcpRequest } from '@common/interfaces/tcp/order';
 import { rpcError } from '@common/utils/rpc.util';
 import { Cart } from '../../cart/entities/cart.entity';
 import { CartService } from '../../cart/services/cart.service';
+import { isSellableSnapshot, linePricing, pickVariant } from '../../cart/utils/cart-variant.util';
 import { CatalogGateway } from '../../integration/services/catalog.gateway';
 import { SettingsGateway } from '../../integration/services/settings.gateway';
 import { EvaluatedVoucher, VoucherService } from '../../voucher/services/voucher.service';
@@ -20,8 +21,16 @@ import {
   ShippingQuote,
 } from '../utils/pricing.util';
 
-/** Dòng của tóm tắt thanh toán: bỏ khoá dòng flash (chỉ dùng nội bộ), thêm cờ để frontend gắn nhãn "Flash sale". */
-export const toSummaryItem = ({ flashSaleItemId, ...item }: PricedLine) => ({ ...item, flash_sale: !!flashSaleItemId });
+/**
+ * Dòng của tóm tắt thanh toán: bỏ khoá dòng flash (chỉ dùng nội bộ), thêm cờ để frontend gắn nhãn "Flash sale", biến
+ * thể theo tên trường snake_case của hợp đồng.
+ */
+export const toSummaryItem = ({ flashSaleItemId, variantId, variantTitle, ...item }: PricedLine) => ({
+  ...item,
+  variant_id: variantId,
+  variant_title: variantTitle,
+  flash_sale: !!flashSaleItemId,
+});
 
 /** Kết quả tính tiền của giỏ hiện tại; tóm tắt thanh toán và đặt hàng cùng dùng một kết quả này. */
 export interface CheckoutCalculation {
@@ -53,8 +62,11 @@ export class CheckoutService {
   ) {}
 
   async getSummary(request: CheckoutSummaryTcpRequest, processId?: string): Promise<CheckoutSummaryResponseDto> {
-    const result = await this.calculate(request.customerCode, request, processId);
+    return this.toSummary(await this.calculate(request.customerCode, request, processId));
+  }
 
+  /** Kết quả tính tiền -> tóm tắt thanh toán (cũng là `details.summary` của lỗi PRICE_CHANGED khi đặt hàng). */
+  toSummary(result: CheckoutCalculation): CheckoutSummaryResponseDto {
     return {
       cartId: result.cart.id,
       items: result.priced.items.map(toSummaryItem),
@@ -100,28 +112,45 @@ export class CheckoutService {
           name: item.nameSnapshot,
         });
       }
-      if (product.stockQuantity < item.quantity) {
-        throw rpcError(ERROR_CODE.INSUFFICIENT_STOCK, HttpStatus.BAD_REQUEST, {
+      // Giá, tồn kho, flash theo biến thể của dòng (dòng cũ chưa mang biến thể: biến thể mặc định).
+      const variant = pickVariant(product, item.variantId);
+      if (variant === undefined || (variant && !isSellableSnapshot(variant))) {
+        throw rpcError(ERROR_CODE.VARIANT_INVALID, HttpStatus.BAD_REQUEST, {
+          productId: item.productCode,
+          variantId: item.variantId ?? null,
+          name: item.nameSnapshot,
+        });
+      }
+      const pricing = linePricing(product, variant);
+      if (pricing.stockQuantity < item.quantity) {
+        throw rpcError(ERROR_CODE.OUT_OF_STOCK, HttpStatus.BAD_REQUEST, {
+          productId: item.productCode,
           productCode: item.productCode,
+          variantId: variant?.variantId ?? null,
+          variantTitle: variant?.title ?? null,
           name: product.name,
-          available: product.stockQuantity,
+          available: Math.max(pricing.stockQuantity, 0),
+          requested: item.quantity,
         });
       }
       // Cùng hàm với giỏ hàng; ở đây vượt giới hạn mỗi đơn là lỗi (quy tắc 4), không lặng lẽ tính giá thường.
-      const price = effectiveUnitPrice(product, item.quantity, now);
+      const price = effectiveUnitPrice(pricing, item.quantity, now);
       if (price.limitExceeded) {
         throw rpcError(ERROR_CODE.FLASH_SALE_LIMIT_EXCEEDED, HttpStatus.BAD_REQUEST, {
           productCode: product.code,
+          variantId: variant?.variantId ?? null,
           limit: price.perOrderLimit,
         });
       }
       return {
         productCode: product.code,
+        variantId: variant?.variantId ?? null,
+        variantTitle: variant?.title ?? null,
         name: product.name,
-        image: product.imageUrl,
+        image: pricing.imageUrl,
         quantity: item.quantity,
-        salePrice: product.salePrice,
-        originalPrice: product.originalPrice,
+        salePrice: pricing.salePrice,
+        originalPrice: pricing.originalPrice,
         priceSnapshot: item.priceSnapshot,
         ...(price.flashSaleItemId ? { flashSaleItemId: price.flashSaleItemId, flashPrice: price.unitPrice } : {}),
       };

@@ -1,5 +1,47 @@
 import { ORDER_STATUS, PAYMENT_METHOD } from '@common/constants/enum/order.enum';
-import { averageOf, fillDailySeries, fillMonthlySeries, toMethodStats, toStatusStats } from './statistics.util';
+import {
+  averageOf,
+  fillDailySeries,
+  fillMonthlySeries,
+  toMethodStats,
+  toStatusStats,
+  toTopProduct,
+} from './statistics.util';
+
+describe('toTopProduct', () => {
+  it('mỗi dòng một (sản phẩm, phân loại); dòng đơn cũ chưa ghi phân loại: variantId, variantTitle null', () => {
+    expect(
+      toTopProduct({
+        product_code: 'SP002126',
+        variant_id: '15132',
+        variant_title: '50ml',
+        units: '7',
+        revenue: '2478000',
+        name: 'Sữa chống nắng',
+        image: null,
+      }),
+    ).toEqual({
+      productId: 'SP002126',
+      variantId: '15132',
+      variantTitle: '50ml',
+      name: 'Sữa chống nắng',
+      image: null,
+      unitsSold: 7,
+      revenue: 2478000,
+    });
+    expect(
+      toTopProduct({
+        product_code: 'SP1',
+        variant_id: null,
+        variant_title: null,
+        units: '1',
+        revenue: '1',
+        name: 'A',
+        image: 'a',
+      }),
+    ).toMatchObject({ variantId: null, variantTitle: null });
+  });
+});
 
 describe('fillDailySeries', () => {
   it('đủ mọi ngày trong khoảng, ngày không có đơn là 0, nhãn dd/MM', () => {

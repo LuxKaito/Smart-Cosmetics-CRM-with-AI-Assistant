@@ -10,7 +10,7 @@ import {
   CartTcpResponse,
   CartUpdateItemTcpRequest,
 } from '@common/interfaces/tcp/cart';
-import { ProductSnapshotTcpResponse } from '@common/interfaces/tcp/contracts/catalog.contract';
+import { ProductSnapshotTcpResponse, VariantSnapshot } from '@common/interfaces/tcp/contracts/catalog.contract';
 import { MergeCartTcpRequest, MergeCartTcpResponse } from '@common/interfaces/tcp/contracts/order.contract';
 import { rpcError } from '@common/utils/rpc.util';
 import { runInTransaction } from '../../../common/transaction.util';
@@ -20,6 +20,14 @@ import { CART_STATUS, Cart } from '../entities/cart.entity';
 import { toCartDto } from '../mappers/cart.mapper';
 import { CartRepository } from '../repositories/cart.repository';
 import { isCustomerOwner, mergeQuantity, resolveCartOwner, ResolvedCartOwner } from '../utils/cart-owner.util';
+import {
+  defaultVariantIdOf,
+  findCartLine,
+  isSellableSnapshot,
+  linePricing,
+  pickVariant,
+  requireVariant,
+} from '../utils/cart-variant.util';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -41,19 +49,24 @@ export class CartService {
     return this.view(resolveCartOwner(ownerInput), processId);
   }
 
-  /** Thêm sản phẩm; đã có trong giỏ thì cộng dồn. Tổng số lượng không vượt tồn kho hiện tại. */
+  /**
+   * Thêm một biến thể; đã có trong giỏ thì cộng dồn. Tổng số lượng không vượt tồn kho hiện tại của biến thể. Sản phẩm
+   * nhiều biến thể phải gửi `variantId` (VARIANT_REQUIRED); hai biến thể của cùng sản phẩm là hai dòng.
+   */
   async addItem(request: CartAddItemTcpRequest, processId?: string): Promise<CartTcpResponse> {
     const owner = resolveCartOwner(request.owner);
     const product = await this.requireSellableProduct(request.productCode, processId);
+    const variant = requireVariant(product, request.variantId);
 
     await runInTransaction(this.dataSource, async (manager) => {
       const cart = await this.cartRepository.lockOrCreateActive(owner, this.expiryFor(owner), manager);
-      const existing = await this.cartRepository.findItem(cart.id, product.code, manager);
+      const rows = await this.cartRepository.findProductItems(cart.id, product.code, manager);
+      const existing = findCartLine(rows, variant?.variantId ?? null, defaultVariantIdOf(product));
       const quantity = (existing?.quantity ?? 0) + request.quantity;
-      this.assertWithinStock(product, quantity, existing?.quantity ?? 0);
+      this.assertWithinStock(product, variant, quantity, existing?.quantity ?? 0);
 
       await this.cartRepository.saveItem(
-        { ...existing, cartId: cart.id, ...this.snapshotOf(product), quantity },
+        { ...existing, cartId: cart.id, ...this.snapshotOf(product, variant), quantity },
         manager,
       );
       await this.cartRepository.touch(cart, this.expiryFor(owner), manager);
@@ -62,19 +75,28 @@ export class CartService {
     return this.view(owner, processId);
   }
 
-  /** Đặt lại số lượng của một dòng đã có trong giỏ. */
+  /** Đặt lại số lượng của một dòng đã có trong giỏ (theo sản phẩm + biến thể; bỏ trống biến thể = biến thể mặc định). */
   async updateItem(request: CartUpdateItemTcpRequest, processId?: string): Promise<CartTcpResponse> {
     const owner = resolveCartOwner(request.owner);
     const product = await this.requireSellableProduct(request.productCode, processId);
 
     await runInTransaction(this.dataSource, async (manager) => {
       const cart = await this.cartRepository.lockActive(owner, manager);
-      const existing = cart ? await this.cartRepository.findItem(cart.id, product.code, manager) : null;
+      const rows = cart ? await this.cartRepository.findProductItems(cart.id, product.code, manager) : [];
+      const existing = findCartLine(rows, request.variantId, defaultVariantIdOf(product));
       if (!cart || !existing) throw rpcError(ERROR_CODE.CART_ITEM_NOT_FOUND, HttpStatus.NOT_FOUND);
-      this.assertWithinStock(product, request.quantity, 0);
+      const variant = pickVariant(product, existing.variantId ?? request.variantId);
+      // Biến thể đã xoá hoặc vừa bị tắt "Đang bán": không đổi số lượng được (khách chỉ xoá dòng).
+      if (variant === undefined || (variant && !isSellableSnapshot(variant))) {
+        throw rpcError(ERROR_CODE.VARIANT_INVALID, HttpStatus.BAD_REQUEST, {
+          productId: product.code,
+          variantId: existing.variantId ?? request.variantId ?? null,
+        });
+      }
+      this.assertWithinStock(product, variant, request.quantity, 0);
 
       await this.cartRepository.saveItem(
-        { ...existing, cartId: cart.id, ...this.snapshotOf(product), quantity: request.quantity },
+        { ...existing, cartId: cart.id, ...this.snapshotOf(product, variant), quantity: request.quantity },
         manager,
       );
       await this.cartRepository.touch(cart, this.expiryFor(owner), manager);
@@ -83,14 +105,24 @@ export class CartService {
     return this.view(owner, processId);
   }
 
+  /**
+   * Bỏ một dòng (sản phẩm + biến thể; bỏ trống biến thể = biến thể mặc định, hoặc dòng duy nhất của sản phẩm). Chỉ hỏi
+   * catalog khi cần biết biến thể mặc định, để xoá dòng vẫn được khi catalog không trả lời.
+   */
   async removeItem(request: CartRemoveItemTcpRequest, processId?: string): Promise<CartTcpResponse> {
     const owner = resolveCartOwner(request.owner);
-    const productCode = request.productCode.toUpperCase();
+    const productCode = request.productCode.trim().toUpperCase();
 
     await runInTransaction(this.dataSource, async (manager) => {
       const cart = await this.cartRepository.lockActive(owner, manager);
-      const removed = cart ? await this.cartRepository.deleteItem(cart.id, productCode, manager) : 0;
-      if (!cart || removed === 0) throw rpcError(ERROR_CODE.CART_ITEM_NOT_FOUND, HttpStatus.NOT_FOUND);
+      const rows = cart ? await this.cartRepository.findProductItems(cart.id, productCode, manager) : [];
+      let line = findCartLine(rows, request.variantId, null);
+      if (!line && rows.length > 0) {
+        const product = (await this.currentProducts([productCode], processId))?.get(productCode);
+        line = findCartLine(rows, request.variantId, defaultVariantIdOf(product));
+      }
+      if (!cart || !line) throw rpcError(ERROR_CODE.CART_ITEM_NOT_FOUND, HttpStatus.NOT_FOUND);
+      await this.cartRepository.deleteItemById(line.id, manager);
       await this.cartRepository.touch(cart, this.expiryFor(owner), manager);
     });
 
@@ -142,19 +174,26 @@ export class CartService {
         const product = products?.get(guestItem.productCode);
         // Catalog trả lời mà không có mã này, hoặc sản phẩm đã ngừng bán: bỏ qua dòng.
         if (products && (!product || !product.isActive)) continue;
+        // Giữ biến thể của dòng giỏ tạm (dòng cũ: biến thể mặc định); biến thể đã bị xoá hoặc không bán thì bỏ qua dòng.
+        const variant = product ? pickVariant(product, guestItem.variantId) : null;
+        if (variant === undefined || (variant && !isSellableSnapshot(variant))) continue;
+        const variantId = variant?.variantId ?? guestItem.variantId ?? null;
 
-        const existing = await this.cartRepository.findItem(customerCart.id, guestItem.productCode, manager);
+        const rows = await this.cartRepository.findProductItems(customerCart.id, guestItem.productCode, manager);
+        const existing = findCartLine(rows, variantId, product ? defaultVariantIdOf(product) : null);
         const quantity = mergeQuantity(
           existing?.quantity ?? 0,
           guestItem.quantity,
-          product ? product.stockQuantity : null,
+          product ? linePricing(product, variant).stockQuantity : null,
         );
         if (quantity <= 0) continue;
 
         const snapshot = product
-          ? this.snapshotOf(product)
+          ? this.snapshotOf(product, variant)
           : {
               productCode: guestItem.productCode,
+              variantId,
+              variantTitleSnapshot: guestItem.variantTitleSnapshot ?? null,
               priceSnapshot: guestItem.priceSnapshot,
               nameSnapshot: guestItem.nameSnapshot,
               imageSnapshot: guestItem.imageSnapshot,
@@ -217,22 +256,35 @@ export class CartService {
     return product;
   }
 
-  private assertWithinStock(product: ProductSnapshotTcpResponse, quantity: number, inCart: number): void {
-    if (quantity > product.stockQuantity) {
+  /** Tổng số lượng của dòng không vượt tồn kho hiện tại của biến thể (sản phẩm không có biến thể: của sản phẩm). */
+  private assertWithinStock(
+    product: ProductSnapshotTcpResponse,
+    variant: VariantSnapshot | null,
+    quantity: number,
+    inCart: number,
+  ): void {
+    const available = linePricing(product, variant).stockQuantity;
+    if (quantity > available) {
       throw rpcError(ERROR_CODE.QUANTITY_EXCEEDS_STOCK, HttpStatus.BAD_REQUEST, {
         productCode: product.code,
-        available: product.stockQuantity,
+        productId: product.code,
+        variantId: variant?.variantId ?? null,
+        available,
         inCart,
       });
     }
   }
 
-  private snapshotOf(product: ProductSnapshotTcpResponse) {
+  /** Giá, tên, ảnh chụp lại theo biến thể; dòng được ghi luôn variant_id (dòng cũ null được nâng lên ở đây). */
+  private snapshotOf(product: ProductSnapshotTcpResponse, variant: VariantSnapshot | null) {
+    const pricing = linePricing(product, variant);
     return {
       productCode: product.code,
-      priceSnapshot: product.salePrice,
+      variantId: variant?.variantId ?? null,
+      variantTitleSnapshot: variant?.title ?? null,
+      priceSnapshot: pricing.salePrice,
       nameSnapshot: product.name,
-      imageSnapshot: product.imageUrl,
+      imageSnapshot: pricing.imageUrl,
     };
   }
 

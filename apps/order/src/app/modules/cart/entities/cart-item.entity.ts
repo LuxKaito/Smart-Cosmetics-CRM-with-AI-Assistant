@@ -2,8 +2,15 @@ import { Column, Entity, Index, JoinColumn, ManyToOne } from 'typeorm';
 import { BaseEntity } from '@common/utils/base.entity';
 import { Cart } from './cart.entity';
 
+/**
+ * Một dòng giỏ = một biến thể của một sản phẩm. Chỉ mục duy nhất (cart_id, product_code, variant_id) cho phép hai biến
+ * thể của cùng sản phẩm là hai dòng. Đổi tên chỉ mục (thay `uq_cart_items_cart_product`) để TypeORM synchronize xoá chỉ mục
+ * cũ rồi tạo chỉ mục mới; dòng có sẵn đã duy nhất theo (giỏ, sản phẩm) nên không vi phạm chỉ mục mới. PostgreSQL coi các
+ * NULL là khác nhau: dòng cũ chưa mang biến thể (variant_id null) được CartService coi là dòng của biến thể mặc định và
+ * được ghi variant_id ở lần sửa kế tiếp; `tools/seed/variants-backfill.js` điền nốt (gộp nếu trùng).
+ */
 @Entity({ name: 'cart_items' })
-@Index('uq_cart_items_cart_product', ['cartId', 'productCode'], { unique: true })
+@Index('uq_cart_items_cart_product_variant', ['cartId', 'productCode', 'variantId'], { unique: true })
 export class CartItem extends BaseEntity {
   @Column({ type: 'bigint' })
   cartId: string;
@@ -16,9 +23,13 @@ export class CartItem extends BaseEntity {
   @Column({ type: 'varchar', length: 16 })
   productCode: string;
 
-  /** Để dành cho biến thể sản phẩm; frontend hiện chưa gửi nên luôn null. */
+  /** Biến thể (khoá bên catalog); null ở dòng cũ = biến thể mặc định của sản phẩm. */
   @Column({ type: 'bigint', nullable: true })
   variantId: string | null;
+
+  /** Tên biến thể lúc bỏ vào giỏ ("50ml"), để giỏ vẫn hiện "Phân loại" khi catalog không trả lời. */
+  @Column({ type: 'varchar', length: 255, nullable: true })
+  variantTitleSnapshot: string | null;
 
   @Column({ type: 'int' })
   quantity: number;

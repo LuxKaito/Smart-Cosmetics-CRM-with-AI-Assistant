@@ -71,8 +71,9 @@ export class CartRepository {
     return this.manager(manager).find(CartItem, { where: { cartId }, order: { id: 'ASC' } });
   }
 
-  findItem(cartId: string, productCode: string, manager: EntityManager): Promise<CartItem | null> {
-    return manager.findOne(CartItem, { where: { cartId, productCode } });
+  /** Mọi dòng của một sản phẩm trong giỏ (mỗi biến thể một dòng), theo thứ tự thêm vào. */
+  findProductItems(cartId: string, productCode: string, manager: EntityManager): Promise<CartItem[]> {
+    return manager.find(CartItem, { where: { cartId, productCode }, order: { id: 'ASC' } });
   }
 
   async saveItem(
@@ -82,9 +83,8 @@ export class CartRepository {
     await manager.save(CartItem, manager.create(CartItem, item));
   }
 
-  async deleteItem(cartId: string, productCode: string, manager: EntityManager): Promise<number> {
-    const result = await manager.delete(CartItem, { cartId, productCode });
-    return result.affected ?? 0;
+  async deleteItemById(id: string, manager: EntityManager): Promise<void> {
+    await manager.delete(CartItem, { id });
   }
 
   async deleteItems(cartId: string, manager: EntityManager): Promise<void> {

@@ -3,6 +3,8 @@ import {
   evaluateVoucher,
   getVoucherUnavailableReason,
   validateVoucherDefinition,
+  voucherDateBound,
+  voucherPatchOf,
   VoucherRule,
 } from './voucher.util';
 
@@ -137,5 +139,96 @@ describe('validateVoucherDefinition', () => {
   it('ngày kết thúc không trước ngày bắt đầu', () => {
     expect(validateVoucherDefinition({ ...base, endDate: new Date('2026-10-31') })).toBe('INVALID_VOUCHER_DATE_RANGE');
     expect(validateVoucherDefinition({ ...base, endDate: base.startDate })).toBeNull();
+  });
+});
+
+describe('voucherDateBound (ngày hiệu lực theo giờ Việt Nam, tính cả hai đầu)', () => {
+  it('yyyy-mm-dd: bắt đầu 00:00:00.000 +07:00, kết thúc 23:59:59.999 +07:00', () => {
+    expect(voucherDateBound('2026-12-01', 'start')?.toISOString()).toBe('2026-11-30T17:00:00.000Z');
+    expect(voucherDateBound('2026-12-31', 'end')?.toISOString()).toBe('2026-12-31T16:59:59.999Z');
+  });
+
+  it('ISO đầy đủ có múi giờ (Z hoặc ±hh:mm) giữ nguyên thời điểm', () => {
+    expect(voucherDateBound('2026-12-01T10:30:00.000Z', 'start')?.toISOString()).toBe('2026-12-01T10:30:00.000Z');
+    expect(voucherDateBound('2026-12-01T10:30:00+07:00', 'end')?.toISOString()).toBe('2026-12-01T03:30:00.000Z');
+  });
+
+  it('ISO có giờ nhưng thiếu múi giờ: hiểu là giờ Việt Nam (không phụ thuộc múi giờ của máy chủ)', () => {
+    expect(voucherDateBound('2026-12-01T10:30', 'start')?.toISOString()).toBe('2026-12-01T03:30:00.000Z');
+    expect(voucherDateBound('2026-12-01T10:30:15.250', 'end')?.toISOString()).toBe('2026-12-01T03:30:15.250Z');
+  });
+
+  it('chuỗi sai hoặc ngày không có thật trả null', () => {
+    expect(voucherDateBound('mai', 'start')).toBeNull();
+    expect(voucherDateBound('2026-02-30', 'end')).toBeNull();
+    expect(voucherDateBound('', 'end')).toBeNull();
+  });
+
+  it('một ngày duy nhất (bắt đầu = kết thúc) là hợp lệ và chạy suốt ngày đó', () => {
+    const start = voucherDateBound('2026-12-01', 'start') as Date;
+    const end = voucherDateBound('2026-12-01', 'end') as Date;
+    expect(
+      validateVoucherDefinition({ discountType: 'fixed', discountValue: 1000, startDate: start, endDate: end }),
+    ).toBeNull();
+    // 07:00 sáng ngày cuối (00:00 UTC) vẫn còn hiệu lực: đây là lỗi cũ.
+    expect(
+      getVoucherUnavailableReason(voucher({ startDate: start, endDate: end }), new Date('2026-12-01T00:00:00.000Z')),
+    ).toBeNull();
+    expect(
+      getVoucherUnavailableReason(voucher({ startDate: start, endDate: end }), new Date('2026-12-01T16:59:59.999Z')),
+    ).toBeNull();
+    expect(
+      getVoucherUnavailableReason(voucher({ startDate: start, endDate: end }), new Date('2026-12-01T17:00:00.000Z')),
+    ).toBe('EXPIRED');
+    expect(
+      getVoucherUnavailableReason(voucher({ startDate: start, endDate: end }), new Date('2026-11-30T16:59:59.999Z')),
+    ).toBe('NOT_STARTED');
+  });
+});
+
+describe('voucherPatchOf (các trường quản trị viên được sửa)', () => {
+  it('chỉ lấy trường được gửi; usedCount gửi kèm bị bỏ qua', () => {
+    const changes = { name: '  Ưu đãi  ', usedCount: 0, discountValue: 15 } as unknown as Parameters<
+      typeof voucherPatchOf
+    >[0];
+    expect(voucherPatchOf(changes)).toEqual({ patch: { name: 'Ưu đãi', discountValue: 15 } });
+  });
+
+  it('đổi ngày theo giờ Việt Nam; mã viết hoa', () => {
+    expect(voucherPatchOf({ code: ' sale-12 ', startDate: '2026-12-01', endDate: '2026-12-31' })).toEqual({
+      patch: {
+        code: 'SALE-12',
+        startDate: new Date('2026-11-30T17:00:00.000Z'),
+        endDate: new Date('2026-12-31T16:59:59.999Z'),
+      },
+    });
+  });
+
+  it('maxDiscount, description null: xoá; mô tả rỗng thành null', () => {
+    expect(voucherPatchOf({ maxDiscount: null, description: '   ' })).toEqual({
+      patch: { maxDiscount: null, description: null },
+    });
+    expect(voucherPatchOf({ maxDiscount: 0 })).toEqual({ patch: { maxDiscount: null } });
+  });
+
+  it.each([
+    'code',
+    'name',
+    'discountType',
+    'discountValue',
+    'minOrderValue',
+    'startDate',
+    'endDate',
+    'usageLimit',
+    'perUserLimit',
+    'isActive',
+  ])('%s: null là lỗi (bên gọi TCP bỏ qua BFF cũng không ghi được null)', (field) => {
+    expect(voucherPatchOf({ [field]: null } as unknown as Parameters<typeof voucherPatchOf>[0])).toEqual({
+      invalid: field,
+    });
+  });
+
+  it('ngày sai dạng là lỗi', () => {
+    expect(voucherPatchOf({ endDate: 'mai' })).toEqual({ invalid: 'endDate' });
   });
 });
