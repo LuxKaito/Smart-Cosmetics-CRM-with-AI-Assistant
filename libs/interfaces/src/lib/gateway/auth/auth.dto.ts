@@ -1,6 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
-import { IsEmail, IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
+import { IsBoolean, IsEmail, IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
 import { UserDto } from '../user/user.dto';
 
 const trim = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value);
@@ -23,6 +23,15 @@ export class LoginRequestDto {
   @MinLength(1)
   @MaxLength(128)
   password: string;
+
+  /**
+   * Ghi nhớ đăng nhập: `true` (mặc định, giữ cách cũ) thì cookie có thời hạn theo phiên Keycloak (tối đa 30 ngày, hết nếu
+   * 7 ngày không dùng); `false` thì cookie phiên, đóng trình duyệt là đăng xuất.
+   */
+  @ApiPropertyOptional({ default: true })
+  @IsOptional()
+  @IsBoolean()
+  rememberMe?: boolean;
 }
 
 export class RegisterRequestDto {

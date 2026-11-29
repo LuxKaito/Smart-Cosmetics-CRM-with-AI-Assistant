@@ -16,4 +16,6 @@ export enum CookieNames {
   ACCESS_TOKEN = 'access_token',
   REFRESH_TOKEN = 'refresh_token',
   CART_TOKEN = 'cart_token',
+  /** Đánh dấu người dùng chọn "Ghi nhớ đăng nhập" (giá trị "1"); không chứa bí mật. */
+  AUTH_REMEMBER = 'auth_remember',
 }

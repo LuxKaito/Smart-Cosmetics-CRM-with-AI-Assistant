@@ -81,7 +81,15 @@ import {
 } from '@common/interfaces/tcp/user';
 import { authConfig } from '../auth.config';
 import { ForgotPasswordLimiter } from '../services/forgot-password-limiter.service';
-import { baseCookieOptions, clearAuthCookies, landingPath, setAuthCookies } from '../utils/auth-cookie.util';
+import {
+  baseCookieOptions,
+  clearAuthCookies,
+  googleState,
+  isRememberedSession,
+  landingPath,
+  rememberFromGoogleState,
+  setAuthCookies,
+} from '../utils/auth-cookie.util';
 import { BusinessError, tcpCall } from '../utils/tcp.util';
 
 const { AUTHORIZER, USER, CART } = TCP_REQUEST_MESSAGE;
@@ -275,7 +283,7 @@ export class AuthController {
       processId,
     );
 
-    setAuthCookies(response, session, this.config.COOKIE_SECURE);
+    setAuthCookies(response, session, this.config.COOKIE_SECURE, body.rememberMe ?? true);
     return new ResponseDto<LoginResponseDto>({ data: { user, mergedFromGuest } });
   }
 
@@ -315,7 +323,8 @@ export class AuthController {
       { userId: session.user.id },
       processId,
     );
-    setAuthCookies(response, session, this.config.COOKIE_SECURE);
+    // Giữ đúng lựa chọn "Ghi nhớ đăng nhập" lúc đăng nhập: phiên không ghi nhớ vẫn là cookie phiên sau khi làm mới.
+    setAuthCookies(response, session, this.config.COOKIE_SECURE, isRememberedSession(request.cookies));
     return new ResponseDto<UserResponseDto>({ data: { user } });
   }
 
@@ -375,6 +384,7 @@ export class AuthController {
   async changePassword(
     @Body() body: ChangePasswordRequestDto,
     @UserData() user: AuthorizedUser,
+    @Req() request: Request,
     @Res({ passthrough: true }) response: Response,
     @ProcessId() processId: string,
   ) {
@@ -390,7 +400,8 @@ export class AuthController {
       processId,
     );
 
-    if (result.tokens) setAuthCookies(response, result.tokens, this.config.COOKIE_SECURE);
+    if (result.tokens)
+      setAuthCookies(response, result.tokens, this.config.COOKIE_SECURE, isRememberedSession(request.cookies));
     else clearAuthCookies(response, this.config.COOKIE_SECURE);
     return new ResponseDto<ChangePasswordResponseDto>({
       data: { passwordChanged: result.passwordChanged, refreshTokenRevoked: result.refreshTokenRevoked },
@@ -414,9 +425,14 @@ export class AuthController {
       'Chuyển hướng sang Keycloak để đăng nhập Google; 503 GOOGLE_LOGIN_UNAVAILABLE nếu chưa cấu hình khoá Google',
   })
   @ApiFoundResponse({ description: 'Chuyển hướng tới trang đăng nhập Google của Keycloak' })
-  async google(@Res({ passthrough: true }) response: Response, @ProcessId() processId: string) {
+  async google(
+    @Query('remember') remember: string | undefined,
+    @Res({ passthrough: true }) response: Response,
+    @ProcessId() processId: string,
+  ) {
     // `state` chống giả mạo yêu cầu: callback chỉ được chấp nhận khi mang đúng giá trị trình duyệt này đã nhận.
-    const state = randomBytes(24).toString('base64url');
+    // Hậu tố mang lựa chọn "Ghi nhớ đăng nhập" của trang đăng nhập (`?remember=0` là không ghi nhớ; mặc định ghi nhớ).
+    const state = googleState(randomBytes(24).toString('base64url'), remember !== '0');
     const { url } = await tcpCall<GoogleAuthUrlTcpResponse, GoogleAuthUrlTcpRequest>(
       this.authorizerClient,
       AUTHORIZER.GOOGLE_AUTH_URL,
@@ -486,7 +502,7 @@ export class AuthController {
         processId,
       );
       await this.mergeGuestCart(user.customerCode, request.cookies?.[CookieNames.CART_TOKEN], processId);
-      setAuthCookies(response, session, this.config.COOKIE_SECURE);
+      setAuthCookies(response, session, this.config.COOKIE_SECURE, rememberFromGoogleState(expectedState as string));
       return { url: this.config.FRONTEND_URL + landingPath(user.role), statusCode: HttpStatus.FOUND };
     } catch (error) {
       const code = (error as { code?: string })?.code;
