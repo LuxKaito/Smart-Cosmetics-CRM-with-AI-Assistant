@@ -96,14 +96,14 @@ test('pickProducts: một nhóm hết thì lấy tiếp nhóm còn lại', () =>
   assert.equal(pickProducts(rows).length, 4);
 });
 
-test('toFlashItem: giá flash, suất cố định, tối đa 2 mỗi đơn, thứ tự theo vị trí', () => {
+test('toFlashItem: giá flash, suất cố định nhưng không vượt tồn kho, tối đa 2 mỗi đơn, thứ tự theo vị trí', () => {
   const item = toFlashItem(row('SP000123'), 3);
 
   assert.deepEqual(item, {
     productId: '123',
     productCode: 'SP000123',
     flashPrice: 111_000,
-    quota: quotaFor('SP000123'),
+    quota: Math.min(quotaFor('SP000123'), 10),
     perOrderLimit: 2,
     sortOrder: 3,
   });

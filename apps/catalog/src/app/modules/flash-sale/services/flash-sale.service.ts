@@ -227,6 +227,7 @@ export class FlashSaleService {
         productId: String(item.productId),
         productCode: products.byId.get(String(item.productId))?.code ?? '',
         flashPrice: item.flashPrice,
+        quota: item.quota,
         sold: item.sold,
       }));
       const existingByCode = new Map(existing.map((item) => [item.productCode, item]));
@@ -236,6 +237,15 @@ export class FlashSaleService {
         items,
         products.byCode,
         (item) => existingByCode.get(item.productCode)?.flashPrice !== item.flashPrice,
+        {
+          // Chỉ kiểm tồn kho cho dòng mới hoặc dòng tăng suất: đợt đang chạy mà kho giảm (bán kênh khác) thì sửa tên,
+          // giờ kết thúc vẫn được; phần suất vượt kho tự hết khi giữ hàng không đủ.
+          checked: (item) => {
+            const current = existingByCode.get(item.productCode);
+            return !current || item.quota > current.quota;
+          },
+          soldOf: (item) => existingByCode.get(item.productCode)?.sold ?? 0,
+        },
       );
       await this.assertNoOverlap(manager, items, products.byCode, window, String(sale.id));
 
@@ -325,7 +335,7 @@ export class FlashSaleService {
   ): Promise<{ byCode: Map<string, Product>; byId: Map<string, Product> }> {
     const query = manager
       .createQueryBuilder(Product, 'p')
-      .select(['p.id', 'p.code', 'p.salePrice', 'p.isActive'])
+      .select(['p.id', 'p.code', 'p.salePrice', 'p.isActive', 'p.stockQuantity'])
       .where('p.code IN (:...codes)', { codes });
     if (ids.length > 0) query.orWhere('p.id IN (:...ids)', { ids });
     const products = await query.orderBy('p.id', 'ASC').setLock('pessimistic_read').getMany();

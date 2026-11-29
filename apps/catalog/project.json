@@ -111,6 +111,13 @@
         "command": "node tools/seed/featured-categories.js",
         "cwd": "{workspaceRoot}"
       }
+    },
+    "seed-content-images": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "node tools/seed/content-images-to-r2.js",
+        "cwd": "{workspaceRoot}"
+      }
     }
   }
 }

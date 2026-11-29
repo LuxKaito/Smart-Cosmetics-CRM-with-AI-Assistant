@@ -228,7 +228,8 @@ const readArticles = (file, type) => {
 const seedPosts = async (client, posts, force) => {
   const onConflict = force
     ? `DO UPDATE SET type = EXCLUDED.type, title = EXCLUDED.title, excerpt = EXCLUDED.excerpt, content = EXCLUDED.content,
-         thumbnail_url = EXCLUDED.thumbnail_url, slogan = EXCLUDED.slogan, detail_images = EXCLUDED.detail_images,
+         thumbnail_url = CASE WHEN posts.thumbnail_url LIKE 'http%' AND EXCLUDED.thumbnail_url LIKE '/%'
+                              THEN posts.thumbnail_url ELSE EXCLUDED.thumbnail_url END, slogan = EXCLUDED.slogan, detail_images = EXCLUDED.detail_images,
          status = EXCLUDED.status, published_at = EXCLUDED.published_at, updated_at = now()`
     : 'DO NOTHING';
 
@@ -282,10 +283,11 @@ const seedPolicy = async (client, policy, force) => {
 const seedBanners = async (client, banners, force) => {
   let written = 0;
   for (const banner of banners) {
-    // Bảng banners không có ràng buộc duy nhất, nên tự kiểm tra cặp (vị trí, ảnh) trước khi thêm.
+    // Bảng banners không có ràng buộc duy nhất, nên tự kiểm tra trước khi thêm: cùng vị trí và cùng ảnh, hoặc cùng vị trí
+    // và cùng tiêu đề (ảnh đã được chuyển lên kho ảnh bằng content-images-to-r2.js thì đường dẫn ảnh không còn như tệp seed).
     const existing = await client.query(
-      'SELECT id FROM banners WHERE position = $1 AND image_url = $2 ORDER BY id LIMIT 1',
-      [banner.position, banner.imageUrl],
+      'SELECT id FROM banners WHERE position = $1 AND (image_url = $2 OR title IS NOT DISTINCT FROM $3) ORDER BY id LIMIT 1',
+      [banner.position, banner.imageUrl, banner.title ?? null],
     );
 
     if (existing.rowCount === 0) {

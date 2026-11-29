@@ -20,6 +20,8 @@ export const CATALOG_ERRORS = {
     'Thời gian flash sale không hợp lệ: giờ bắt đầu phải trước giờ kết thúc, dài tối đa 7 ngày và chưa kết thúc.',
   FLASH_SALE_OVERLAP: 'Sản phẩm đã thuộc một chương trình flash sale khác có khung giờ chồng lên.',
   FLASH_SALE_PRICE_INVALID: 'Giá flash phải lớn hơn 0 và thấp hơn giá bán hiện tại của sản phẩm.',
+  FLASH_SALE_QUOTA_EXCEEDS_STOCK:
+    'Số suất flash còn lại vượt số hàng trong kho (sản phẩm hết hàng thì không đưa vào flash sale được).',
   FLASH_SALE_LOCKED:
     'Không thể thay đổi phần này của chương trình flash sale (đang chạy, đã kết thúc hoặc đã bán suất).',
   FLASH_SALE_UNAVAILABLE:

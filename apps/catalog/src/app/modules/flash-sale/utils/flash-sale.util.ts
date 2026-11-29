@@ -122,6 +122,8 @@ export interface FlashSaleProductRef {
   code: string;
   salePrice: number;
   isActive: boolean;
+  /** Số còn bán được (đã trừ phần đang giữ cho đơn). */
+  stockQuantity: number;
 }
 
 /**
@@ -133,6 +135,10 @@ export const checkProducts = (
   items: FlashSaleItemInput[],
   products: Map<string, FlashSaleProductRef>,
   priceChecked: (item: FlashSaleItemInput) => boolean = () => true,
+  stock: { checked: (item: FlashSaleItemInput) => boolean; soldOf: (item: FlashSaleItemInput) => number } = {
+    checked: () => true,
+    soldOf: () => 0,
+  },
 ): void => {
   for (const item of items) {
     const product = products.get(item.productCode);
@@ -148,6 +154,15 @@ export const checkProducts = (
         regularPrice: product.salePrice,
       });
     }
+    // Suất còn lại phải có hàng thật để bán: hết hàng thì không đưa vào đợt, suất không vượt tồn kho.
+    const remaining = item.quota - stock.soldOf(item);
+    if (stock.checked(item) && remaining > Math.max(product.stockQuantity, 0)) {
+      throw rpcError(ERROR_CODE.FLASH_SALE_QUOTA_EXCEEDS_STOCK, HttpStatus.BAD_REQUEST, {
+        productCode: item.productCode,
+        stock: Math.max(product.stockQuantity, 0),
+        remaining,
+      });
+    }
   }
 };
 
@@ -157,6 +172,7 @@ export interface ExistingFlashItem {
   productId: string;
   productCode: string;
   flashPrice: number;
+  quota: number;
   sold: number;
 }
 

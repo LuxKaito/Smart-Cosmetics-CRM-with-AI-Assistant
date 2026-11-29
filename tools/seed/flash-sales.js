@@ -105,7 +105,9 @@ const pickProducts = (rows, count = ITEM_COUNT) => {
 
 /** Dòng flash của một sản phẩm đã chọn. */
 const toFlashItem = (row, sortOrder) => {
-  const quota = quotaFor(row.code);
+  // Suất không vượt số hàng đang có (cùng quy tắc với API quản trị).
+  const stock = Number(row.stock_quantity);
+  const quota = Number.isFinite(stock) && stock > 0 ? Math.min(quotaFor(row.code), stock) : quotaFor(row.code);
   return {
     productId: String(row.id),
     productCode: row.code,
