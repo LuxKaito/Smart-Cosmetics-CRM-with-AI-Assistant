@@ -287,6 +287,14 @@ export class ProductResponseDto {
   @ApiPropertyOptional({ nullable: true })
   shortDescription: string | null;
 
+  @ApiPropertyOptional({
+    nullable: true,
+    description:
+      'Mô tả đầy đủ dạng HTML đã lọc ở backend (h2–h4, p, danh sách, bảng, ảnh https *.hstatic.net); chỉ có ở API ' +
+      'chi tiết sản phẩm; null khi chưa có, lúc đó hiển thị `description` (chữ thường)',
+  })
+  descriptionHtml?: string | null;
+
   @ApiPropertyOptional({ nullable: true })
   ingredients: string | null;
 

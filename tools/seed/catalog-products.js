@@ -12,6 +12,7 @@ const path = require('node:path');
 const ExcelJS = require('exceljs');
 const { Client } = require('pg');
 const { assignCategorySlugs, assignProductSlugs, slugify } = require('./slug-rules');
+const { cleanStoreText } = require('./rebrand');
 
 const ROOT = path.resolve(__dirname, '..', '..');
 const DEFAULT_SEED_DIR = path.resolve(ROOT, '..', 'smart-cosmetics-chatbot', 'data', 'seed');
@@ -79,6 +80,29 @@ const assignCodes = (rows) => {
  * Quản trị đổi danh mục sau đó bằng trang quản trị; quy tắc này chỉ giúp nạp lại dữ liệu mẫu vẫn ra cùng kết quả.
  */
 const CATEGORY_RULES = [{ level: 4, from: 'Mặt Nạ Rửa', to: 'Mặt Nạ Đất Sét', name: /đất sét|clay|\bbùn\b|\bmud\b/i }];
+
+/** Các cột chữ của tệp nguồn có thể nhắc tên cửa hàng nguồn (Lam Thảo Cosmetics). */
+const REBRAND_FIELDS = [
+  'product_name_vn',
+  'product_name_en',
+  'description',
+  'benefits',
+  'highlights',
+  'usage_instructions',
+];
+
+/**
+ * Đổi tên cửa hàng nguồn thành tên cửa hàng này và bỏ thông tin liên hệ của cửa hàng nguồn (hotline, địa chỉ chi nhánh,
+ * lời mời fanpage) trong các cột chữ (`cleanStoreText` ở `rebrand.js`). Chạy SAU `assignCodes`:
+ * mã SP được cấp theo tên gốc giống chatbot, đổi tên trước có thể làm hai tên trùng nhau và lệch mã.
+ */
+const rebrandRow = (row) => {
+  const next = { ...row };
+  for (const field of REBRAND_FIELDS) {
+    if (typeof next[field] === 'string') next[field] = cleanStoreText(next[field]);
+  }
+  return next;
+};
 
 const applyCategoryRules = (products) =>
   products.map((row) => {
@@ -184,7 +208,7 @@ const main = async () => {
   const variantsFile = path.join(seedDir, 'variants.json');
   if (!fs.existsSync(productsFile)) throw new Error(`Không thấy ${productsFile}`);
 
-  const products = applyCategoryRules(assignCodes(await readProducts(productsFile)));
+  const products = applyCategoryRules(assignCodes(await readProducts(productsFile))).map(rebrandRow);
   const variants = fs.existsSync(variantsFile) ? JSON.parse(fs.readFileSync(variantsFile, 'utf8')) : [];
   console.log(`Đọc được ${products.length} sản phẩm, ${variants.length} biến thể từ ${seedDir}`);
 
@@ -399,6 +423,7 @@ module.exports = {
   cleanText,
   importedStats,
   readProducts,
+  rebrandRow,
   slugify,
   DEFAULT_SEED_DIR,
 };

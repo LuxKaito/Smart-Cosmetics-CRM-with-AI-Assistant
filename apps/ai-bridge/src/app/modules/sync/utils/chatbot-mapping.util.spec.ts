@@ -275,6 +275,34 @@ describe('toChatbotProduct', () => {
       is_active: true,
       image_url: null,
       product_url: 'http://localhost:3000/products/SP002289',
+      description: null,
+      usage_instructions: null,
+      benefits: null,
+      highlights: null,
+    });
+  });
+
+  it('chép chữ mô tả sang cột cùng tên của chatbot (mô tả ngắn -> highlights); thiếu hoặc rỗng thì null (giữ nguyên)', () => {
+    expect(
+      toChatbotProduct(
+        {
+          ...event,
+          description: ' Dòng 1\nDòng 2 ',
+          usageInstructions: 'Thoa đều',
+          benefits: 'Cấp ẩm',
+          shortDescription: 'Nổi bật',
+        },
+        FRONTEND,
+      ),
+    ).toMatchObject({
+      description: 'Dòng 1\nDòng 2',
+      usage_instructions: 'Thoa đều',
+      benefits: 'Cấp ẩm',
+      highlights: 'Nổi bật',
+    });
+    expect(toChatbotProduct({ ...event, description: '  ', benefits: null }, FRONTEND)).toMatchObject({
+      description: null,
+      benefits: null,
     });
   });
 

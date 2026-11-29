@@ -67,6 +67,14 @@ export interface ProductUpsertedEvent {
   soldCount: number;
   isActive: boolean;
   imageUrl: string | null;
+  /**
+   * Chữ mô tả của sản phẩm (chatbot trả lời khách và dựng vector từ đây). Trường mới nên bên phát cũ có thể không gửi;
+   * thiếu hoặc null thì chatbot giữ nguyên giá trị đang có. `shortDescription` ứng với cột `highlights` của chatbot.
+   */
+  description?: string | null;
+  usageInstructions?: string | null;
+  benefits?: string | null;
+  shortDescription?: string | null;
 }
 
 export interface OrderEventItem {

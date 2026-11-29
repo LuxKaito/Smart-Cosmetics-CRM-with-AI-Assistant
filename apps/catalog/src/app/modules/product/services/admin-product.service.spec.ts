@@ -43,7 +43,10 @@ describe('AdminProductService.getList: ngưỡng thống kê lấy từ Cài đ�
 
 describe('AdminProductService: slug theo tên sản phẩm', () => {
   /** Transaction giả: `taken` là các slug đã có sản phẩm khác dùng; `current` là sản phẩm đang sửa. */
-  const setup = (taken: string[], current?: { id: string; code: string; name: string; slug: string }) => {
+  const setup = (
+    taken: string[],
+    current?: { id: string; code: string; name: string; slug: string; description?: string | null },
+  ) => {
     const manager = {
       findOne: jest.fn(async (_entity: unknown, options: { where: { code?: string; slug?: string } }) => {
         if (options.where.code) return current ?? null;
@@ -112,5 +115,59 @@ describe('AdminProductService: slug theo tên sản phẩm', () => {
     await service.update({ code: 'SP000005', payload: { name: 'Son Kem Mới', slug: 'son-moi' } });
 
     expect(manager.update).toHaveBeenCalledWith(expect.anything(), '5', expect.objectContaining({ slug: 'son-moi' }));
+  });
+});
+
+describe('AdminProductService.update: mô tả HTML khi quản trị sửa mô tả', () => {
+  const setup = (current: { id: string; code: string; name: string; slug: string; description: string | null }) => {
+    const manager = {
+      findOne: jest.fn(async (_entity: unknown, options: { where: { code?: string } }) =>
+        options.where.code ? current : null,
+      ),
+      update: jest.fn().mockResolvedValue(undefined),
+      find: jest.fn().mockResolvedValue([]),
+      query: jest.fn().mockResolvedValue([]),
+    };
+    const queryRunner = {
+      manager,
+      connect: jest.fn(),
+      startTransaction: jest.fn(),
+      commitTransaction: jest.fn(),
+      rollbackTransaction: jest.fn(),
+      release: jest.fn(),
+    };
+    const index = { chainOf: () => [], slugChainOf: () => [] };
+    const service = new AdminProductService(
+      { createQueryRunner: () => queryRunner } as never,
+      { findByCode: jest.fn().mockResolvedValue({ code: current.code, images: [], skinTypes: [] }) } as never,
+      {} as LookupRepository,
+      { getIndex: jest.fn().mockResolvedValue(index), invalidate: jest.fn() } as unknown as CategoryService,
+      {} as ProductCodeService,
+      { emitUpserted: jest.fn() } as unknown as ProductEventService,
+      {} as SettingsService,
+    );
+    return { service, manager };
+  };
+  const product = { id: '7', code: 'SP000007', name: 'Son Kem', slug: 'son-kem', description: 'Mô tả cũ\nDòng 2' };
+
+  it('mô tả đổi thì xoá description_html trong cùng lần ghi', async () => {
+    const { service, manager } = setup(product);
+
+    await service.update({ code: 'SP000007', payload: { name: 'Son Kem', slug: 'son-kem', description: 'Mô tả mới' } });
+
+    expect(manager.update).toHaveBeenCalledWith(
+      expect.anything(),
+      '7',
+      expect.objectContaining({ description: 'Mô tả mới', descriptionHtml: null }),
+    );
+  });
+
+  it('form gửi lại đúng mô tả đang có (chỉ khác khoảng trắng) hoặc không gửi mô tả thì giữ description_html', async () => {
+    const { service, manager } = setup(product);
+
+    await service.update({ code: 'SP000007', payload: { name: 'Son Kem', description: '  Mô tả cũ \n Dòng 2 ' } });
+    await service.update({ code: 'SP000007', payload: { sale_price: 120000 } });
+
+    for (const call of manager.update.mock.calls) expect(call[2]).not.toHaveProperty('descriptionHtml');
   });
 });

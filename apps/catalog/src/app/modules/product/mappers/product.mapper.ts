@@ -95,6 +95,8 @@ export const toProductResponse = (
     stock: product.stockQuantity,
     soldCount: product.soldCount,
     isActive: product.isActive,
+    // Cột `select: false`, chỉ được nạp ở API chi tiết (xem `ProductRepository`); danh sách không có khoá này.
+    ...(product.descriptionHtml !== undefined ? { descriptionHtml: product.descriptionHtml } : {}),
     // Quan hệ chỉ được nạp ở API chi tiết; API danh sách không trả trường này để phản hồi gọn.
     ...(product.variants
       ? { variants: [...product.variants].sort(byId).map((variant) => toVariantResponse(variant, product)) }

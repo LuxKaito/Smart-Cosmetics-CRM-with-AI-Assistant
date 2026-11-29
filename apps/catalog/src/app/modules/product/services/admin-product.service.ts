@@ -62,6 +62,11 @@ const DIRECT_FIELDS = [
 const validationError = (details: string[]) => rpcError(ERROR_CODE.VALIDATION_ERROR, HttpStatus.BAD_REQUEST, details);
 const normalizeCode = (code: unknown) => (typeof code === 'string' ? code.trim().toUpperCase() : '');
 const insertedId = (result: { identifiers: Record<string, unknown>[] }) => String(result.identifiers[0]['id']);
+/** Hai đoạn chữ giống nhau khi bỏ qua cách gõ dấu (NFC) và khoảng trắng; null / rỗng coi như nhau. */
+const sameText = (a: string | null | undefined, b: string | null | undefined) => {
+  const plain = (value: string | null | undefined) => (value ?? '').normalize('NFC').replace(/\s+/g, ' ').trim();
+  return plain(a) === plain(b);
+};
 
 /** Quản trị sản phẩm (mục 6.9 của tài liệu thiết kế): danh sách, thêm, sửa, ẩn, hiện lại, chỉnh tồn kho. */
 @Injectable()
@@ -184,6 +189,12 @@ export class AdminProductService {
       const patch: Partial<Product> = Object.fromEntries(
         DIRECT_FIELDS.filter((field) => value[field] !== undefined).map((field) => [field, value[field]]),
       );
+
+      // Quản trị sửa mô tả chữ thường: bỏ mô tả HTML (nạp từ trang nguồn) để trang chi tiết hiện đúng chữ vừa sửa.
+      // Form luôn gửi lại mô tả đang có, nên chỉ coi là "sửa" khi chữ khác thật (bỏ qua khác biệt khoảng trắng).
+      if (value.description !== undefined && !sameText(value.description, product.description)) {
+        patch.descriptionHtml = null;
+      }
 
       if (value.brand !== undefined) patch.brandId = await this.resolveBrandId(manager, value.brand);
       const categoryId = await this.resolveCategoryId(manager, value.categoryPath, product.categoryId);

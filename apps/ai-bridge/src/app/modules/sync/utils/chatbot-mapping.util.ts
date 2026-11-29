@@ -227,6 +227,14 @@ export interface ChatbotProductRow {
   image_url: string | null;
   /** Trang sản phẩm của CỬA HÀNG (không phải website nguồn dữ liệu gốc), để thẻ sản phẩm trong chat dẫn về cửa hàng. */
   product_url: string;
+  /**
+   * Chữ mô tả (cùng tên cột của chatbot; `highlights` = mô tả ngắn của catalog). null khi sự kiện không mang hoặc
+   * catalog để trống: giữ nguyên giá trị chatbot đang có, không xoá chữ của dữ liệu gốc.
+   */
+  description: string | null;
+  usage_instructions: string | null;
+  benefits: string | null;
+  highlights: string | null;
 }
 
 /** Bỏ khoảng trắng và dấu / cuối của một địa chỉ gốc ("http://localhost:3000/" -> "http://localhost:3000"). */
@@ -271,6 +279,10 @@ export const toChatbotProduct = (event: ProductUpsertedEvent, frontendUrl: strin
     is_active: event.isActive !== false,
     image_url: text(event.imageUrl),
     product_url: productUrlOf(frontendUrl, event.code, event.slug),
+    description: text(event.description),
+    usage_instructions: text(event.usageInstructions),
+    benefits: text(event.benefits),
+    highlights: text(event.shortDescription),
   };
 };
 

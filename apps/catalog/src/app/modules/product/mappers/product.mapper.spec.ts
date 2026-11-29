@@ -85,6 +85,22 @@ describe('toProductResponse', () => {
   });
 });
 
+describe('toProductResponse: mô tả HTML', () => {
+  it('không trả descriptionHtml khi cột không được nạp (API danh sách, quản trị)', () => {
+    expect(toProductResponse(product(), chain)).not.toHaveProperty('descriptionHtml');
+  });
+
+  it('trả descriptionHtml khi API chi tiết đã nạp cột, kể cả null, và giữ description chữ thường', () => {
+    const html = '<h2>Công dụng</h2><p>Làm sạch</p><p><img src="https://cdn.hstatic.net/files/1/a.webp" alt="" /></p>';
+
+    expect(toProductResponse(product({ descriptionHtml: html }), chain)).toMatchObject({
+      descriptionHtml: html,
+      description: 'Dài',
+    });
+    expect(toProductResponse(product({ descriptionHtml: null }), chain).descriptionHtml).toBeNull();
+  });
+});
+
 describe('toProductResponse: biến thể', () => {
   const variants = [
     {

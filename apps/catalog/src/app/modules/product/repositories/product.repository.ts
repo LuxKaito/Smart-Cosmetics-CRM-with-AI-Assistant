@@ -120,20 +120,34 @@ export class ProductRepository {
     return [products, total];
   }
 
-  /** Một sản phẩm đang bán theo mã (SP000001), kèm biến thể. */
-  findActiveByCode(code: string): Promise<Product | null> {
-    return this.repository.findOne({
+  /** Một sản phẩm đang bán theo mã (SP000001), kèm biến thể và mô tả HTML. */
+  async findActiveByCode(code: string): Promise<Product | null> {
+    const product = await this.repository.findOne({
       where: { code: code.toUpperCase(), isActive: true },
       relations: { ...DETAIL_RELATIONS, variants: true },
     });
+    return this.withDescriptionHtml(product);
   }
 
-  /** Một sản phẩm đang bán theo slug (trang /products/{slug}), kèm biến thể. */
-  findActiveBySlug(slug: string): Promise<Product | null> {
-    return this.repository.findOne({
+  /** Một sản phẩm đang bán theo slug (trang /products/{slug}), kèm biến thể và mô tả HTML. */
+  async findActiveBySlug(slug: string): Promise<Product | null> {
+    const product = await this.repository.findOne({
       where: { slug: slug.toLowerCase(), isActive: true },
       relations: { ...DETAIL_RELATIONS, variants: true },
     });
+    return this.withDescriptionHtml(product);
+  }
+
+  /** Cột `description_html` là `select: false` (chỉ trang chi tiết cần): đọc riêng bằng một câu lệnh nhỏ. */
+  private async withDescriptionHtml(product: Product | null): Promise<Product | null> {
+    if (!product) return null;
+    const row = await this.repository
+      .createQueryBuilder('p')
+      .select('p.descriptionHtml', 'html')
+      .where('p.id = :id', { id: product.id })
+      .getRawOne<{ html: string | null }>();
+    product.descriptionHtml = row?.html ?? null;
+    return product;
   }
 
   /** Sản phẩm theo danh sách mã, kể cả sản phẩm đã ẩn (bên gọi cần biết để báo "ngừng bán"). */

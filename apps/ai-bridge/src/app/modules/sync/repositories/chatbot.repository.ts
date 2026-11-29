@@ -124,7 +124,9 @@ export class ChatbotRepository implements OnModuleDestroy {
    * - CHỈ ĐIỀN KHI CHATBOT CHƯA CÓ: category_group, category, skin_type. Chatbot tự ánh xạ ba cột này khi nạp dữ liệu
    *   (seeding/category_map.py) và dựng đồ thị tri thức từ chúng; catalog suy ra chúng từ cây danh mục theo cách khác,
    *   ghi đè sẽ làm đổi nghĩa phân loại của sản phẩm có sẵn;
-   * - không đụng các cột mô tả dài (thành phần, công dụng, hướng dẫn...) mà sự kiện không mang;
+   * - mô tả, hướng dẫn sử dụng, công dụng, điểm nổi bật (description, usage_instructions, benefits, highlights): ghi đè
+   *   khi sự kiện có giá trị, sự kiện không mang (bên phát cũ) hay catalog để trống thì giữ nguyên;
+   * - không đụng các cột mô tả dài khác (thành phần, ...) mà sự kiện không mang;
    * - category_level_1..4 là bản sao nguyên văn cây danh mục của cửa hàng (chatbot không tự suy ra, không dùng để dựng đồ
    *   thị): sự kiện có mang thì luôn ghi đè, để quản trị đổi danh mục thì hai bên vẫn khớp.
    */
@@ -149,9 +151,10 @@ export class ChatbotRepository implements OnModuleDestroy {
     const result = await this.pool.query<{ inserted: boolean }>(
       `INSERT INTO products AS p (product_id, product_name_vn, product_name_en, brand, origin, category_group, category, skin_type,
                                  sale_price, original_price, stock_quantity, sold_count, is_active, image_url, product_url, discontinued_at,
-                                 category_level_1, category_level_2, category_level_3, category_level_4)
+                                 category_level_1, category_level_2, category_level_3, category_level_4,
+                                 description, usage_instructions, benefits, highlights)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13::boolean, $14, $15, CASE WHEN $13::boolean THEN NULL ELSE now() END,
-               $17, $18, $19, $20)
+               $17, $18, $19, $20, $21, $22, $23, $24)
        ON CONFLICT (product_id) DO UPDATE
          SET product_name_vn = EXCLUDED.product_name_vn,
              product_name_en = COALESCE(EXCLUDED.product_name_en, p.product_name_en),
@@ -171,10 +174,15 @@ export class ChatbotRepository implements OnModuleDestroy {
              category_level_1 = CASE WHEN $16::boolean THEN EXCLUDED.category_level_1 ELSE p.category_level_1 END,
              category_level_2 = CASE WHEN $16::boolean THEN EXCLUDED.category_level_2 ELSE p.category_level_2 END,
              category_level_3 = CASE WHEN $16::boolean THEN EXCLUDED.category_level_3 ELSE p.category_level_3 END,
-             category_level_4 = CASE WHEN $16::boolean THEN EXCLUDED.category_level_4 ELSE p.category_level_4 END
+             category_level_4 = CASE WHEN $16::boolean THEN EXCLUDED.category_level_4 ELSE p.category_level_4 END,
+             description = COALESCE(EXCLUDED.description, p.description),
+             usage_instructions = COALESCE(EXCLUDED.usage_instructions, p.usage_instructions),
+             benefits = COALESCE(EXCLUDED.benefits, p.benefits),
+             highlights = COALESCE(EXCLUDED.highlights, p.highlights)
        WHERE (p.product_name_vn, p.product_name_en, p.brand, p.origin, p.category_group, p.category, p.skin_type,
               p.sale_price, p.original_price, p.stock_quantity, p.sold_count, p.is_active, p.image_url, p.product_url,
-              p.category_level_1, p.category_level_2, p.category_level_3, p.category_level_4)
+              p.category_level_1, p.category_level_2, p.category_level_3, p.category_level_4,
+              p.description, p.usage_instructions, p.benefits, p.highlights)
          IS DISTINCT FROM
              (EXCLUDED.product_name_vn, COALESCE(EXCLUDED.product_name_en, p.product_name_en), COALESCE(EXCLUDED.brand, p.brand),
               COALESCE(EXCLUDED.origin, p.origin), COALESCE(p.category_group, EXCLUDED.category_group),
@@ -184,7 +192,9 @@ export class ChatbotRepository implements OnModuleDestroy {
               CASE WHEN $16::boolean THEN EXCLUDED.category_level_1 ELSE p.category_level_1 END,
               CASE WHEN $16::boolean THEN EXCLUDED.category_level_2 ELSE p.category_level_2 END,
               CASE WHEN $16::boolean THEN EXCLUDED.category_level_3 ELSE p.category_level_3 END,
-              CASE WHEN $16::boolean THEN EXCLUDED.category_level_4 ELSE p.category_level_4 END)
+              CASE WHEN $16::boolean THEN EXCLUDED.category_level_4 ELSE p.category_level_4 END,
+              COALESCE(EXCLUDED.description, p.description), COALESCE(EXCLUDED.usage_instructions, p.usage_instructions),
+              COALESCE(EXCLUDED.benefits, p.benefits), COALESCE(EXCLUDED.highlights, p.highlights))
        RETURNING (xmax = 0) AS inserted`,
       [
         row.product_id,
@@ -204,6 +214,10 @@ export class ChatbotRepository implements OnModuleDestroy {
         row.product_url,
         row.category_levels !== undefined,
         ...(row.category_levels ?? [null, null, null, null]),
+        row.description,
+        row.usage_instructions,
+        row.benefits,
+        row.highlights,
       ],
     );
     if (result.rowCount === 0) return 'unchanged';

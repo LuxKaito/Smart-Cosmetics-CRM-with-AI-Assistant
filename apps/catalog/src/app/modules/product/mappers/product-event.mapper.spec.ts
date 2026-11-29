@@ -16,6 +16,10 @@ const product = (over: Partial<Product> = {}): Product =>
     reservedQuantity: 3,
     soldCount: 4,
     isActive: true,
+    description: 'Mô tả dài',
+    usageInstructions: 'Dùng cọ',
+    benefits: 'Bắt sáng',
+    shortDescription: 'Mô tả ngắn',
     skinTypes: [
       { id: 1, name: 'Da dầu/Hỗn hợp dầu' },
       { id: 2, name: 'Da nhạy cảm' },
@@ -48,6 +52,10 @@ describe('toProductUpsertedEvent', () => {
       soldCount: 4,
       isActive: true,
       imageUrl: 'https://cdn/1.png',
+      description: 'Mô tả dài',
+      usageInstructions: 'Dùng cọ',
+      benefits: 'Bắt sáng',
+      shortDescription: 'Mô tả ngắn',
     });
   });
 

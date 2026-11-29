@@ -28,5 +28,9 @@ export const toProductUpsertedEvent = (product: Product, categoryChain: string[]
     soldCount: product.soldCount,
     isActive: product.isActive,
     imageUrl: primaryImageUrl(product),
+    description: product.description,
+    usageInstructions: product.usageInstructions,
+    benefits: product.benefits,
+    shortDescription: product.shortDescription,
   };
 };

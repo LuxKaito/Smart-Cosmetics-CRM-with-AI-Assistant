@@ -100,6 +100,14 @@ export class Product extends BaseEntity {
   @Column({ type: 'text', nullable: true })
   description: string | null;
 
+  /**
+   * Mô tả đầy đủ dạng HTML đã lọc (chữ xen ảnh minh hoạ), nạp bằng `tools/seed/description-html.js`; null khi chưa có.
+   * Chỉ trang chi tiết dùng, nên `select: false`: danh sách, sự kiện sản phẩm, form quản trị không đọc (và sửa sản phẩm
+   * không đụng tới) cột này; `ProductRepository` nạp riêng cho API chi tiết.
+   */
+  @Column({ type: 'text', nullable: true, select: false })
+  descriptionHtml?: string | null;
+
   @Column({ type: 'text', nullable: true })
   ingredients: string | null;
 
