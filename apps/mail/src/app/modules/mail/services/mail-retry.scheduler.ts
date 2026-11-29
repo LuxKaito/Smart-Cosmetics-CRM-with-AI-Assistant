@@ -2,7 +2,7 @@ import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/commo
 import { ConfigService } from '@nestjs/config';
 import { describeError, MailEventsService } from './mail-events.service';
 import { MailRetryEntry, MailRetryStore } from './mail-retry.store';
-import { retryDelayMs } from '../utils/mail-retry.util';
+import { isLinkExpired, redactSecretLinks, retryDelayMs } from '../utils/mail-retry.util';
 
 /** Mỗi lượt lấy tối đa chừng này thư, để một đợt SMTP hỏng lâu không dồn cả hàng đợi vào một lượt. */
 const BATCH_SIZE = 20;
@@ -25,7 +25,7 @@ export class MailRetryScheduler implements OnModuleInit, OnModuleDestroy {
   private readonly pollMs: number;
   private timer: NodeJS.Timeout | null = null;
   private running: Promise<void> | null = null;
-  readonly stats = { retried: 0, recovered: 0, rescheduled: 0, dead: 0 };
+  readonly stats = { retried: 0, recovered: 0, rescheduled: 0, dead: 0, expired: 0 };
 
   constructor(
     private readonly mailEvents: MailEventsService,
@@ -67,6 +67,20 @@ export class MailRetryScheduler implements OnModuleInit, OnModuleDestroy {
   }
 
   private async retryOne(entry: MailRetryEntry): Promise<void> {
+    if (isLinkExpired(entry.payload, Date.now())) {
+      // Liên kết (đặt lại mật khẩu) đã hết hạn: không gửi nữa, ghi vào danh sách thư không gửi được (đã bỏ liên kết).
+      try {
+        await this.store.markDead(redactSecretLinks({ ...entry, lastError: `liên kết hết hạn; ${entry.lastError}` }));
+        this.stats.expired += 1;
+        this.logger.error(
+          `mail_retry_expired topic=${entry.topic} key=${entry.id} attempts=${entry.attempts} ` +
+            `firstFailedAt=${entry.firstFailedAt} ${JSON.stringify(this.stats)}`,
+        );
+      } catch (error) {
+        this.logger.warn(`${entry.id}: không cập nhật được hàng đợi gửi lại: ${describeError(error)}`);
+      }
+      return;
+    }
     this.stats.retried += 1;
     const result = await this.mailEvents.redeliver(entry);
     try {
@@ -85,7 +99,7 @@ export class MailRetryScheduler implements OnModuleInit, OnModuleDestroy {
         lastError: result.error ?? entry.lastError,
       };
       if (failed.attempts >= this.maxAttempts) {
-        await this.store.markDead(failed);
+        await this.store.markDead(redactSecretLinks(failed));
         this.stats.dead += 1;
         this.logger.error(
           `mail_retry_dead topic=${entry.topic} key=${entry.id} attempts=${failed.attempts} ` +

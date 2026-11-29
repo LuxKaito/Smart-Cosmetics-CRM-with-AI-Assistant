@@ -3,6 +3,7 @@ import type { ConfigType } from '@nestjs/config';
 import { createClient } from '@keyv/redis';
 import { REDIS_NAMESPACE, redisConfig, RedisConfiguration } from '@common/configuration/redis.config';
 import { MailRetryEntry, MailRetryStore } from './mail-retry.store';
+import { redactSecretLinks } from '../utils/mail-retry.util';
 
 /** ZSET: thành viên = id thư, điểm = thời điểm tới hạn (ms). */
 const QUEUE_KEY = `${REDIS_NAMESPACE}:mail:retry:queue`;
@@ -111,7 +112,8 @@ export class RedisMailRetryStore extends MailRetryStore implements OnModuleInit,
   }
 
   async markDead(entry: MailRetryEntry): Promise<void> {
-    const dead = JSON.stringify({ ...entry, deadAt: new Date().toISOString() });
+    // Danh sách thư không gửi được giữ lâu dài: không bao giờ lưu liên kết có mã bí mật (xác thực, đặt lại mật khẩu).
+    const dead = JSON.stringify({ ...redactSecretLinks(entry), deadAt: new Date().toISOString() });
     await this.run(MARK_DEAD, [QUEUE_KEY, ENTRY_PREFIX + entry.id, DEAD_KEY], [entry.id, dead]);
   }
 }

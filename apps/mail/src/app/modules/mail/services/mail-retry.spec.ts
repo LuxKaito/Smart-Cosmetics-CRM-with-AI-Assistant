@@ -2,7 +2,7 @@ import { ConfigService } from '@nestjs/config';
 import { KAFKA_TOPIC } from '@common/constants/enum/kafka.enum';
 import { OrderEvent } from '@common/interfaces/queue/events.interface';
 import { buildOrderPaidMail, MailMessage } from '../utils/mail-content.util';
-import { retryDelayMs } from '../utils/mail-retry.util';
+import { isLinkExpired, redactSecretLinks, retryDelayMs } from '../utils/mail-retry.util';
 import { MailDedupService } from './mail-dedup.service';
 import { MailEventsService } from './mail-events.service';
 import { MailRetryEntry, MailRetryStore } from './mail-retry.store';
@@ -196,5 +196,49 @@ describe('MailRetryScheduler', () => {
     advance(BASE_MS);
     await Promise.all([scheduler.runOnce(), scheduler.runOnce()]);
     expect(sender.send).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('liên kết có mã bí mật trong hàng đợi gửi lại', () => {
+  const reset = (expiresAt: string): MailRetryEntry => ({
+    id: 'password-reset-requested:abc',
+    topic: KAFKA_TOPIC.PASSWORD_RESET_REQUESTED,
+    payload: { email: 'a@example.test', name: 'A', resetUrl: 'http://x/reset-password?token=SECRET', expiresAt },
+    attempts: 1,
+    lastError: 'ECONNREFUSED',
+    firstFailedAt: '2026-12-01T03:00:00.000Z',
+  });
+
+  it('redactSecretLinks bỏ liên kết xác thực / đặt lại mật khẩu, giữ người nhận', () => {
+    const redacted = redactSecretLinks(reset('2026-12-01T03:30:00.000Z'));
+    expect(JSON.stringify(redacted)).not.toContain('SECRET');
+    expect(redacted.payload).toMatchObject({ email: 'a@example.test', resetUrl: '[đã xoá]' });
+    expect(redactSecretLinks({ payload: { verifyUrl: null } }).payload).toEqual({ verifyUrl: null });
+  });
+
+  it('isLinkExpired chỉ đúng khi expiresAt đã qua', () => {
+    const now = Date.parse('2026-12-01T03:30:00.000Z');
+    expect(isLinkExpired({ expiresAt: '2026-12-01T03:30:00.000Z' }, now)).toBe(true);
+    expect(isLinkExpired({ expiresAt: '2026-12-01T03:31:00.000Z' }, now)).toBe(false);
+    expect(isLinkExpired({ orderCode: 'DH1' }, now)).toBe(false);
+  });
+
+  it('thư đặt lại mật khẩu đã hết hạn: không gửi lại, vào danh sách "chết" không còn liên kết', async () => {
+    const { scheduler, store, sender, now } = setup();
+    await store.enqueue(reset(new Date(now() - 1).toISOString()), now());
+    await scheduler.runOnce();
+    expect(sender.send).not.toHaveBeenCalled();
+    expect(store.entries.size).toBe(0);
+    expect(JSON.stringify(store.dead.get('password-reset-requested:abc'))).not.toContain('SECRET');
+    expect(scheduler.stats.expired).toBe(1);
+  });
+
+  it('hết số lần thử: bản lưu trong danh sách "chết" không còn liên kết', async () => {
+    const { scheduler, store, sender, now } = setup();
+    sender.send.mockRejectedValue(new Error('535 auth failed'));
+    await store.enqueue({ ...reset(new Date(now() + 3_600_000).toISOString()), attempts: 3 }, now());
+    await scheduler.runOnce();
+    expect(store.dead.get('password-reset-requested:abc')).toMatchObject({ attempts: 4 });
+    expect(JSON.stringify(store.dead.get('password-reset-requested:abc'))).not.toContain('SECRET');
   });
 });
