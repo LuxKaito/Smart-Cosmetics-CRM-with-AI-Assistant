@@ -1,6 +1,6 @@
 import { ORDER_STATUS, PAYMENT_METHOD, PAYMENT_STATUS } from '@common/constants/enum/order.enum';
 import { Order } from '../entities/order.entity';
-import { toOrderEvent } from './order.mapper';
+import { toInvoiceRequest, toOrderDto, toOrderEvent } from './order.mapper';
 
 const orderOf = (overrides: Partial<Order> = {}): Order =>
   ({
@@ -54,5 +54,45 @@ describe('toOrderEvent', () => {
   it('đơn không phải hoàn tiền (hoặc cột chưa có giá trị) thì refundRequired = false', () => {
     expect(toOrderEvent(orderOf({ refundRequired: false })).refundRequired).toBe(false);
     expect(toOrderEvent(orderOf({ refundRequired: undefined })).refundRequired).toBe(false);
+  });
+});
+
+describe('biến thể trên đơn', () => {
+  const withVariant = orderOf({
+    items: [
+      {
+        productCode: 'SP002126',
+        variantId: '15132',
+        variantTitle: '50ml',
+        nameSnapshot: 'Sữa chống nắng bí đao',
+        imageSnapshot: null,
+        quantity: 1,
+        unitPrice: 354000,
+        originalUnitPrice: 395000,
+        lineTotal: 354000,
+        flashSaleItemId: null,
+      },
+    ],
+    updatedAt: new Date('2026-11-26T17:30:00.000Z'),
+  } as never);
+
+  it('đơn (khách, nhân viên) mang variant_id, variant_title của dòng', () => {
+    expect(toOrderDto(withVariant).items[0]).toMatchObject({
+      productId: 'SP002126',
+      variant_id: '15132',
+      variant_title: '50ml',
+      priceSnapshot: 354000,
+    });
+  });
+
+  it('đơn cũ (trước khi có biến thể) vẫn map được: variant_id, variant_title = null', () => {
+    const dto = toOrderDto(orderOf({ updatedAt: new Date() } as never));
+    expect(dto.items[0]).toMatchObject({ productId: 'SP000001', variant_id: null, variant_title: null });
+  });
+
+  it('sự kiện đơn và hoá đơn PDF mang tên biến thể', () => {
+    expect(toOrderEvent(withVariant).items[0]).toMatchObject({ variantId: '15132', variantTitle: '50ml' });
+    const shop = { name: 'Shop', address: 'A', hotline: '1', email: 'a@b.c', websiteUrl: 'https://x' };
+    expect(toInvoiceRequest(withVariant, shop as never).items[0]).toMatchObject({ variantTitle: '50ml' });
   });
 });

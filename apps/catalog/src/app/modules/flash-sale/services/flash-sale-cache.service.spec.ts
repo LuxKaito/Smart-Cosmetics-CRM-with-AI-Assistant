@@ -8,6 +8,7 @@ const HOUR = 60 * 60 * 1000;
 const entry = (overrides: Partial<FlashEntry> = {}): FlashEntry => ({
   itemId: '12',
   productId: '7',
+  variantId: null,
   saleCode: 'FS-1',
   flashPrice: 99_000,
   quota: 100,

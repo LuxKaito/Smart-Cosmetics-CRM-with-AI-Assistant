@@ -1,9 +1,16 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { In, LessThanOrEqual, Repository } from 'typeorm';
+import { In, Repository } from 'typeorm';
 import { Product } from '../entities/product.entity';
 import { FilterCountRow, PriceRangeRow } from '../utils/product-filters.util';
 import { nameRankPattern, PRODUCT_SORT_EXPRESSIONS, ProductSort } from '../utils/product-query.util';
+import {
+  LOW_STOCK_VARIANTS_SQL,
+  LowStockVariantRow,
+  StockState,
+  stockStateCondition,
+  VARIANT_STOCK_STATS_SQL,
+} from '../utils/stock-alert.util';
 
 export interface ProductFilter {
   /** Chỉ lấy sản phẩm thuộc các danh mục này. Mảng rỗng nghĩa là không có danh mục nào khớp -> không có sản phẩm. */
@@ -14,6 +21,10 @@ export interface ProductFilter {
   minPrice?: number;
   maxPrice?: number;
   inStock?: boolean;
+  /** Trang quản trị: chỉ sản phẩm có ít nhất một phân loại đang bán sắp hết (`low`) / đã hết (`out`). */
+  stockState?: StockState;
+  /** Ngưỡng "sắp hết" của `stockState: 'low'` (`inventory.lowStockThreshold`). */
+  lowStockThreshold?: number;
   /** true: chỉ sản phẩm đang bán (API công khai); false: chỉ sản phẩm đã ẩn; bỏ trống: tất cả (trang quản trị). */
   isActive?: boolean;
   /** Từ khoá đã bỏ dấu và viết thường (xem `searchTerms`). Sản phẩm phải chứa mọi từ. */
@@ -29,12 +40,18 @@ export interface ProductStats {
   total: number;
   active: number;
   hidden: number;
+  /** Số PHÂN LOẠI đang bán còn 1..ngưỡng (stock-alert.util). */
   lowStock: number;
+  /** Số PHÂN LOẠI đang bán đã hết hàng. */
   outOfStock: number;
   bestseller: number;
 }
 
-const DETAIL_RELATIONS = { brand: true, skinTypes: true, images: true } as const;
+/**
+ * Quan hệ nạp kèm mọi sản phẩm trả ra ngoài. Biến thể luôn nạp: giá theo biến thể (price_min / price_max, biến thể mặc
+ * định, giá flash của biến thể được gắn suất) cần chúng ở cả danh sách; API danh sách bỏ mảng biến thể khi trả lời.
+ */
+const DETAIL_RELATIONS = { brand: true, skinTypes: true, images: true, variants: true } as const;
 
 @Injectable()
 export class ProductRepository {
@@ -81,6 +98,9 @@ export class ProductRepository {
     if (filter.inStock) {
       query.andWhere('p.stockQuantity > 0');
     }
+    if (filter.stockState) {
+      query.andWhere(stockStateCondition(filter.stockState), { lowStockThreshold: filter.lowStockThreshold ?? 0 });
+    }
     filter.terms.forEach((term, index) => {
       query.andWhere(
         `unaccent(lower(concat_ws(' ', p.name, p.nameEn, b.name, p.benefits, p.code, p.sku))) LIKE :term${index}`,
@@ -113,43 +133,64 @@ export class ProductRepository {
     const ids = rows.map((row) => String(row.id));
     if (ids.length === 0) return [[], total];
 
-    const products = await this.repository.find({ where: { id: In(ids) }, relations: DETAIL_RELATIONS });
+    const products = await this.repository.find({
+      where: { id: In(ids) },
+      relations: DETAIL_RELATIONS,
+      // Ảnh x biến thể x loại da trong một câu JOIN sẽ nhân số dòng; nạp từng quan hệ bằng câu riêng.
+      relationLoadStrategy: 'query',
+    });
     const position = new Map(ids.map((id, index) => [id, index]));
     products.sort((a, b) => (position.get(a.id) ?? 0) - (position.get(b.id) ?? 0));
 
     return [products, total];
   }
 
-  /** Một sản phẩm đang bán theo mã (SP000001), kèm biến thể. */
-  findActiveByCode(code: string): Promise<Product | null> {
-    return this.repository.findOne({
+  /** Một sản phẩm đang bán theo mã (SP000001), kèm biến thể và mô tả HTML. */
+  async findActiveByCode(code: string): Promise<Product | null> {
+    const product = await this.repository.findOne({
       where: { code: code.toUpperCase(), isActive: true },
-      relations: { ...DETAIL_RELATIONS, variants: true },
+      relations: DETAIL_RELATIONS,
     });
+    return this.withDescriptionHtml(product);
   }
 
-  /** Một sản phẩm đang bán theo slug (trang /products/{slug}), kèm biến thể. */
-  findActiveBySlug(slug: string): Promise<Product | null> {
-    return this.repository.findOne({
+  /** Một sản phẩm đang bán theo slug (trang /products/{slug}), kèm biến thể và mô tả HTML. */
+  async findActiveBySlug(slug: string): Promise<Product | null> {
+    const product = await this.repository.findOne({
       where: { slug: slug.toLowerCase(), isActive: true },
-      relations: { ...DETAIL_RELATIONS, variants: true },
+      relations: DETAIL_RELATIONS,
     });
+    return this.withDescriptionHtml(product);
+  }
+
+  /** Cột `description_html` là `select: false` (chỉ trang chi tiết cần): đọc riêng bằng một câu lệnh nhỏ. */
+  private async withDescriptionHtml(product: Product | null): Promise<Product | null> {
+    if (!product) return null;
+    const row = await this.repository
+      .createQueryBuilder('p')
+      .select('p.descriptionHtml', 'html')
+      .where('p.id = :id', { id: product.id })
+      .getRawOne<{ html: string | null }>();
+    product.descriptionHtml = row?.html ?? null;
+    return product;
   }
 
   /** Sản phẩm theo danh sách mã, kể cả sản phẩm đã ẩn (bên gọi cần biết để báo "ngừng bán"). */
   findByCodes(codes: string[]): Promise<Product[]> {
     if (codes.length === 0) return Promise.resolve([]);
-    return this.repository.find({ where: { code: In(codes) }, relations: { brand: true, images: true } });
+    return this.repository.find({
+      where: { code: In(codes) },
+      relations: { brand: true, images: true, variants: true },
+      relationLoadStrategy: 'query',
+    });
   }
 
-  /** Sản phẩm đang bán có số còn bán được không quá `threshold`, ít hàng nhất trước; cùng số tồn thì bán chạy hơn trước. */
-  findLowStock(threshold: number, limit: number): Promise<Product[]> {
-    return this.repository.find({
-      where: { isActive: true, stockQuantity: LessThanOrEqual(threshold) },
-      relations: { images: true },
-      order: { stockQuantity: 'ASC', soldCount: 'DESC', id: 'ASC' },
-      take: limit,
-    });
+  /**
+   * Phân loại đang bán của sản phẩm đang bán còn 1..`threshold` (hết hàng tính riêng), ít hàng nhất trước; cùng số tồn
+   * thì sản phẩm bán chạy hơn trước. Mỗi dòng một phân loại.
+   */
+  findLowStock(threshold: number, limit: number): Promise<LowStockVariantRow[]> {
+    return this.repository.query(LOW_STOCK_VARIANTS_SQL, [threshold, limit]);
   }
 
   /** Một sản phẩm theo mã, kể cả đã ẩn (trang quản trị cần để sửa và hiện lại). */
@@ -175,7 +216,7 @@ export class ProductRepository {
   /** Nạp đủ thương hiệu, loại da, ảnh của các sản phẩm theo khoá chính, để dựng sự kiện product-upserted. */
   findByIds(ids: string[]): Promise<Product[]> {
     if (ids.length === 0) return Promise.resolve([]);
-    return this.repository.find({ where: { id: In(ids) }, relations: DETAIL_RELATIONS });
+    return this.repository.find({ where: { id: In(ids) }, relations: DETAIL_RELATIONS, relationLoadStrategy: 'query' });
   }
 
   /**
@@ -225,18 +266,20 @@ export class ProductRepository {
       .select('count(*)', 'total')
       .addSelect('count(*) FILTER (WHERE p.isActive)', 'active')
       .addSelect('count(*) FILTER (WHERE NOT p.isActive)', 'hidden')
-      .addSelect('count(*) FILTER (WHERE p.isActive AND p.stockQuantity BETWEEN 1 AND :low)', 'lowStock')
-      .addSelect('count(*) FILTER (WHERE p.isActive AND p.stockQuantity <= 0)', 'outOfStock')
       .addSelect('count(*) FILTER (WHERE p.isActive AND p.soldCount >= :best)', 'bestseller')
-      .setParameters({ low: lowStockThreshold, best: bestsellerMinSold })
-      .getRawOne<Record<keyof ProductStats, string>>();
+      .setParameters({ best: bestsellerMinSold })
+      .getRawOne<Record<'total' | 'active' | 'hidden' | 'bestseller', string>>();
+    const [variants] = ((await this.repository.query(VARIANT_STOCK_STATS_SQL, [lowStockThreshold])) ?? []) as {
+      low_stock: string;
+      out_of_stock: string;
+    }[];
 
     return {
       total: Number(row?.total ?? 0),
       active: Number(row?.active ?? 0),
       hidden: Number(row?.hidden ?? 0),
-      lowStock: Number(row?.lowStock ?? 0),
-      outOfStock: Number(row?.outOfStock ?? 0),
+      lowStock: Number(variants?.low_stock ?? 0),
+      outOfStock: Number(variants?.out_of_stock ?? 0),
       bestseller: Number(row?.bestseller ?? 0),
     };
   }

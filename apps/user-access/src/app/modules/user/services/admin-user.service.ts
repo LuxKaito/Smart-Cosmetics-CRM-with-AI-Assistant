@@ -21,7 +21,7 @@ import { RoleService } from '../../role/services/role.service';
 import { User } from '../entities/user.entity';
 import { roleNames, toUserDto } from '../mappers/user.mapper';
 import { UserRepository } from '../repositories/user.repository';
-import { AdminAction, adminActionError } from '../utils/admin-rules.util';
+import { AdminAction, adminActionError, blockedAdminError } from '../utils/admin-rules.util';
 import { buildPagination, likePattern, normalizePaging } from '../utils/user-query.util';
 import { AuthorizerClientService } from './authorizer-client.service';
 import { UserService } from './user.service';
@@ -90,9 +90,12 @@ export class AdminUserService {
     const role = ROLE_BY_NAME[input.role];
     if (!role)
       throw rpcError(ERROR_CODE.VALIDATION_ERROR, HttpStatus.BAD_REQUEST, ['Vai trò phải là admin hoặc staff.']);
+    const isBlocked = input.isBlocked === true;
+    // Kiểm trước khi tạo ở Keycloak để không để lại tài khoản Keycloak mồ côi.
+    const blockedAdmin = blockedAdminError(role, isBlocked);
+    if (blockedAdmin) throw rpcError(blockedAdmin, HttpStatus.BAD_REQUEST);
     if (await this.userRepository.findByEmail(email)) throw rpcError(ERROR_CODE.EMAIL_EXISTS, HttpStatus.CONFLICT);
 
-    const isBlocked = input.isBlocked === true;
     const keycloakUserId = await this.authorizer.createUser(
       { email, name: input.name, password: input.password, emailVerified: true, enabled: !isBlocked },
       processId,
@@ -182,6 +185,9 @@ export class AdminUserService {
   /**
    * Khoá hoặc mở tài khoản. Keycloak được đổi trước (tắt tài khoản, đăng xuất mọi phiên, xoá đệm xác thực); nếu sau đó
    * ghi database lỗi thì đổi Keycloak về trạng thái cũ, để hai bên không lệch nhau.
+   *
+   * Ghi database xong thì xoá đệm xác thực LẦN NỮA: lần xoá trong `setEnabled` diễn ra trước khi `is_blocked` đổi, nên
+   * một yêu cầu chen vào giữa hai bước sẽ đọc `is_blocked` cũ từ database và lưu lại vào đệm tới hết hạn đệm.
    */
   async setBlocked(request: AdminSetBlockedTcpRequest, processId?: string): Promise<UserDto> {
     const isBlocked = request.isBlocked === true;
@@ -197,6 +203,9 @@ export class AdminUserService {
       );
       throw error;
     }
+    await this.authorizer.bestEffort('Xoá đệm xác thực sau khi ghi trạng thái khoá', () =>
+      this.authorizer.invalidate(target.keycloakUserId, processId),
+    );
     this.logger.log(`Tài khoản ${target.id} đã được ${isBlocked ? 'khoá' : 'mở khoá'} bởi ${request.actorId}.`);
     return this.userService.getProfile(target.id);
   }
@@ -207,6 +216,8 @@ export class AdminUserService {
     if (!role)
       throw rpcError(ERROR_CODE.VALIDATION_ERROR, HttpStatus.BAD_REQUEST, ['Vai trò phải là admin hoặc staff.']);
     const target = await this.authorize('assign_role', request.actorId, request.targetId);
+    const blockedAdmin = blockedAdminError(role, target.isBlocked === true);
+    if (blockedAdmin) throw rpcError(blockedAdmin, HttpStatus.CONFLICT);
 
     await runInTransaction(this.dataSource, async (manager) => {
       const user = await manager.findOneOrFail(User, { where: { id: target.id }, relations: { roles: true } });

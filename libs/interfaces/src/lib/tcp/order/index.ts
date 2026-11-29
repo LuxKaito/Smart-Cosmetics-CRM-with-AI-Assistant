@@ -31,6 +31,11 @@ export interface OrderCreateTcpRequest {
   paymentMethod: PAYMENT_METHOD;
   note?: string;
   voucherCode?: string;
+  /**
+   * Tổng tiền khách vừa thấy ở tóm tắt thanh toán. Có mà khác tổng máy chủ tính lại thì 409 PRICE_CHANGED kèm tóm tắt
+   * mới (`details.summary`), trước khi giữ hàng. Bỏ trống: không so (client cũ).
+   */
+  expectedTotal?: number;
 }
 export type OrderCreateTcpResponse = CreateOrderResponseDto;
 

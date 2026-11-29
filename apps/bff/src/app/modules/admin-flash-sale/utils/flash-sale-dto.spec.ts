@@ -21,6 +21,20 @@ const body = (items: unknown[] = [{ product_code: 'SP000001', flash_price: 99000
 });
 
 describe('FlashSalePayloadDto', () => {
+  it('nhận variantId (hoặc variant_id) của biến thể được gắn suất; sai dạng thì lỗi', async () => {
+    const ok = await check(
+      FlashSalePayloadDto,
+      body([{ product_code: 'SP002126', variantId: '15132', flash_price: 300000, quota: 5 }]),
+    );
+    expect(ok.fields).toEqual([]);
+    expect(ok.dto.items[0].variantId).toBe('15132');
+    const bad = await check(
+      FlashSalePayloadDto,
+      body([{ product_code: 'SP002126', variantId: 'x', flash_price: 300000, quota: 5 }]),
+    );
+    expect(bad.fields).toEqual(['items.0.variantId']);
+  });
+
   it('thân hợp lệ; per_order_limit bỏ trống được', async () => {
     const { dto, fields } = await check(FlashSalePayloadDto, body());
     expect(fields).toEqual([]);

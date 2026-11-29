@@ -17,6 +17,7 @@ import { ApiCreatedResponse, ApiFoundResponse, ApiOkResponse, ApiOperation, ApiT
 import { randomBytes, timingSafeEqual } from 'crypto';
 import type { Request, Response } from 'express';
 import { firstValueFrom, timeout } from 'rxjs';
+import { clientIp } from '@common/configuration/proxy.util';
 import { TCP_SERVICES } from '@common/configuration/tcp.config';
 import { CookieNames } from '@common/constants/common.constant';
 import { ERROR_CODE } from '@common/constants/enum/error-code.enum';
@@ -81,6 +82,7 @@ import {
 } from '@common/interfaces/tcp/user';
 import { authConfig } from '../auth.config';
 import { ForgotPasswordLimiter } from '../services/forgot-password-limiter.service';
+import { LoginFailureLimiter } from '../services/login-failure-limiter.service';
 import {
   baseCookieOptions,
   clearAuthCookies,
@@ -119,6 +121,7 @@ export class AuthController {
     @Inject(authConfig.KEY) private readonly config: ConfigType<typeof authConfig>,
     private readonly authCache: AuthCacheService,
     private readonly forgotPasswordLimiter: ForgotPasswordLimiter,
+    private readonly loginFailures: LoginFailureLimiter,
   ) {}
 
   /**
@@ -209,7 +212,7 @@ export class AuthController {
     @Req() request: Request,
     @ProcessId() processId: string,
   ) {
-    if (await this.forgotPasswordLimiter.allow(request.ip)) {
+    if (await this.forgotPasswordLimiter.allow(clientIp(request))) {
       void tcpCall<ForgotPasswordTcpResponse, ForgotPasswordTcpRequest>(
         this.userClient,
         USER.FORGOT_PASSWORD,
@@ -254,6 +257,10 @@ export class AuthController {
 
   // ---------- đăng nhập, làm mới phiên, đăng xuất ----------
 
+  /**
+   * Hai lớp giới hạn: theo IP (`@LoginThrottle()`) và theo tài khoản (LoginFailureLimiter: đủ N lần sai thì 429
+   * LOGIN_TEMPORARILY_LOCKED + Retry-After, không gọi Keycloak). Câu trả lời như nhau dù email có tài khoản hay không.
+   */
   @Post('login')
   @HttpCode(HttpStatus.OK)
   @LoginThrottle()
@@ -265,12 +272,28 @@ export class AuthController {
     @Res({ passthrough: true }) response: Response,
     @ProcessId() processId: string,
   ) {
-    const session = await tcpCall<LoginTcpResponse, LoginTcpRequest>(
-      this.authorizerClient,
-      AUTHORIZER.LOGIN,
-      { email: body.email, password: body.password },
-      processId,
-    );
+    const gate = await this.loginFailures.check(body.email);
+    if ('retryAfterSeconds' in gate) {
+      response.setHeader('Retry-After', String(gate.retryAfterSeconds));
+      throw new BusinessError(ERROR_CODE.LOGIN_TEMPORARILY_LOCKED, HttpStatus.TOO_MANY_REQUESTS);
+    }
+
+    let session: LoginTcpResponse;
+    try {
+      session = await tcpCall<LoginTcpResponse, LoginTcpRequest>(
+        this.authorizerClient,
+        AUTHORIZER.LOGIN,
+        { email: body.email, password: body.password },
+        processId,
+      );
+    } catch (error) {
+      // Chỉ sai mật khẩu / không có tài khoản mới tính; tài khoản bị khoá, chưa xác thực, lỗi dịch vụ thì không.
+      if ((error as { code?: string } | null)?.code === ERROR_CODE.INVALID_CREDENTIALS) {
+        await this.loginFailures.recordFailure(body.email);
+      }
+      throw error;
+    }
+    await this.loginFailures.reset(body.email);
     const { user } = await tcpCall<UserTcpResponse, UserIdTcpRequest>(
       this.userClient,
       USER.RECORD_LOGIN,

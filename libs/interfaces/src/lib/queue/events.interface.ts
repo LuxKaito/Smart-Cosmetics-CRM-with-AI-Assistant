@@ -67,10 +67,38 @@ export interface ProductUpsertedEvent {
   soldCount: number;
   isActive: boolean;
   imageUrl: string | null;
+  /**
+   * Chữ mô tả của sản phẩm (chatbot trả lời khách và dựng vector từ đây). Trường mới nên bên phát cũ có thể không gửi;
+   * thiếu hoặc null thì chatbot giữ nguyên giá trị đang có. `shortDescription` ứng với cột `highlights` của chatbot.
+   */
+  description?: string | null;
+  usageInstructions?: string | null;
+  benefits?: string | null;
+  shortDescription?: string | null;
+  /**
+   * Các biến thể (đơn vị bán) theo id tăng dần, giá và tồn kho của riêng từng biến thể; biến thể đầu là mặc định (giá cấp
+   * sản phẩm). Trường mới nên bên phát cũ có thể không gửi: khi đó chatbot giữ nguyên dữ liệu biến thể đang có.
+   */
+  variants?: ProductEventVariant[];
+}
+
+export interface ProductEventVariant {
+  variantId: string;
+  title: string;
+  sku: string | null;
+  salePrice: number;
+  /** null khi không cao hơn giá bán. */
+  originalPrice: number | null;
+  stockQuantity: number;
+  /** Còn bán được: còn hàng và có giá. */
+  available: boolean;
 }
 
 export interface OrderEventItem {
   productCode: string;
+  /** Biến thể đã đặt; thiếu hoặc null với đơn cũ. */
+  variantId?: string | null;
+  variantTitle?: string | null;
   name: string;
   quantity: number;
   unitPrice: number;

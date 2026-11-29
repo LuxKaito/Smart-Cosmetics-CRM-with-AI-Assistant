@@ -27,6 +27,9 @@ export const toOrderDto = (order: Order, withHistory = false): OrderResponseDto 
   user: { _id: order.customerCode, name: order.customerName, email: order.customerEmail, role: 'customer' },
   items: (order.items ?? []).map((item) => ({
     productId: item.productCode,
+    // Đơn đặt trước khi bán theo biến thể không có hai cột này: null.
+    variant_id: item.variantId ?? null,
+    variant_title: item.variantTitle ?? null,
     productNameSnapshot: item.nameSnapshot,
     imageSnapshot: item.imageSnapshot,
     quantity: item.quantity,
@@ -171,6 +174,7 @@ export const toOrderEvent = (
   refundRequired: order.refundRequired === true,
   items: (order.items ?? []).map((item) => ({
     productCode: item.productCode,
+    ...(item.variantId ? { variantId: item.variantId, variantTitle: item.variantTitle ?? null } : {}),
     name: item.nameSnapshot,
     quantity: item.quantity,
     unitPrice: item.unitPrice,
@@ -212,6 +216,7 @@ export const toInvoiceRequest = (
   shipping: { fullName: order.shipFullName, phone: order.shipPhone, address: formatShippingAddress(order) },
   items: (order.items ?? []).map((item) => ({
     name: item.nameSnapshot,
+    variantTitle: item.variantTitle ?? null,
     quantity: item.quantity,
     unitPrice: item.unitPrice,
     lineTotal: item.lineTotal,

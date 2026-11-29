@@ -107,8 +107,12 @@ export class KeycloakHttpService {
     return this.requestTokens({ grant_type: 'authorization_code', code, redirect_uri: redirectUri }, 'code');
   }
 
-  /** Thu hồi phiên của một refresh token. Phiên đã hết hạn hay đã thu hồi cũng coi là xong. */
-  async logout(refreshToken: string): Promise<void> {
+  /**
+   * Thu hồi phiên của một refresh token. Phiên đã hết hạn hay đã thu hồi cũng coi là xong (không ném lỗi).
+   * @returns true khi Keycloak nhận token (2xx): Keycloak đã kiểm chữ ký và client của nó, nên token là thật;
+   *   false khi Keycloak từ chối (400: token sai, hết hạn, đã đăng xuất) hoặc không trả lời
+   */
+  async logout(refreshToken: string): Promise<boolean> {
     try {
       await this.http.post(
         `/realms/${this.config.REALM}/protocol/openid-connect/logout`,
@@ -117,10 +121,12 @@ export class KeycloakHttpService {
           headers: FORM_HEADERS,
         },
       );
+      return true;
     } catch (error) {
       const status = (error as AxiosError).response?.status;
       if (status !== HttpStatus.BAD_REQUEST)
         this.logger.warn(`Không thu hồi được phiên ở Keycloak: HTTP ${status ?? 'không phản hồi'}`);
+      return false;
     }
   }
 

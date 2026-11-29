@@ -35,14 +35,45 @@ export interface ProductSnapshotTcpResponse {
   stockQuantity: number;
   isActive: boolean;
   /**
-   * Flash sale đang chạy của sản phẩm; null khi không có. `salePrice` vẫn là giá bán thường. Catalog luôn gửi trường
-   * này; khai không bắt buộc để các bên chỉ đọc giá thường (và dữ liệu mẫu trong test) không phải đổi.
+   * Flash sale đang chạy của BIẾN THỂ MẶC ĐỊNH; null khi không có. `salePrice` vẫn là giá bán thường. Catalog luôn gửi
+   * trường này; khai không bắt buộc để các bên chỉ đọc giá thường (và dữ liệu mẫu trong test) không phải đổi. Giá theo
+   * biến thể (kể cả flash của biến thể khác) nằm ở `variants[]`.
    */
   flashSale?: FlashSaleSnapshot | null;
+  /** Biến thể mặc định (biến thể đầu tiên theo id): dòng giỏ, đơn cũ không mang biến thể thì hiểu là biến thể này. */
+  defaultVariantId?: string | null;
+  /**
+   * Các biến thể (đơn vị bán) theo id tăng dần. Catalog luôn gửi; khai không bắt buộc để dữ liệu mẫu cũ trong test
+   * không phải đổi. Thiếu hoặc rỗng: sản phẩm bán theo giá và tồn kho cấp sản phẩm (dữ liệu cũ).
+   */
+  variants?: VariantSnapshot[];
+}
+
+/** Một biến thể của sản phẩm cho order: giá, tồn kho, flash đều của riêng biến thể này. */
+export interface VariantSnapshot {
+  variantId: string;
+  title: string;
+  sku: string | null;
+  /** Giá bán thường của biến thể. */
+  salePrice: number;
+  /** Giá gốc; null khi không cao hơn giá bán. */
+  originalPrice: number | null;
+  /** Số còn bán được của biến thể (đã trừ phần đang giữ cho đơn). */
+  stockQuantity: number;
+  /**
+   * "Đang bán" (đã gồm điều kiện giá > 0). false: hàng tặng, tester, mã chưa giá — không thêm vào giỏ, không đặt được
+   * (400 VARIANT_INVALID). Khai không bắt buộc để dữ liệu mẫu cũ trong test không phải đổi; thiếu = xét theo giá.
+   */
+  isSellable?: boolean;
+  imageUrl: string | null;
+  /** Flash sale đang chạy gắn với ĐÚNG biến thể này; null khi không có. */
+  flashSale: FlashSaleSnapshot | null;
 }
 
 export interface StockItem {
   productCode: string;
+  /** Biến thể được giữ hàng; bỏ trống = biến thể mặc định của sản phẩm (đơn, saga cũ). */
+  variantId?: string;
   quantity: number;
   /**
    * Có khi dòng được tính giá flash: catalog trừ suất của dòng flash này trong cùng transaction giữ hàng, không trừ
@@ -52,8 +83,9 @@ export interface StockItem {
 }
 
 /**
- * catalog.stock.reserve. Hết hàng thì lỗi INSUFFICIENT_STOCK với details: { productCode, available }; dòng flash không
- * còn hưởng được giá flash thì FLASH_SALE_UNAVAILABLE (409) với details: { productCode }.
+ * catalog.stock.reserve. Biến thể hết hàng thì lỗi OUT_OF_STOCK với details: { productId, productCode, variantId,
+ * available, requested }; biến thể không thuộc sản phẩm thì VARIANT_INVALID; dòng flash không còn hưởng được giá flash
+ * (hết suất, hết giờ, suất gắn biến thể khác) thì FLASH_SALE_UNAVAILABLE (409) với details: { productCode, variantId }.
  */
 export interface ReserveStockTcpRequest {
   orderCode: string;
@@ -79,10 +111,16 @@ export interface LowStockTcpRequest {
   limit: number;
 }
 
+/** Một PHÂN LOẠI đang bán sắp hết hàng (còn 1..ngưỡng) của sản phẩm đang bán. */
 export interface LowStockProductTcpResponse {
+  /** Mã sản phẩm (SP…). */
   productId: string;
   name: string;
+  /** Ảnh của phân loại, không có thì ảnh đại diện của sản phẩm. */
   image: string | null;
+  variantId: string | null;
+  variantTitle: string | null;
+  /** Số còn bán được của phân loại. */
   stock: number;
   soldCount: number;
 }

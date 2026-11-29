@@ -43,10 +43,11 @@ export class TokenVerifierService {
   }
 
   /**
+   * @param options.allowExpired chỉ dùng khi đăng xuất: vẫn kiểm chữ ký, issuer, client nhưng chấp nhận token đã hết hạn
    * @returns các claim nếu token hợp lệ, null nếu token sai hay hết hạn
    * @throws khi không lấy được khoá công khai (Keycloak không trả lời): đó là lỗi hạ tầng, không phải token sai
    */
-  async verify(token: string): Promise<VerifiedToken | null> {
+  async verify(token: string, options: { allowExpired?: boolean } = {}): Promise<VerifiedToken | null> {
     const decoded = decode(token, { complete: true });
     const kid = decoded?.header?.kid;
     if (!decoded || !kid || decoded.header.alg !== 'RS256') return null;
@@ -62,7 +63,11 @@ export class TokenVerifierService {
 
     let payload: JwtPayload;
     try {
-      payload = verify(token, publicKey, { algorithms: ['RS256'], issuer: this.config.ISSUER }) as JwtPayload;
+      payload = verify(token, publicKey, {
+        algorithms: ['RS256'],
+        issuer: this.config.ISSUER,
+        ignoreExpiration: options.allowExpired === true,
+      }) as JwtPayload;
     } catch {
       return null;
     }

@@ -4,7 +4,8 @@ import { Product } from '../../product/entities/product.entity';
 import { FlashSale } from './flash-sale.entity';
 
 /**
- * Một sản phẩm trong một đợt flash sale (quy tắc 2). `sold` do máy chủ tự đếm: tăng trong transaction giữ hàng,
+ * Một sản phẩm trong một đợt flash sale (quy tắc 2), gắn với MỘT biến thể (`variantId`): chỉ mua đúng biến thể đó mới
+ * được giá flash và trừ suất. Một sản phẩm vẫn chỉ có tối đa một dòng mỗi đợt. `sold` do máy chủ tự đếm: tăng trong transaction giữ hàng,
  * giảm khi trả hàng giữ (đơn huỷ, hết hạn thanh toán), không đổi khi chốt đơn đã giao.
  *
  * Ràng buộc `sold` trong khoảng 0..quota nằm ngay ở database: dù một câu lệnh nào đó viết sai điều kiện thì cũng không
@@ -29,6 +30,14 @@ export class FlashSaleItem extends BaseEntity {
   @ManyToOne(() => Product, { onDelete: 'RESTRICT' })
   @JoinColumn({ name: 'product_id' })
   product: Product;
+
+  /**
+   * Biến thể được gắn suất. Cột thêm sau nên còn null ở dòng cũ cho tới khi chạy `tools/seed/variants-backfill.js`;
+   * null nghĩa là biến thể mặc định (biến thể đầu tiên theo id). Không đặt khoá ngoại: xoá biến thể đang có suất bị chặn
+   * bằng VARIANT_IN_USE, dòng của đợt đã kết thúc giữ nguyên làm dấu vết.
+   */
+  @Column({ type: 'bigint', nullable: true })
+  variantId: string | null;
 
   /** Giá flash, đơn vị đồng; chỉ áp khi còn thấp hơn giá bán thường hiện tại (quy tắc 8). */
   @Column({ type: 'int' })

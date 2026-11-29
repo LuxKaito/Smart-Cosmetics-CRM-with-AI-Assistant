@@ -7,6 +7,13 @@ import { FlashInfoDto, FlashSaleStatus, ProductResponseDto } from '@common/inter
 import { FlashSaleSnapshot } from '@common/interfaces/tcp/contracts/catalog.contract';
 import { primaryImageUrl } from '../../product/mappers/product-snapshot.mapper';
 import { Product } from '../../product/entities/product.entity';
+import {
+  compareIds,
+  defaultVariantOf,
+  sortVariants,
+  variantPriceRange,
+  variantPricing,
+} from '../../product/utils/product-variant.util';
 import { FlashSale } from '../entities/flash-sale.entity';
 import { FlashSaleItem } from '../entities/flash-sale-item.entity';
 import { flashSaleStatus } from '../utils/flash-sale.util';
@@ -15,6 +22,8 @@ import { flashSaleStatus } from '../utils/flash-sale.util';
 export interface FlashEntry {
   itemId: string;
   productId: string;
+  /** Biến thể được gắn suất; null ở dòng cũ = biến thể mặc định của sản phẩm. */
+  variantId: string | null;
   saleCode: string;
   flashPrice: number;
   quota: number;
@@ -40,63 +49,127 @@ export const isFlashApplicable = (entry: FlashEntry | null | undefined, regularP
 
 export const remainingOf = (entry: Pick<FlashEntry, 'quota' | 'sold'>): number => Math.max(0, entry.quota - entry.sold);
 
-/** FlashInfo của hợp đồng (snake_case cho frontend). */
-export const toFlashInfo = (entry: FlashEntry, regularPrice: number, now: Date): FlashInfoDto => ({
+/**
+ * FlashInfo của hợp đồng (snake_case cho frontend).
+ * @param variant biến thể được gắn suất (đã quy dòng cũ về biến thể mặc định); thiếu khi sản phẩm không có biến thể
+ * @param variantStock số còn bán được của biến thể được gắn suất (0 khi biến thể không bán); thiếu = không giới hạn thêm.
+ *   `remaining` = min(quota − sold, variantStock): suất không vượt số hàng thật sự mua được.
+ */
+export const toFlashInfo = (
+  entry: FlashEntry,
+  regularPrice: number,
+  now: Date,
+  variant?: { variant_id: string; variant_title: string } | null,
+  variantStock?: number,
+): FlashInfoDto => ({
   item_id: entry.itemId,
   sale_code: entry.saleCode,
   flash_price: entry.flashPrice,
   regular_price: regularPrice,
   quota: entry.quota,
   sold: Math.min(entry.sold, entry.quota),
-  remaining: remainingOf(entry),
+  remaining: variantStock === undefined ? remainingOf(entry) : Math.min(remainingOf(entry), Math.max(0, variantStock)),
+  ...(variantStock === undefined ? {} : { variant_stock: Math.max(0, variantStock) }),
   per_order_limit: entry.perOrderLimit,
   starts_at: entry.startsAt.toISOString(),
   ends_at: entry.endsAt.toISOString(),
   status: statusOf(entry, now),
+  ...(variant ? { variant_id: variant.variant_id, variant_title: variant.variant_title } : {}),
 });
+
+type VariantDto = NonNullable<ProductResponseDto['variants']>[number];
+
+const byVariantId = (variants: readonly VariantDto[]): VariantDto[] =>
+  [...variants].sort((a, b) => compareIds(a.variant_id, b.variant_id));
+
+/**
+ * Biến thể làm nguồn giá cấp sản phẩm trong DTO, cùng quy tắc với `priceSourceOf`: bán được và còn hàng (`available`)
+ * đầu tiên theo id; hết hàng cả thì bán được đầu tiên; không có biến thể bán được thì biến thể đầu (id nhỏ nhất).
+ */
+const priceSourceIdOf = (variants: readonly VariantDto[]): string | null => {
+  const sorted = byVariantId(variants);
+  const sellable = sorted.filter((variant) => variant.is_sellable !== false && variant.sale_price > 0);
+  return (sellable.find((variant) => variant.available) ?? sellable[0] ?? sorted[0])?.variant_id ?? null;
+};
+
+/** Số còn bán được của biến thể được gắn suất: biến thể không bán = 0; DTO cũ thiếu tồn kho thì không giới hạn thêm. */
+const boundStockOf = (variant: VariantDto): number | undefined => {
+  if (variant.is_sellable === false || !(variant.sale_price > 0)) return 0;
+  return typeof variant.stock_quantity === 'number' ? variant.stock_quantity : undefined;
+};
 
 const discountPercent = (salePrice: number, originalPrice: number): number =>
   originalPrice > salePrice ? Math.round(((originalPrice - salePrice) / originalPrice) * 100) : 0;
 
 /**
  * Gắn flash sale vào một ProductResponse của API CÔNG KHAI (danh sách, chi tiết, đợt hiện tại). Không đặt trong
- * `toProductResponse` vì trang quản trị dùng chung hàm đó và phải luôn thấy giá thường.
+ * `toProductResponse` vì trang quản trị dùng chung hàm đó và phải luôn thấy giá thường. Phản hồi phải còn mảng
+ * `variants` (bên gọi bỏ mảng này sau, ở API danh sách) để biết giá của biến thể được gắn suất.
  *
- * - Không có dòng flash có hiệu lực: `flash_sale` = null, giữ nguyên giá.
- * - Hết suất: gắn `flash_sale` (remaining 0), giữ giá thường.
- * - Còn suất: `sale_price` = giá flash, `original_price` = giá gốc (không có thì giá thường), % giảm tính lại. Biến thể
- *   cũng hiện giá flash: giỏ hàng và đơn tính theo sản phẩm, không theo biến thể.
+ * Suất gắn với MỘT biến thể (`entry.variantId`, null = biến thể id nhỏ nhất); giá flash so với giá của biến thể đó.
+ * - Không có dòng flash có hiệu lực, hoặc biến thể được gắn suất không còn: `flash_sale` = null, giữ nguyên giá.
+ * - Suất còn lại = min(quota − sold, số còn bán được của biến thể; biến thể không bán = 0), báo kèm `variant_stock`.
+ * - Hết suất hoặc biến thể được gắn suất hết hàng: gắn `flash_sale` (remaining 0) ở cấp sản phẩm và ở biến thể, giữ giá
+ *   thường (thẻ hiện "Hết suất" / "Hết hàng", không quảng cáo giá flash).
+ * - Còn suất: biến thể được gắn suất có `sale_price` = giá flash, `original_price` = giá gốc (không có thì giá thường).
+ *   Giá cấp sản phẩm chỉ đổi khi suất gắn với biến thể làm nguồn giá của sản phẩm (bán được và còn hàng đầu tiên theo
+ *   id, `priceSourceOf`; cũng là `default_variant_id`). price_min / price_max tính lại.
  */
 export const applyFlashSale = (
   response: ProductResponseDto,
   entry: FlashEntry | null | undefined,
   now: Date,
 ): ProductResponseDto => {
-  const regularPrice = response.sale_price;
-  if (!entry || !isFlashApplicable(entry, regularPrice, now)) return { ...response, flash_sale: null };
+  const variants = response.variants?.map((variant) => ({ ...variant, flash_sale: null }));
+  const base: ProductResponseDto = { ...response, ...(variants ? { variants } : {}), flash_sale: null };
+  if (!entry) return base;
 
-  const flash_sale = toFlashInfo(entry, regularPrice, now);
-  if (flash_sale.remaining <= 0) return { ...response, flash_sale };
+  // Dòng cũ chưa gắn biến thể thuộc biến thể id nhỏ nhất (`defaultVariantOf`, như lúc trừ suất ở StockService), không
+  // theo `default_variant_id` (biến thể chọn sẵn, đổi theo tồn kho).
+  const boundId = entry.variantId ?? (variants ? (byVariantId(variants)[0]?.variant_id ?? null) : null);
+  const bound = variants && boundId ? variants.find((variant) => variant.variant_id === boundId) : undefined;
+  // Sản phẩm có biến thể mà biến thể được gắn suất đã bị xoá: dòng flash không còn áp dụng.
+  if (variants && variants.length > 0 && !bound) return base;
+
+  const priceSourceId = variants ? priceSourceIdOf(variants) : null;
+  const isPriceSource = !bound || bound.variant_id === priceSourceId;
+  const regularPrice = bound ? bound.sale_price : response.sale_price;
+  if (!isFlashApplicable(entry, regularPrice, now)) return base;
+
+  const stock = bound ? boundStockOf(bound) : typeof response.stock === 'number' ? response.stock : undefined;
+  const flash_sale = toFlashInfo(entry, regularPrice, now, bound ?? null, stock);
+  const hasQuota = flash_sale.remaining > 0;
+  const nextVariants = variants?.map((variant) => {
+    if (variant !== bound) return variant;
+    const variantOriginal = variant.original_price ?? variant.sale_price;
+    return hasQuota
+      ? {
+          ...variant,
+          sale_price: entry.flashPrice,
+          original_price: variantOriginal > entry.flashPrice ? variantOriginal : null,
+          flash_sale,
+        }
+      : { ...variant, flash_sale };
+  });
+  const range = nextVariants
+    ? variantPriceRange(nextVariants, hasQuota && isPriceSource ? entry.flashPrice : response.sale_price)
+    : null;
+  const priced: ProductResponseDto = {
+    ...base,
+    ...(nextVariants ? { variants: nextVariants } : {}),
+    ...(range ? { price_min: range.min, price_max: range.max } : {}),
+    flash_sale,
+  };
+  if (!hasQuota || !isPriceSource) return priced;
 
   const originalPrice = response.original_price ?? regularPrice;
   return {
-    ...response,
+    ...priced,
     sale_price: entry.flashPrice,
     original_price: originalPrice,
     discount_percent: discountPercent(entry.flashPrice, originalPrice),
-    ...(response.variants
-      ? {
-          variants: response.variants.map((variant) => {
-            const variantOriginal = variant.original_price ?? variant.sale_price;
-            return {
-              ...variant,
-              sale_price: entry.flashPrice,
-              original_price: variantOriginal > entry.flashPrice ? variantOriginal : null,
-            };
-          }),
-        }
-      : {}),
-    flash_sale,
+    // Sản phẩm không có biến thể (dữ liệu cũ): một giá duy nhất là giá flash.
+    ...(range ? {} : { price_min: entry.flashPrice, price_max: entry.flashPrice }),
   };
 };
 
@@ -123,6 +196,7 @@ export const toFlashSnapshot = (
 export const toFlashEntry = (item: FlashSaleItem, sale: FlashSale): FlashEntry => ({
   itemId: String(item.id),
   productId: String(item.productId),
+  variantId: item.variantId === null || item.variantId === undefined ? null : String(item.variantId),
   saleCode: sale.code,
   flashPrice: item.flashPrice,
   quota: item.quota,
@@ -168,11 +242,19 @@ export const toAdminDetail = (
   const sorted = [...items].sort((a, b) => a.sortOrder - b.sortOrder || Number(a.id) - Number(b.id));
   const rows: AdminFlashSaleItemDto[] = sorted.map((item) => {
     const product = products.get(String(item.productId));
+    const variants = sortVariants(product?.variants);
+    const variant = item.variantId
+      ? (variants.find((candidate) => String(candidate.id) === String(item.variantId)) ?? null)
+      : defaultVariantOf(variants);
+    const regularPrice = product ? (variant ? variantPricing(variant, product).salePrice : product.salePrice) : 0;
     return {
       product_code: product?.code ?? '',
       name: product?.name ?? '',
       image_url: product ? primaryImageUrl(product) : null,
-      regular_price: product?.salePrice ?? 0,
+      variant_id: variant ? String(variant.id) : item.variantId ? String(item.variantId) : null,
+      variant_title: variant?.title ?? null,
+      variant_stock: variant ? variant.stockQuantity : (product?.stockQuantity ?? 0),
+      regular_price: regularPrice,
       flash_price: item.flashPrice,
       quota: item.quota,
       sold: item.sold,

@@ -1,5 +1,5 @@
 import { rulesOf } from '../testing/fixtures';
-import { daySlots, findFreeSeat, isDateInRange, SeatInterval, startProblemOf } from './slot.util';
+import { daySlots, findFreeSeat, isDateInRange, isSeatFree, SeatInterval, startProblemOf } from './slot.util';
 
 const at = (iso: string) => new Date(iso);
 const vn = (date: string, time: string) => at(`${date}T${time}:00+07:00`);
@@ -39,8 +39,40 @@ describe('findFreeSeat: giờ trống tính theo ghế', () => {
     expect(findFreeSeat(taken, vn(DAY, '10:30'), vn(DAY, '11:15'), 1, 'a-1')).toBe(1);
   });
 
-  it('ghế ngoài 1…consultants (admin vừa bớt phòng tư vấn) không được tính', () => {
-    expect(findFreeSeat([busy(3, DAY, '09:00', '09:30')], vn(DAY, '09:00'), vn(DAY, '09:30'), 1)).toBe(1);
+  it('lịch còn giữ ghế ngoài 1…consultants (admin vừa bớt phòng) vẫn chiếm một phòng: không nhận quá số phòng', () => {
+    // Còn 1 phòng; lịch cũ ở ghế 3 vẫn diễn ra 09:00–09:30 nên không còn chỗ.
+    expect(findFreeSeat([busy(3, DAY, '09:00', '09:30')], vn(DAY, '09:00'), vn(DAY, '09:30'), 1)).toBeNull();
+    // Hết giờ của lịch cũ thì phòng lại trống.
+    expect(findFreeSeat([busy(3, DAY, '09:00', '09:30')], vn(DAY, '09:30'), vn(DAY, '10:00'), 1)).toBe(1);
+  });
+
+  it('lịch ngoài số phòng được xếp vào phòng còn trống, phòng còn lại vẫn nhận lịch', () => {
+    // 2 phòng: ghế 1 bận và lịch cũ ở ghế 4 chiếm phòng 2 → hết chỗ. Chỉ có lịch ghế 4: nó chiếm phòng 1, còn phòng 2.
+    const taken = [busy(1, DAY, '09:00', '10:00'), busy(4, DAY, '09:00', '10:00')];
+    expect(findFreeSeat(taken, vn(DAY, '09:00'), vn(DAY, '09:30'), 2)).toBeNull();
+    expect(findFreeSeat([busy(4, DAY, '09:00', '10:00')], vn(DAY, '09:00'), vn(DAY, '09:30'), 2)).toBe(2);
+  });
+
+  it('lịch ngoài số phòng đang được đổi giờ không tự chặn chính nó', () => {
+    expect(findFreeSeat([busy(3, DAY, '09:00', '09:30', 'old')], vn(DAY, '09:00'), vn(DAY, '09:30'), 1, 'old')).toBe(1);
+  });
+
+  it('đã quá số phòng từ trước (bớt phòng khi đang kín lịch): chặn mọi phòng suốt giờ của lịch thừa', () => {
+    const taken = [busy(1, DAY, '09:00', '09:30'), busy(2, DAY, '09:00', '10:00'), busy(3, DAY, '09:00', '10:00')];
+    // 2 phòng, 3 lịch 09:00–09:30: lịch ghế 3 không xếp được vào đâu nên vẫn chặn tới 10:00.
+    expect(findFreeSeat(taken, vn(DAY, '09:30'), vn(DAY, '10:00'), 2)).toBeNull();
+    expect(findFreeSeat(taken, vn(DAY, '10:00'), vn(DAY, '10:30'), 2)).toBe(1);
+  });
+});
+
+describe('isSeatFree: nhân viên đặt hộ vào đúng phòng', () => {
+  it('phòng trống theo ghế nhưng lịch ngoài số phòng đã chiếm phòng đó: không trống', () => {
+    // 2 phòng, ghế 1 bận, lịch cũ ghế 3 được xếp vào phòng 2.
+    const taken = [busy(1, DAY, '09:00', '10:00'), busy(3, DAY, '09:00', '10:00')];
+    expect(isSeatFree(taken, 2, vn(DAY, '09:00'), vn(DAY, '09:30'), undefined, 2)).toBe(false);
+    expect(isSeatFree([busy(1, DAY, '09:00', '10:00')], 2, vn(DAY, '09:00'), vn(DAY, '09:30'), undefined, 2)).toBe(
+      true,
+    );
   });
 });
 

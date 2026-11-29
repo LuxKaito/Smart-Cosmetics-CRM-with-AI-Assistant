@@ -58,3 +58,6 @@ docs/huong-dan/huong-dan-he-thong.html
 
 # Tệp media lưu tạm khi chạy trên máy (LuxBerry lưu tệp trên Cloudflare R2)
 var/
+
+# Bộ nhớ đệm JSON mô tả sản phẩm tải từ trang nguồn (tools/seed/description-html.js): không commit
+tools/seed/.cache/

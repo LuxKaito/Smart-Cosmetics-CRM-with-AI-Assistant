@@ -13,11 +13,12 @@ export enum RESERVATION_STATUS {
 }
 
 /**
- * Số lượng một đơn đang giữ của một sản phẩm. Ràng buộc duy nhất (order_code, product_id) là thứ bảo đảm
- * một đơn không giữ hai lần cùng một sản phẩm, kể cả khi lời gọi giữ hàng bị gửi lặp.
+ * Số lượng một đơn đang giữ của một biến thể sản phẩm. Ràng buộc duy nhất (order_code, product_id, variant_id) bảo đảm
+ * một đơn không giữ hai lần cùng một biến thể, kể cả khi lời gọi giữ hàng bị gửi lặp (lời gọi lặp còn bị chặn bởi bước
+ * kiểm "đơn đã có bản ghi" trong StockService). Một đơn có hai biến thể của cùng sản phẩm thì có hai dòng.
  */
 @Entity({ name: 'stock_reservations' })
-@Index(['orderCode', 'productId'], { unique: true })
+@Index(['orderCode', 'productId', 'variantId'], { unique: true })
 // Tra "khách này đã nhận sản phẩm này chưa" khi nhận đánh giá.
 @Index(['customerCode', 'productId', 'status'])
 export class StockReservation extends BaseEntity {
@@ -28,6 +29,13 @@ export class StockReservation extends BaseEntity {
   @ManyToOne(() => Product, { onDelete: 'RESTRICT' })
   @JoinColumn({ name: 'product_id' })
   product: Product;
+
+  /**
+   * Biến thể đã giữ. null ở bản ghi cũ (trước khi giữ hàng theo biến thể, cho tới khi chạy variants-backfill): trả hàng
+   * cộng vào biến thể mặc định (biến thể đầu tiên theo id).
+   */
+  @Column({ type: 'bigint', nullable: true })
+  variantId: string | null;
 
   /** Mã đơn (DH…) bên dịch vụ order; không có khoá ngoại vì khác database. */
   @Column({ type: 'varchar', length: 32 })

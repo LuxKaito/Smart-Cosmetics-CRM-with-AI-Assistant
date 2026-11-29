@@ -1,5 +1,6 @@
 import { ProductUpsertedEvent } from '@common/interfaces/queue/events.interface';
 import { Product } from '../entities/product.entity';
+import { isSellableVariant, sortVariants, variantPricing } from '../utils/product-variant.util';
 import { primaryImageUrl } from './product-snapshot.mapper';
 
 /**
@@ -28,5 +29,24 @@ export const toProductUpsertedEvent = (product: Product, categoryChain: string[]
     soldCount: product.soldCount,
     isActive: product.isActive,
     imageUrl: primaryImageUrl(product),
+    description: product.description,
+    usageInstructions: product.usageInstructions,
+    benefits: product.benefits,
+    shortDescription: product.shortDescription,
+    variants: sortVariants(product.variants).map((variant) => {
+      const pricing = variantPricing(variant, product);
+      return {
+        variantId: String(variant.id),
+        title: variant.title,
+        sku: variant.sku,
+        salePrice: pricing.salePrice,
+        originalPrice: pricing.originalPrice,
+        stockQuantity: variant.stockQuantity,
+        // Biến thể không bán (hàng tặng, tester) không bao giờ "còn bán", dù cột tồn kho còn số.
+        available:
+          variant.stockQuantity > 0 &&
+          isSellableVariant({ salePrice: pricing.salePrice, isSellable: variant.isSellable }),
+      };
+    }),
   };
 };

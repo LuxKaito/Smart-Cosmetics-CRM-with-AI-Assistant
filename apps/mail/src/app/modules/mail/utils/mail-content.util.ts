@@ -138,6 +138,8 @@ const orderView = (event: OrderEvent) => ({
   paymentMethod: paymentMethodLabel(event.paymentMethod),
   items: (event.items ?? []).map((item) => ({
     name: item.name,
+    // "Phân loại: 50ml"; chuỗi rỗng với đơn cũ không mang biến thể (template bỏ dòng).
+    variant: item.variantTitle?.trim() ? `Phân loại: ${item.variantTitle.trim()}` : '',
     quantity: item.quantity,
     unitPrice: formatVnd(item.unitPrice),
     lineTotal: formatVnd(item.lineTotal),

@@ -18,6 +18,8 @@ export interface CartGetTcpRequest {
 export interface CartAddItemTcpRequest {
   owner: CartOwnerTcp;
   productCode: string;
+  /** Biến thể; bỏ trống được khi sản phẩm chỉ có một biến thể (thêm) hoặc để chỉ biến thể mặc định (sửa, xoá). */
+  variantId?: string | null;
   quantity: number;
 }
 
@@ -26,6 +28,7 @@ export type CartUpdateItemTcpRequest = CartAddItemTcpRequest;
 export interface CartRemoveItemTcpRequest {
   owner: CartOwnerTcp;
   productCode: string;
+  variantId?: string | null;
 }
 
 export type CartClearTcpRequest = CartGetTcpRequest;

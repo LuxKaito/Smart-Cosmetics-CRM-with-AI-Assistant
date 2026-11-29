@@ -51,6 +51,7 @@ export class OrderController {
           paymentMethod: body.paymentMethod,
           note: body.note,
           voucherCode: body.voucherCode,
+          expectedTotal: body.expectedTotal,
         },
         processId,
       )

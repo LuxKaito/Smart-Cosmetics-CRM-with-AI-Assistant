@@ -2,6 +2,8 @@
 export const USER_ERRORS = {
   USER_NOT_FOUND: 'Không tìm thấy người dùng.',
   INVALID_CREDENTIALS: 'Email hoặc mật khẩu không đúng.',
+  // Cùng một câu dù email có tài khoản hay không.
+  LOGIN_TEMPORARILY_LOCKED: 'Bạn đã đăng nhập sai nhiều lần. Vui lòng thử lại sau ít phút hoặc dùng "Quên mật khẩu".',
   // Trang đăng nhập của frontend dựa vào cụm "xác thực email" để hiện nút gửi lại thư; không được bỏ cụm này.
   EMAIL_NOT_VERIFIED: 'Tài khoản chưa xác thực email. Vui lòng mở thư đã gửi để xác thực email trước khi đăng nhập.',
   USER_BLOCKED: 'Tài khoản đã bị khóa. Vui lòng liên hệ cửa hàng để được hỗ trợ.',
@@ -16,6 +18,8 @@ export const USER_ERRORS = {
   ADMIN_UPDATE_DENIED: 'Không thể sửa hoặc khóa tài khoản của quản trị viên khác.',
   CANNOT_BLOCK_SELF: 'Bạn không thể tự khóa tài khoản của chính mình.',
   CANNOT_CHANGE_OWN_ROLE: 'Bạn không thể tự đổi vai trò của chính mình.',
+  BLOCKED_ADMIN_NOT_ALLOWED:
+    'Quản trị viên không thể ở trạng thái bị khóa. Hãy tạo quản trị viên đang hoạt động, hoặc mở khóa tài khoản trước khi nâng lên quản trị viên.',
   INVALID_CUSTOMER_TARGET: 'Tài khoản này không phải là khách hàng.',
   GOOGLE_LOGIN_UNAVAILABLE: 'Đăng nhập bằng Google chưa được cấu hình trên hệ thống.',
   GOOGLE_LOGIN_FAILED: 'Đăng nhập bằng Google không thành công. Vui lòng thử lại.',

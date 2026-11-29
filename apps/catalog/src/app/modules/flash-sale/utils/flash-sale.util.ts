@@ -9,6 +9,9 @@ import {
 } from '@common/interfaces/gateway/flash-sale/flash-sale.dto';
 import { FlashSaleStatus } from '@common/interfaces/gateway/product/product.dto';
 import { rpcError } from '@common/utils/rpc.util';
+import { isSellableVariant, sortVariants } from '../../product/utils/product-variant.util';
+
+const VARIANT_ID_PATTERN = /^\d{1,19}$/;
 
 /** Phần của một đợt đủ để suy ra trạng thái. */
 export interface FlashSaleWindow {
@@ -51,6 +54,8 @@ export const parseWindow = (startsAtRaw: unknown, endsAtRaw: unknown, now: Date)
 /** Một dòng quản trị gửi đã chuẩn hoá: mã viết hoa, giới hạn mỗi đơn đã điền mặc định, thứ tự theo vị trí. */
 export interface FlashSaleItemInput {
   productCode: string;
+  /** Biến thể được gắn suất; bỏ trống = biến thể mặc định (FlashSaleService điền lại id thật trước khi ghi). */
+  variantId?: string;
   flashPrice: number;
   quota: number;
   perOrderLimit: number;
@@ -88,6 +93,18 @@ export const normalizeItems = (items: FlashSaleItemPayloadDto[] | undefined | nu
     }
     seen.add(productCode);
 
+    const rawVariantId = item.variantId ?? item.variant_id;
+    const variantId =
+      rawVariantId === undefined || rawVariantId === null || rawVariantId === ''
+        ? undefined
+        : String(rawVariantId).trim();
+    if (variantId !== undefined && !VARIANT_ID_PATTERN.test(variantId)) {
+      throw rpcError(ERROR_CODE.VALIDATION_ERROR, HttpStatus.BAD_REQUEST, {
+        field: `items[${index}].variantId`,
+        productCode,
+      });
+    }
+
     if (!isIntIn(item.flash_price, 1, Number.MAX_SAFE_INTEGER)) {
       throw rpcError(ERROR_CODE.FLASH_SALE_PRICE_INVALID, HttpStatus.BAD_REQUEST, { productCode, regularPrice: null });
     }
@@ -112,9 +129,27 @@ export const normalizeItems = (items: FlashSaleItemPayloadDto[] | undefined | nu
       });
     }
 
-    return { productCode, flashPrice: item.flash_price, quota: item.quota, perOrderLimit, sortOrder: index };
+    return {
+      productCode,
+      ...(variantId ? { variantId } : {}),
+      flashPrice: item.flash_price,
+      quota: item.quota,
+      perOrderLimit,
+      sortOrder: index,
+    };
   });
 };
+
+/** Phần của biến thể cần để kiểm một dòng flash sale. */
+export interface FlashSaleVariantRef {
+  id: string;
+  title: string;
+  salePrice: number;
+  /** Số còn bán được của biến thể. */
+  stockQuantity: number;
+  /** "Đang bán"; false = hàng tặng, tester (không gắn suất được). Thiếu = đang bán. */
+  isSellable?: boolean;
+}
 
 /** Phần của sản phẩm cần để kiểm một dòng flash sale. */
 export interface FlashSaleProductRef {
@@ -124,7 +159,30 @@ export interface FlashSaleProductRef {
   isActive: boolean;
   /** Số còn bán được (đã trừ phần đang giữ cho đơn). */
   stockQuantity: number;
+  /** Các biến thể; thiếu hoặc rỗng (dữ liệu cũ) thì kiểm theo giá, tồn kho cấp sản phẩm. */
+  variants?: FlashSaleVariantRef[];
 }
+
+/**
+ * Biến thể được gắn suất của một dòng: `variantId` gửi lên, bỏ trống thì biến thể mặc định (id nhỏ nhất). null khi sản
+ * phẩm không có biến thể. VARIANT_INVALID khi `variantId` không thuộc sản phẩm.
+ */
+export const resolveFlashVariant = (
+  item: Pick<FlashSaleItemInput, 'productCode' | 'variantId'>,
+  product: FlashSaleProductRef,
+): FlashSaleVariantRef | null => {
+  const variants = sortVariants(product.variants);
+  if (variants.length === 0) return null;
+  if (!item.variantId) return variants[0];
+  const found = variants.find((variant) => String(variant.id) === String(item.variantId));
+  if (!found) {
+    throw rpcError(ERROR_CODE.VARIANT_INVALID, HttpStatus.BAD_REQUEST, {
+      productCode: item.productCode,
+      variantId: item.variantId,
+    });
+  }
+  return found;
+};
 
 /**
  * Sản phẩm phải có và đang bán; giá flash phải thấp hơn giá bán thường HIỆN TẠI (quy tắc 2, 8).
@@ -148,18 +206,34 @@ export const checkProducts = (
     if (!product.isActive) {
       throw rpcError(ERROR_CODE.PRODUCT_INACTIVE, HttpStatus.BAD_REQUEST, { productCode: item.productCode });
     }
-    if (priceChecked(item) && item.flashPrice >= product.salePrice) {
+    // Giá và tồn kho của ĐÚNG biến thể được gắn suất (sản phẩm không có biến thể: của sản phẩm).
+    const variant = resolveFlashVariant(item, product);
+    const variantDetails = variant ? { variantId: String(variant.id) } : {};
+    // Biến thể không bán thì không mua được, nên không gắn suất mới vào nó. Dòng cũ không đổi suất, đổi biến thể thì
+    // không kiểm lại (quản trị vừa tắt "Đang bán" không làm hỏng việc sửa tên đợt; dòng đó tự hết suất ở API công khai).
+    if (variant && stock.checked(item) && !isSellableVariant(variant)) {
+      throw rpcError(ERROR_CODE.VARIANT_INVALID, HttpStatus.BAD_REQUEST, {
+        productCode: item.productCode,
+        ...variantDetails,
+        reason: 'Phân loại này đang để "Không bán".',
+      });
+    }
+    const regularPrice = variant ? variant.salePrice : product.salePrice;
+    const inStock = Math.max(variant ? variant.stockQuantity : product.stockQuantity, 0);
+    if (priceChecked(item) && item.flashPrice >= regularPrice) {
       throw rpcError(ERROR_CODE.FLASH_SALE_PRICE_INVALID, HttpStatus.BAD_REQUEST, {
         productCode: item.productCode,
-        regularPrice: product.salePrice,
+        ...variantDetails,
+        regularPrice,
       });
     }
     // Suất còn lại phải có hàng thật để bán: hết hàng thì không đưa vào đợt, suất không vượt tồn kho.
     const remaining = item.quota - stock.soldOf(item);
-    if (stock.checked(item) && remaining > Math.max(product.stockQuantity, 0)) {
+    if (stock.checked(item) && remaining > inStock) {
       throw rpcError(ERROR_CODE.FLASH_SALE_QUOTA_EXCEEDS_STOCK, HttpStatus.BAD_REQUEST, {
         productCode: item.productCode,
-        stock: Math.max(product.stockQuantity, 0),
+        ...variantDetails,
+        stock: inStock,
         remaining,
       });
     }
@@ -171,6 +245,8 @@ export interface ExistingFlashItem {
   id: string;
   productId: string;
   productCode: string;
+  /** Biến thể đang được gắn suất (dòng cũ đã quy về biến thể mặc định); null khi sản phẩm không có biến thể. */
+  variantId?: string | null;
   flashPrice: number;
   quota: number;
   sold: number;
@@ -227,6 +303,18 @@ export const planItemChanges = (
         productCode: input.productCode,
         sold: current.sold,
       });
+    }
+    // Đổi biến thể được gắn suất như đổi sang một món hàng khác: chỉ khi đợt chưa chạy và chưa bán suất nào.
+    const currentVariant = current.variantId ?? null;
+    const nextVariant = input.variantId ?? null;
+    if (currentVariant !== null && nextVariant !== null && currentVariant !== nextVariant) {
+      if (status === 'ACTIVE' || current.sold > 0) {
+        throw rpcError(ERROR_CODE.FLASH_SALE_LOCKED, HttpStatus.CONFLICT, {
+          reason: 'VARIANT_LOCKED',
+          productCode: input.productCode,
+          variantId: currentVariant,
+        });
+      }
     }
     if (status === 'ACTIVE' && input.flashPrice !== current.flashPrice) {
       throw rpcError(ERROR_CODE.FLASH_SALE_LOCKED, HttpStatus.CONFLICT, {

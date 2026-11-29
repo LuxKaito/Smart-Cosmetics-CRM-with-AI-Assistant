@@ -97,6 +97,8 @@ describe('CheckoutService.calculate với flash sale', () => {
   it('tóm tắt thanh toán: gắn cờ flash_sale, không lộ khoá dòng flash', () => {
     const summary = toSummaryItem({
       productId: 'SP000001',
+      variantId: null,
+      variantTitle: null,
       name: 'Kem',
       image: null,
       quantity: 1,
@@ -112,5 +114,154 @@ describe('CheckoutService.calculate với flash sale', () => {
 
     expect(summary.flash_sale).toBe(true);
     expect(summary).not.toHaveProperty('flashSaleItemId');
+  });
+});
+
+describe('CheckoutService.calculate theo biến thể', () => {
+  const flash50 = {
+    itemId: '30',
+    flashPrice: 300_000,
+    remaining: 5,
+    perOrderLimit: 2,
+    endsAt: new Date(Date.now() + HOUR).toISOString(),
+  };
+  // SP002126: 15ml (15131, mặc định) 170.000đ còn 4; 50ml (15132) 354.000đ còn 68.
+  const cocoon = (withFlash = false): ProductSnapshotTcpResponse => ({
+    code: 'SP002126',
+    name: 'Sữa chống nắng bí đao',
+    brand: 'Cocoon',
+    imageUrl: 'p.jpg',
+    salePrice: 170_000,
+    originalPrice: 210_000,
+    stockQuantity: 72,
+    isActive: true,
+    flashSale: null,
+    defaultVariantId: '15131',
+    variants: [
+      {
+        variantId: '15131',
+        title: '15ml',
+        sku: null,
+        salePrice: 170_000,
+        originalPrice: 210_000,
+        stockQuantity: 4,
+        imageUrl: null,
+        flashSale: null,
+      },
+      {
+        variantId: '15132',
+        title: '50ml',
+        sku: null,
+        salePrice: 354_000,
+        originalPrice: 395_000,
+        stockQuantity: 68,
+        imageUrl: 'v50.jpg',
+        flashSale: withFlash ? flash50 : null,
+      },
+    ],
+  });
+  const withCart = (lines: { variantId: string | null; quantity: number }[], snapshot = cocoon()) => {
+    const context = setup(1, snapshot);
+    const cartService = {
+      findCustomerCart: jest.fn().mockResolvedValue({
+        id: '7',
+        items: lines.map((line) => ({
+          productCode: 'SP002126',
+          variantId: line.variantId,
+          quantity: line.quantity,
+          priceSnapshot: 170_000,
+          nameSnapshot: 'Sữa chống nắng',
+        })),
+      }),
+    };
+    const catalogGateway = { getProducts: jest.fn().mockResolvedValue(new Map([['SP002126', snapshot]])) };
+    return new CheckoutService(
+      cartService as never,
+      catalogGateway as never,
+      (context.service as unknown as { settingsGateway: never }).settingsGateway,
+      context.voucherService as never,
+    );
+  };
+
+  it('dòng 50ml tính đúng giá 50ml, mang variantId và tên biến thể; dòng cũ không có biến thể = 15ml', async () => {
+    const service = withCart([
+      { variantId: '15132', quantity: 1 },
+      { variantId: null, quantity: 2 },
+    ]);
+
+    const result = await service.calculate('KH0001', {});
+
+    expect(
+      result.priced.items.map((line) => [
+        line.variantId,
+        line.variantTitle,
+        line.unitPrice,
+        line.originalUnitPrice,
+        line.image,
+      ]),
+    ).toEqual([
+      ['15132', '50ml', 354_000, 395_000, 'v50.jpg'],
+      ['15131', '15ml', 170_000, 210_000, 'p.jpg'],
+    ]);
+    expect(result.priced.merchandiseTotal).toBe(354_000 + 2 * 170_000);
+    const summary = toSummaryItem(result.priced.items[0]);
+    expect(summary).toMatchObject({ variant_id: '15132', variant_title: '50ml' });
+    expect(summary).not.toHaveProperty('variantId');
+  });
+
+  it('biến thể không đủ hàng: OUT_OF_STOCK kèm productId, variantId, available', async () => {
+    const service = withCart([{ variantId: '15131', quantity: 5 }]);
+
+    const error = await service.calculate('KH0001', {}).catch((caught: RpcException) => caught);
+
+    expect((error as RpcException).getError()).toMatchObject({
+      code: 'OUT_OF_STOCK',
+      statusCode: 400,
+      details: { productId: 'SP002126', variantId: '15131', available: 4 },
+    });
+  });
+
+  it('dòng giỏ của biến thể vừa bị tắt "Đang bán": VARIANT_INVALID, không tính tiền', async () => {
+    const snapshot = cocoon();
+    const variants = snapshot.variants ?? [];
+    const service = withCart([{ variantId: '15132', quantity: 1 }], {
+      ...snapshot,
+      variants: [variants[0], { ...variants[1], isSellable: false }],
+    });
+
+    const error = await service.calculate('KH0001', {}).catch((caught: RpcException) => caught);
+
+    expect((error as RpcException).getError()).toMatchObject({
+      code: 'VARIANT_INVALID',
+      details: { variantId: '15132' },
+    });
+  });
+
+  it('biến thể đã bị xoá khỏi catalog: VARIANT_INVALID', async () => {
+    const service = withCart([{ variantId: '999', quantity: 1 }]);
+
+    const error = await service.calculate('KH0001', {}).catch((caught: RpcException) => caught);
+
+    expect((error as RpcException).getError()).toMatchObject({
+      code: 'VARIANT_INVALID',
+      details: { variantId: '999' },
+    });
+  });
+
+  it('flash gắn 50ml: chỉ dòng 50ml hưởng giá flash; mua 15ml là giá thường, không mang khoá flash', async () => {
+    const service = withCart(
+      [
+        { variantId: '15132', quantity: 1 },
+        { variantId: '15131', quantity: 1 },
+      ],
+      cocoon(true),
+    );
+
+    const result = await service.calculate('KH0001', {});
+
+    expect(result.priced.items.map((line) => [line.variantId, line.unitPrice, line.flashSaleItemId ?? null])).toEqual([
+      ['15132', 300_000, '30'],
+      ['15131', 170_000, null],
+    ]);
   });
 });

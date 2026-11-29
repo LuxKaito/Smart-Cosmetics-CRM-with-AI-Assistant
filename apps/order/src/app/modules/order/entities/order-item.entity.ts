@@ -17,6 +17,14 @@ export class OrderItem extends BaseEntity {
   @Column({ type: 'varchar', length: 16 })
   productCode: string;
 
+  /** Biến thể đã đặt (khoá bên catalog); null với đơn đặt trước khi bán theo biến thể. */
+  @Column({ type: 'bigint', nullable: true })
+  variantId: string | null;
+
+  /** Tên biến thể lúc đặt ("50ml"), để cửa hàng biết giao đúng loại; null với đơn cũ. */
+  @Column({ type: 'varchar', length: 255, nullable: true })
+  variantTitle: string | null;
+
   @Column({ type: 'varchar', length: 500 })
   nameSnapshot: string;
 

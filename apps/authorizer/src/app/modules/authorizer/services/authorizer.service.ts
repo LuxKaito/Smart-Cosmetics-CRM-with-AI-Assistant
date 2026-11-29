@@ -147,13 +147,33 @@ export class AuthorizerService implements OnModuleInit, OnApplicationBootstrap {
     return this.completeLogin(tokens, ERROR_CODE.INVALID_TOKEN, processId);
   }
 
+  /**
+   * Thu hồi phiên (sid) và tăng thế hệ (sub) CHỈ theo token đã được kiểm là thật; token giả chỉ dẫn tới việc BFF xoá cookie.
+   * Không kiểm thì ai cũng gửi được một JWT tự viết mang sub / sid của người khác để đăng xuất họ.
+   * - access token: kiểm chữ ký RS256 qua JWKS, cho phép đã hết hạn (người dùng phải đăng xuất được khi token vừa hết hạn);
+   * - refresh token: Keycloak ký bằng khoá nội bộ của realm (không có trong JWKS) nên không kiểm tại đây được; Keycloak
+   *   nhận nó ở endpoint logout (2xx) nghĩa là Keycloak đã kiểm và token là thật, khi đó mới tin sid / sub của nó.
+   */
   async logout(request: LogoutTcpRequest): Promise<LogoutTcpResponse> {
-    if (request.refreshToken) await this.keycloak.logout(request.refreshToken);
+    const refreshAccepted = request.refreshToken ? await this.keycloak.logout(request.refreshToken) : false;
 
-    // Refresh token của Keycloak cũng là JWT mang `sub` và `sid`, nên vẫn thu hồi được khi access token đã hết hạn.
-    const claims = unverifiedClaims(request.accessToken || request.refreshToken || '');
-    if (claims.sid) await this.revocation.revokeSession(claims.sid);
-    if (claims.sub) await this.revocation.bumpGeneration(claims.sub);
+    const sessions: Array<{ sub?: string; sid?: string }> = [];
+    if (request.accessToken) {
+      try {
+        const verified = await this.tokenVerifier.verify(request.accessToken, { allowExpired: true });
+        if (verified) sessions.push(verified);
+      } catch (error) {
+        this.logger.warn('Không kiểm được access token khi đăng xuất, chỉ xoá cookie: ' + (error as Error).message);
+      }
+    }
+    if (refreshAccepted && request.refreshToken) sessions.push(unverifiedClaims(request.refreshToken));
+
+    for (const sid of new Set(sessions.map((claims) => claims.sid).filter(Boolean) as string[])) {
+      await this.revocation.revokeSession(sid);
+    }
+    for (const sub of new Set(sessions.map((claims) => claims.sub).filter(Boolean) as string[])) {
+      await this.revocation.bumpGeneration(sub);
+    }
     return { loggedOut: true };
   }
 

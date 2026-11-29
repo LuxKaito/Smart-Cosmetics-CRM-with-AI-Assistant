@@ -22,6 +22,12 @@ export class CheckoutSummaryItemDto {
   @ApiProperty({ description: 'Mã sản phẩm' })
   productId: string;
 
+  @ApiPropertyOptional({ nullable: true, description: 'Biến thể của dòng; null khi sản phẩm không có biến thể' })
+  variant_id: string | null;
+
+  @ApiPropertyOptional({ nullable: true, example: '50ml' })
+  variant_title: string | null;
+
   @ApiProperty()
   name: string;
 

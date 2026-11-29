@@ -18,6 +18,7 @@ const settings = (nationwideFee: number): ShopSettingsTcpResponse => ({
     highlights: [],
     socials: { facebook: null, instagram: null, tiktok: null, youtube: null, zalo: null },
     announcements: [],
+    featuredCategories: [],
   },
   shipping: {
     innerHcmFee: 11_000,

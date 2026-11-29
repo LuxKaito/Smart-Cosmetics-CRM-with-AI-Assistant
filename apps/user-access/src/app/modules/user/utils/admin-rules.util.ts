@@ -21,3 +21,11 @@ export const adminActionError = (action: AdminAction, actor: Account, target: Ac
   }
   return target.roles.includes(ROLE.ADMIN) ? 'ADMIN_UPDATE_DENIED' : null;
 };
+
+/**
+ * Không có quản trị viên bị khoá: quản trị viên khác không sửa, mở khoá được quản trị viên (ADMIN_UPDATE_DENIED), nên
+ * một tài khoản quản trị bị khoá sẽ kẹt mãi. Dùng khi tạo tài khoản (vai trò + trạng thái khoá gửi lên) và khi gán vai
+ * trò (vai trò mới + trạng thái khoá hiện tại).
+ */
+export const blockedAdminError = (role: string, isBlocked: boolean): ErrorCode | null =>
+  role === ROLE.ADMIN && isBlocked ? 'BLOCKED_ADMIN_NOT_ALLOWED' : null;

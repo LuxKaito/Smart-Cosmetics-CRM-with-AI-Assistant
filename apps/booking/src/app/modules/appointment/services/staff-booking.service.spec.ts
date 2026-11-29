@@ -316,3 +316,21 @@ describe('StaffBookingService.update', () => {
     ).toMatchObject({ code: 'INVALID_APPOINTMENT_STATUS', statusCode: 409 });
   });
 });
+
+describe('StaffBookingService.roomsInUse (trước khi admin bớt phòng tư vấn)', () => {
+  it('liệt kê lịch confirmed sắp tới đang giữ ghế lớn hơn số phòng mới; huỷ rồi thì không tính', async () => {
+    const { staff, book, update } = setup();
+    await book('KH0001', at('09:00'));
+    const second = await book('KH0002', at('09:00'));
+    await book('KH0003', at('10:00', '2026-12-03'));
+
+    expect(await staff.roomsInUse({ rooms: 2 })).toEqual({ rooms: 2, conflicts: [] });
+    expect(await staff.roomsInUse({ rooms: 1 })).toEqual({
+      rooms: 1,
+      conflicts: [{ seat: 2, count: 1, firstStartsAt: at('09:00') }],
+    });
+
+    await update({ code: second.code, action: 'cancel', reason: 'Khách bận' });
+    expect(await staff.roomsInUse({ rooms: 1 })).toEqual({ rooms: 1, conflicts: [] });
+  });
+});

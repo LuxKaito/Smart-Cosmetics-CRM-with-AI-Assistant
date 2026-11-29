@@ -14,7 +14,7 @@ import { FLASH_SALE_STATUSES, FlashSaleStatus } from '@common/interfaces/gateway
 import { FlashSaleAdminUpdateTcpRequest } from '@common/interfaces/tcp/flash-sale';
 import { rpcError } from '@common/utils/rpc.util';
 import { Product } from '../../product/entities/product.entity';
-import { toProductResponse } from '../../product/mappers/product.mapper';
+import { toProductResponse, withoutVariants } from '../../product/mappers/product.mapper';
 import { ProductRepository } from '../../product/repositories/product.repository';
 import { CategoryService } from '../../product/services/category.service';
 import { FlashSaleItem } from '../entities/flash-sale-item.entity';
@@ -22,15 +22,24 @@ import { FlashSale } from '../entities/flash-sale.entity';
 import { applyFlashSale, toAdminDetail, toAdminSummary, toFlashEntry, toFlashInfo } from '../mappers/flash-sale.mapper';
 import { FlashSaleRepository } from '../repositories/flash-sale.repository';
 import {
+  defaultVariantOf,
+  sellableStock,
+  sortVariants,
+  variantPricing,
+} from '../../product/utils/product-variant.util';
+import {
   checkProducts,
   ExistingFlashItem,
   flashSaleCodePrefix,
   FlashSaleItemInput,
+  FlashSaleProductRef,
   flashSaleStatus,
+  FlashSaleVariantRef,
   nextFlashSaleCode,
   normalizeItems,
   parseWindow,
   planItemChanges,
+  resolveFlashVariant,
 } from '../utils/flash-sale.util';
 import { FlashSaleCacheService } from './flash-sale-cache.service';
 
@@ -44,6 +53,28 @@ const NAME_MAX_LENGTH = 160;
  * hai đợt chứa cùng một sản phẩm không lọt qua được cả hai; cấp mã FS-…-NN cũng không trùng.
  */
 const FLASH_SALE_WRITE_LOCK = 'catalog:flash-sale:write';
+
+/**
+ * Khoá chia sẻ các biến thể của những sản phẩm vừa khoá, theo thứ tự id: cùng thứ tự với lúc giữ hàng (sản phẩm, rồi
+ * biến thể, rồi dòng flash), nên giá và tồn kho biến thể đọc ở đây không đổi cho tới khi lưu xong.
+ */
+export const LOCK_FLASH_VARIANTS_SQL = `SELECT id, product_id, title, sale_price, stock_quantity, is_sellable
+   FROM product_variants
+  WHERE product_id = ANY($1::bigint[])
+  ORDER BY id
+  FOR SHARE`;
+
+interface LockedVariantRow {
+  id: string;
+  product_id: string;
+  title: string;
+  sale_price: number | null;
+  stock_quantity: number;
+  is_sellable?: boolean;
+}
+
+/** Sản phẩm đã khoá kèm biến thể (giá biến thể không có giá riêng = giá sản phẩm). */
+type LockedProduct = FlashSaleProductRef & { variants: FlashSaleVariantRef[] };
 
 const normalizeName = (name: unknown): string => {
   const value = typeof name === 'string' ? name.trim() : '';
@@ -95,7 +126,16 @@ export class FlashSaleService {
 
     const rows = items.flatMap((item): FlashSaleProductDto[] => {
       const product = byId.get(String(item.productId));
-      if (!product || !product.isActive || item.flashPrice >= product.salePrice) return [];
+      if (!product || !product.isActive) return [];
+      // Giá thường để so là giá của biến thể được gắn suất (dòng cũ chưa gắn: biến thể mặc định).
+      const variants = sortVariants(product.variants);
+      const variant = item.variantId
+        ? variants.find((candidate) => String(candidate.id) === String(item.variantId))
+        : defaultVariantOf(variants);
+      if (variants.length > 0 && !variant) return [];
+      const regularPrice = variant ? variantPricing(variant, product).salePrice : product.salePrice;
+      if (item.flashPrice >= regularPrice) return [];
+
       const entry = toFlashEntry(item, sale);
       const response = toProductResponse(
         product,
@@ -103,11 +143,20 @@ export class FlashSaleService {
         index.slugChainOf(product.categoryId),
       );
       // Đợt sắp diễn ra: gắn thông tin flash (để hiện "Sắp mở bán") nhưng giá vẫn là giá thường.
-      return [
+      const withFlash =
         status === 'ACTIVE'
           ? applyFlashSale(response, entry, now)
-          : { ...response, flash_sale: toFlashInfo(entry, product.salePrice, now) },
-      ];
+          : {
+              ...response,
+              flash_sale: toFlashInfo(
+                entry,
+                regularPrice,
+                now,
+                variant ? { variant_id: String(variant.id), variant_title: variant.title } : null,
+                variant ? sellableStock({ ...variant, salePrice: regularPrice }) : undefined,
+              ),
+            };
+      return [withoutVariants(withFlash)];
     });
 
     return {
@@ -175,8 +224,9 @@ export class FlashSaleService {
         items.map((item) => item.productCode),
         [],
       );
-      checkProducts(items, products.byCode);
-      await this.assertNoOverlap(manager, items, products.byCode, window, null);
+      const resolved = this.withResolvedVariants(items, products.byCode);
+      checkProducts(resolved, products.byCode);
+      await this.assertNoOverlap(manager, resolved, products.byCode, window, null);
 
       const prefix = flashSaleCodePrefix(now);
       const saleCode = nextFlashSaleCode(prefix, await this.flashSaleRepository.codesWithPrefix(manager, prefix));
@@ -186,7 +236,7 @@ export class FlashSaleService {
       );
       await manager.insert(
         FlashSaleItem,
-        items.map((item) => this.newItemRow(sale.id, item, products.byCode)),
+        resolved.map((item) => this.newItemRow(sale.id, item, products.byCode)),
       );
       return saleCode;
     });
@@ -222,19 +272,29 @@ export class FlashSaleService {
         where: { flashSaleId: sale.id },
         lock: { mode: 'pessimistic_write' },
       });
-      const existing: ExistingFlashItem[] = lockedItems.map((item) => ({
-        id: String(item.id),
-        productId: String(item.productId),
-        productCode: products.byId.get(String(item.productId))?.code ?? '',
-        flashPrice: item.flashPrice,
-        quota: item.quota,
-        sold: item.sold,
-      }));
+      const existing: ExistingFlashItem[] = lockedItems.map((item) => {
+        const product = products.byId.get(String(item.productId));
+        return {
+          id: String(item.id),
+          productId: String(item.productId),
+          productCode: product?.code ?? '',
+          // Dòng cũ chưa gắn biến thể thuộc biến thể mặc định.
+          variantId: item.variantId
+            ? String(item.variantId)
+            : product
+              ? (defaultVariantOf(product.variants)?.id ?? null)
+              : null,
+          flashPrice: item.flashPrice,
+          quota: item.quota,
+          sold: item.sold,
+        };
+      });
       const existingByCode = new Map(existing.map((item) => [item.productCode, item]));
 
-      const plan = planItemChanges(flashSaleStatus(sale, now), existing, items);
+      const resolved = this.withResolvedVariants(items, products.byCode);
+      const plan = planItemChanges(flashSaleStatus(sale, now), existing, resolved);
       checkProducts(
-        items,
+        resolved,
         products.byCode,
         (item) => existingByCode.get(item.productCode)?.flashPrice !== item.flashPrice,
         {
@@ -242,12 +302,12 @@ export class FlashSaleService {
           // giờ kết thúc vẫn được; phần suất vượt kho tự hết khi giữ hàng không đủ.
           checked: (item) => {
             const current = existingByCode.get(item.productCode);
-            return !current || item.quota > current.quota;
+            return !current || item.quota > current.quota || (current.variantId ?? null) !== (item.variantId ?? null);
           },
           soldOf: (item) => existingByCode.get(item.productCode)?.sold ?? 0,
         },
       );
-      await this.assertNoOverlap(manager, items, products.byCode, window, String(sale.id));
+      await this.assertNoOverlap(manager, resolved, products.byCode, window, String(sale.id));
 
       await manager.update(FlashSale, { id: sale.id }, { name, ...window });
       if (plan.delete.length > 0) {
@@ -259,6 +319,7 @@ export class FlashSaleService {
           .createQueryBuilder()
           .update(FlashSaleItem)
           .set({
+            ...(input.variantId ? { variantId: input.variantId } : {}),
             flashPrice: input.flashPrice,
             quota: input.quota,
             perOrderLimit: input.perOrderLimit,
@@ -325,35 +386,66 @@ export class FlashSaleService {
   // ---------- bên trong transaction ----------
 
   /**
-   * Khoá chia sẻ (FOR SHARE) các sản phẩm theo mã và theo khoá chính, thứ tự id: giá thường đọc ở đây không đổi cho
-   * tới khi lưu xong, và lần giữ hàng đang chạy (FOR UPDATE) xong trước rồi mới tới lượt quản trị.
+   * Khoá chia sẻ (FOR SHARE) các sản phẩm theo mã và theo khoá chính, thứ tự id, rồi các biến thể của chúng: giá thường
+   * đọc ở đây không đổi cho tới khi lưu xong, và lần giữ hàng đang chạy (FOR UPDATE) xong trước rồi mới tới lượt quản trị.
    */
   private async lockProducts(
     manager: EntityManager,
     codes: string[],
     ids: string[],
-  ): Promise<{ byCode: Map<string, Product>; byId: Map<string, Product> }> {
+  ): Promise<{ byCode: Map<string, LockedProduct>; byId: Map<string, LockedProduct> }> {
     const query = manager
       .createQueryBuilder(Product, 'p')
       .select(['p.id', 'p.code', 'p.salePrice', 'p.isActive', 'p.stockQuantity'])
       .where('p.code IN (:...codes)', { codes });
     if (ids.length > 0) query.orWhere('p.id IN (:...ids)', { ids });
-    const products = await query.orderBy('p.id', 'ASC').setLock('pessimistic_read').getMany();
+    const rows = await query.orderBy('p.id', 'ASC').setLock('pessimistic_read').getMany();
+
+    const variantRows: LockedVariantRow[] =
+      rows.length > 0 ? await manager.query(LOCK_FLASH_VARIANTS_SQL, [rows.map((product) => String(product.id))]) : [];
+    const products: LockedProduct[] = rows.map((product) => ({
+      id: String(product.id),
+      code: product.code,
+      salePrice: product.salePrice,
+      isActive: product.isActive,
+      stockQuantity: product.stockQuantity,
+      variants: (variantRows ?? [])
+        .filter((row) => String(row.product_id) === String(product.id))
+        .map((row) => ({
+          id: String(row.id),
+          title: row.title,
+          salePrice: row.sale_price ?? product.salePrice,
+          stockQuantity: Number(row.stock_quantity),
+          isSellable: row.is_sellable !== false,
+        })),
+    }));
     return {
       byCode: new Map(products.map((product) => [product.code, product])),
-      byId: new Map(products.map((product) => [String(product.id), product])),
+      byId: new Map(products.map((product) => [product.id, product])),
     };
+  }
+
+  /** Điền id biến thể thật cho mọi dòng (bỏ trống = biến thể mặc định); VARIANT_INVALID khi không thuộc sản phẩm. */
+  private withResolvedVariants(
+    items: FlashSaleItemInput[],
+    products: Map<string, LockedProduct>,
+  ): FlashSaleItemInput[] {
+    return items.map((item) => {
+      const product = products.get(item.productCode);
+      const variant = product ? resolveFlashVariant(item, product) : null;
+      return variant ? { ...item, variantId: String(variant.id) } : item;
+    });
   }
 
   /** Quy tắc 2: một sản phẩm chỉ ở MỘT đợt (chưa dừng) có khung giờ chồng nhau. */
   private async assertNoOverlap(
     manager: EntityManager,
     items: FlashSaleItemInput[],
-    products: Map<string, Product>,
+    products: Map<string, LockedProduct>,
     window: { startsAt: Date; endsAt: Date },
     excludeSaleId: string | null,
   ): Promise<void> {
-    const productIds = items.map((item) => String((products.get(item.productCode) as Product).id));
+    const productIds = items.map((item) => String((products.get(item.productCode) as LockedProduct).id));
     const overlap = await this.flashSaleRepository.findOverlap(
       manager,
       productIds,
@@ -370,10 +462,11 @@ export class FlashSaleService {
     }
   }
 
-  private newItemRow(flashSaleId: string, item: FlashSaleItemInput, products: Map<string, Product>) {
+  private newItemRow(flashSaleId: string, item: FlashSaleItemInput, products: Map<string, LockedProduct>) {
     return {
       flashSaleId,
-      productId: String((products.get(item.productCode) as Product).id),
+      productId: String((products.get(item.productCode) as LockedProduct).id),
+      variantId: item.variantId ?? null,
       flashPrice: item.flashPrice,
       quota: item.quota,
       sold: 0,

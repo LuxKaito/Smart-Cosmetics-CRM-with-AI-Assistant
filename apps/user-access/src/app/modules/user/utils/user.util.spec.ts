@@ -1,6 +1,6 @@
 import { createHash } from 'crypto';
 import { ROLE } from '@common/constants/enum/role.enum';
-import { adminActionError } from './admin-rules.util';
+import { adminActionError, blockedAdminError } from './admin-rules.util';
 import { formatCustomerCode, parseCustomerCode } from './customer-code.util';
 import { buildPagination, likePattern, normalizePaging } from './user-query.util';
 import {
@@ -130,5 +130,21 @@ describe('adminActionError', () => {
     expect(adminActionError('block', actor, customer)).toBeNull();
     expect(adminActionError('assign_role', actor, staff)).toBeNull();
     expect(adminActionError('assign_role', actor, customer)).toBeNull();
+  });
+});
+
+describe('blockedAdminError (không có quản trị viên bị khoá)', () => {
+  it('tạo quản trị viên ở trạng thái khoá: từ chối', () => {
+    expect(blockedAdminError(ROLE.ADMIN, true)).toBe('BLOCKED_ADMIN_NOT_ALLOWED');
+  });
+
+  it('nâng tài khoản đang khoá lên quản trị viên: từ chối', () => {
+    expect(blockedAdminError(ROLE.ADMIN, true)).toBe('BLOCKED_ADMIN_NOT_ALLOWED');
+  });
+
+  it('quản trị viên không khoá, nhân viên khoá hay không khoá: được phép', () => {
+    expect(blockedAdminError(ROLE.ADMIN, false)).toBeNull();
+    expect(blockedAdminError(ROLE.STAFF, true)).toBeNull();
+    expect(blockedAdminError(ROLE.STAFF, false)).toBeNull();
   });
 });

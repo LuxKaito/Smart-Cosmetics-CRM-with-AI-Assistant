@@ -85,6 +85,22 @@ describe('toProductResponse', () => {
   });
 });
 
+describe('toProductResponse: mô tả HTML', () => {
+  it('không trả descriptionHtml khi cột không được nạp (API danh sách, quản trị)', () => {
+    expect(toProductResponse(product(), chain)).not.toHaveProperty('descriptionHtml');
+  });
+
+  it('trả descriptionHtml khi API chi tiết đã nạp cột, kể cả null, và giữ description chữ thường', () => {
+    const html = '<h2>Công dụng</h2><p>Làm sạch</p><p><img src="https://cdn.hstatic.net/files/1/a.webp" alt="" /></p>';
+
+    expect(toProductResponse(product({ descriptionHtml: html }), chain)).toMatchObject({
+      descriptionHtml: html,
+      description: 'Dài',
+    });
+    expect(toProductResponse(product({ descriptionHtml: null }), chain).descriptionHtml).toBeNull();
+  });
+});
+
 describe('toProductResponse: biến thể', () => {
   const variants = [
     {
@@ -125,9 +141,12 @@ describe('toProductResponse: biến thể', () => {
         sale_price: 245000,
         original_price: 350000,
         available: true,
+        is_sellable: true,
+        stock_quantity: 45,
         inventory_quantity: 45,
         sku: '6979009300241',
         image_url: 'https://cdn/v1.png',
+        flash_sale: null,
       },
       {
         product_id: 'SP000010',
@@ -140,14 +159,126 @@ describe('toProductResponse: biến thể', () => {
         sale_price: 245000,
         original_price: 350000,
         available: false,
+        is_sellable: true,
+        stock_quantity: 0,
         inventory_quantity: 0,
         sku: null,
         image_url: null,
+        flash_sale: null,
       },
     ]);
   });
 
   it('sản phẩm không có biến thể thì trả mảng rỗng', () => {
     expect(toProductResponse(product({ variants: [] }), chain).variants).toEqual([]);
+  });
+});
+
+describe('toProductResponse: biến thể là đơn vị bán', () => {
+  const variant = (
+    id: string,
+    title: string,
+    salePrice: number,
+    stockQuantity: number,
+    originalPrice: number | null = null,
+  ) => ({
+    id,
+    title,
+    sku: null,
+    salePrice,
+    originalPrice,
+    stockQuantity,
+    imageUrl: null,
+  });
+
+  it('cả hai biến thể còn hàng: biến thể chọn sẵn là biến thể đầu tiên theo id; price_min / price_max theo giá các biến thể', () => {
+    const dto = toProductResponse(
+      product({
+        salePrice: 170000,
+        variants: [variant('15132', '50ml', 354000, 68, 395000), variant('15131', '15ml', 170000, 4, 210000)],
+      } as never),
+      chain,
+    );
+
+    expect(dto.default_variant_id).toBe('15131');
+    expect(dto.price_min).toBe(170000);
+    expect(dto.price_max).toBe(354000);
+    expect(
+      dto.variants?.map((item) => [item.variant_id, item.sale_price, item.original_price, item.stock_quantity]),
+    ).toEqual([
+      ['15131', 170000, 210000, 4],
+      ['15132', 354000, 395000, 68],
+    ]);
+  });
+
+  it('price_min / price_max bỏ biến thể giá 0 (hàng tặng, tester "không bán")', () => {
+    const dto = toProductResponse(
+      product({
+        salePrice: 120000,
+        variants: [variant('1', '100ml', 120000, 3), variant('2', 'Tester (KHÔNG BÁN)', 0, 0)],
+      } as never),
+      chain,
+    );
+
+    expect([dto.price_min, dto.price_max]).toEqual([120000, 120000]);
+  });
+
+  it('price_min / price_max chỉ xét biến thể còn hàng; hết hàng cả thì xét mọi biến thể', () => {
+    const variants = [variant('1', '310ml', 189000, 0), variant('2', '500ml', 220000, 110)];
+    const dto = toProductResponse(product({ salePrice: 220000, variants } as never), chain);
+    expect([dto.price_min, dto.price_max]).toEqual([220000, 220000]);
+
+    const soldOut = toProductResponse(
+      product({
+        salePrice: 220000,
+        variants: [variant('1', '310ml', 189000, 0), variant('2', '500ml', 220000, 0)],
+      } as never),
+      chain,
+    );
+    expect([soldOut.price_min, soldOut.price_max]).toEqual([189000, 220000]);
+    expect(soldOut.default_variant_id).toBe('1');
+  });
+
+  it('biến thể đầu hết hàng, biến thể sau còn hàng: default_variant_id là biến thể còn hàng, giá thẻ nằm trong khoảng giá', () => {
+    // SP002029: "1 Ống" 26.000đ hết hàng, "60 Ống" 1.530.000đ còn 2; cột giá sản phẩm đã đồng bộ theo biến thể còn hàng.
+    const dto = toProductResponse(
+      product({
+        salePrice: 1530000,
+        variants: [variant('14884', '1 Ống', 26000, 0), variant('14885', '60 Ống', 1530000, 2)],
+      } as never),
+      chain,
+    );
+
+    expect(dto.default_variant_id).toBe('14885');
+    expect([dto.price_min, dto.price_max]).toEqual([1530000, 1530000]);
+    expect(dto.sale_price).toBeGreaterThanOrEqual(dto.price_min);
+    expect(dto.sale_price).toBeLessThanOrEqual(dto.price_max);
+  });
+
+  it('biến thể "Không bán" (is_sellable false): không available dù còn hàng, không vào khoảng giá', () => {
+    // SP000702: "1 Túi (HÀNG TẶNG KHÔNG BÁN)" 1đ còn 55 trong kho.
+    const dto = toProductResponse(
+      product({
+        salePrice: 780000,
+        variants: [
+          variant('11761', 'Hộp', 780000, 63, 1500000),
+          { ...variant('11762', '1 Túi (HÀNG TẶNG KHÔNG BÁN)', 1, 55), isSellable: false },
+        ],
+      } as never),
+      chain,
+    );
+
+    expect(dto.variants?.map((item) => [item.variant_id, item.available, item.is_sellable])).toEqual([
+      ['11761', true, true],
+      ['11762', false, false],
+    ]);
+    expect([dto.price_min, dto.price_max]).toEqual([780000, 780000]);
+  });
+
+  it('chưa nạp biến thể (hoặc dữ liệu cũ không có): default_variant_id null, price_min = price_max = giá sản phẩm', () => {
+    const dto = toProductResponse(product(), chain);
+
+    expect(dto.default_variant_id).toBeNull();
+    expect([dto.price_min, dto.price_max]).toEqual([245000, 245000]);
   });
 });

@@ -66,6 +66,12 @@ export class TopSellingProductDto {
   @ApiPropertyOptional({ nullable: true })
   image: string | null;
 
+  @ApiPropertyOptional({ nullable: true, description: 'Phân loại đã bán (dòng đơn cũ không ghi phân loại: null)' })
+  variantId: string | null;
+
+  @ApiPropertyOptional({ nullable: true, example: '50ml' })
+  variantTitle: string | null;
+
   @ApiProperty()
   unitsSold: number;
 
@@ -73,17 +79,24 @@ export class TopSellingProductDto {
   revenue: number;
 }
 
+/** Một PHÂN LOẠI đang bán còn 1..ngưỡng "sắp hết hàng" (Cài đặt); hết hàng không nằm trong danh sách này. */
 export class LowStockProductDto {
-  @ApiProperty()
+  @ApiProperty({ description: 'Mã sản phẩm' })
   productId: string;
 
   @ApiProperty()
   name: string;
 
-  @ApiPropertyOptional({ nullable: true })
+  @ApiPropertyOptional({ nullable: true, description: 'Ảnh của phân loại, không có thì ảnh sản phẩm' })
   image: string | null;
 
-  @ApiProperty()
+  @ApiPropertyOptional({ nullable: true })
+  variantId: string | null;
+
+  @ApiPropertyOptional({ nullable: true, example: '15ml' })
+  variantTitle: string | null;
+
+  @ApiProperty({ description: 'Số còn bán được của phân loại' })
   stock: number;
 
   @ApiProperty()

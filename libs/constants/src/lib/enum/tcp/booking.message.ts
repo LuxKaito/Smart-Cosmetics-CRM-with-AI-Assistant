@@ -20,4 +20,6 @@ export enum BOOKING {
   STAFF_CREATE = 'booking.staff.create',
   /** Nhân viên chốt hoàn thành / không đến, đổi giờ hoặc huỷ một lịch. */
   STAFF_UPDATE = 'booking.staff.update',
+  /** Lịch confirmed sắp tới đang giữ ghế lớn hơn một số phòng cho trước (BFF hỏi trước khi admin bớt phòng tư vấn). */
+  ROOMS_IN_USE = 'booking.rooms.in-use',
 }

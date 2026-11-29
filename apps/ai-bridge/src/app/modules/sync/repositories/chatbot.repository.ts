@@ -9,6 +9,7 @@ import {
   ChatbotCustomerRow,
   ChatbotOrderRow,
   ChatbotProductRow,
+  ChatbotVariantRow,
   defaultTierOf,
   LoyaltyTier,
   shouldApplyStatus,
@@ -28,6 +29,9 @@ export interface OrderUpsertResult {
 
 /** Ngày hôm nay theo giờ Việt Nam, dùng cho cột joined_at của khách mới. */
 const TODAY_VN = `(now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date`;
+
+/** Tên biến thể để khớp hai bên: dữ liệu gốc của chatbot còn khoảng trắng đôi mà catalog đã gộp ("09  Driftwood"). */
+const titleKey = (title: string): string => title.normalize('NFC').replace(/\s+/g, ' ').trim().toLowerCase();
 
 const UNIQUE_VIOLATION = '23505';
 const constraintOf = (error: unknown): string | undefined =>
@@ -124,11 +128,21 @@ export class ChatbotRepository implements OnModuleDestroy {
    * - CHỈ ĐIỀN KHI CHATBOT CHƯA CÓ: category_group, category, skin_type. Chatbot tự ánh xạ ba cột này khi nạp dữ liệu
    *   (seeding/category_map.py) và dựng đồ thị tri thức từ chúng; catalog suy ra chúng từ cây danh mục theo cách khác,
    *   ghi đè sẽ làm đổi nghĩa phân loại của sản phẩm có sẵn;
-   * - không đụng các cột mô tả dài (thành phần, công dụng, hướng dẫn...) mà sự kiện không mang;
+   * - mô tả, hướng dẫn sử dụng, công dụng, điểm nổi bật (description, usage_instructions, benefits, highlights): ghi đè
+   *   khi sự kiện có giá trị, sự kiện không mang (bên phát cũ) hay catalog để trống thì giữ nguyên;
+   * - không đụng các cột mô tả dài khác (thành phần, ...) mà sự kiện không mang;
    * - category_level_1..4 là bản sao nguyên văn cây danh mục của cửa hàng (chatbot không tự suy ra, không dùng để dựng đồ
    *   thị): sự kiện có mang thì luôn ghi đè, để quản trị đổi danh mục thì hai bên vẫn khớp.
    */
   async upsertProduct(row: ChatbotProductRow): Promise<UpsertOutcome> {
+    const outcome = await this.writeProductRow(row);
+    if (!row.variants) return outcome;
+    const variantsChanged = await this.syncVariants(row.product_id, row.variants);
+    // Chỉ biến thể đổi (giá 50ml, còn hàng) cũng phải làm mới đồ thị tri thức của sản phẩm.
+    return outcome === 'unchanged' && variantsChanged ? 'updated' : outcome;
+  }
+
+  private async writeProductRow(row: ChatbotProductRow): Promise<UpsertOutcome> {
     try {
       return await this.writeProduct(row);
     } catch (error) {
@@ -145,13 +159,122 @@ export class ChatbotRepository implements OnModuleDestroy {
     }
   }
 
+  /**
+   * Ghi biến thể của sản phẩm vào bảng `product_variants` CÓ SẴN của chatbot (không đổi cấu trúc bảng), trong một
+   * transaction. Khoá `variant_id` của chatbot là id biến thể của web nguồn, khác id bên catalog, nên khớp theo TÊN biến
+   * thể (bỏ qua khác biệt khoảng trắng, hoa thường; tên trùng thì ghép lần lượt theo thứ tự id):
+   * - khớp: cập nhật giá bán, giá gốc, còn hàng, tồn kho, sku khi khác;
+   * - biến thể mới của cửa hàng: thêm dòng với `variant_id` = id bên catalog;
+   * - dòng của chatbot không còn bên cửa hàng: không xoá (quy tắc của repository), chỉ đánh dấu hết hàng.
+   * `products.variant_names` ("15ml | 50ml") được ghi lại khi sản phẩm có từ hai biến thể.
+   * @returns true khi có dòng nào đổi
+   */
+  private async syncVariants(productId: string, variants: ChatbotVariantRow[]): Promise<boolean> {
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      const existing = await client.query<{
+        variant_id: string;
+        variant_title: string;
+        sale_price: number | null;
+        original_price: number | null;
+        available: boolean;
+        inventory_quantity: number;
+        sku?: string | null;
+      }>(
+        `SELECT variant_id, variant_title, sale_price, original_price, available, inventory_quantity, sku
+           FROM product_variants WHERE product_id = $1 ORDER BY variant_id FOR UPDATE`,
+        [productId],
+      );
+      const unmatched = [...(existing.rows ?? [])];
+      let changed = false;
+
+      for (const variant of variants) {
+        const index = unmatched.findIndex(
+          (current) => titleKey(current.variant_title) === titleKey(variant.variant_title),
+        );
+        if (index < 0) {
+          const inserted = await client.query(
+            `INSERT INTO product_variants (variant_id, product_id, variant_title, option1, option2, option3, sku,
+                                           sale_price, original_price, available, inventory_quantity)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+             ON CONFLICT (variant_id) DO NOTHING`,
+            [
+              variant.variant_id,
+              productId,
+              variant.variant_title,
+              variant.option1,
+              variant.option2,
+              variant.option3,
+              variant.sku,
+              variant.sale_price,
+              variant.original_price,
+              variant.available,
+              variant.inventory_quantity,
+            ],
+          );
+          changed = changed || (inserted.rowCount ?? 0) > 0;
+          continue;
+        }
+        const [current] = unmatched.splice(index, 1);
+        const same =
+          Number(current.sale_price) === variant.sale_price &&
+          (current.original_price === null ? null : Number(current.original_price)) === variant.original_price &&
+          current.available === variant.available &&
+          Number(current.inventory_quantity) === variant.inventory_quantity &&
+          (variant.sku === null || current.sku === variant.sku);
+        if (same) continue;
+        await client.query(
+          `UPDATE product_variants
+              SET sale_price = $2, original_price = $3, available = $4, inventory_quantity = $5, sku = COALESCE($6, sku)
+            WHERE variant_id = $1`,
+          [
+            current.variant_id,
+            variant.sale_price,
+            variant.original_price,
+            variant.available,
+            variant.inventory_quantity,
+            variant.sku,
+          ],
+        );
+        changed = true;
+      }
+
+      const gone = unmatched.filter((current) => current.available || Number(current.inventory_quantity) !== 0);
+      if (gone.length > 0) {
+        await client.query(
+          `UPDATE product_variants SET available = false, inventory_quantity = 0 WHERE variant_id = ANY($1::bigint[])`,
+          [gone.map((current) => String(current.variant_id))],
+        );
+        changed = true;
+      }
+
+      if (variants.length > 1) {
+        const names = await client.query(
+          `UPDATE products SET variant_names = $2 WHERE product_id = $1 AND variant_names IS DISTINCT FROM $2`,
+          [productId, variants.map((variant) => variant.variant_title).join(' | ')],
+        );
+        changed = changed || (names.rowCount ?? 0) > 0;
+      }
+
+      await client.query('COMMIT');
+      return changed;
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => undefined);
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
   private async writeProduct(row: ChatbotProductRow): Promise<UpsertOutcome> {
     const result = await this.pool.query<{ inserted: boolean }>(
       `INSERT INTO products AS p (product_id, product_name_vn, product_name_en, brand, origin, category_group, category, skin_type,
                                  sale_price, original_price, stock_quantity, sold_count, is_active, image_url, product_url, discontinued_at,
-                                 category_level_1, category_level_2, category_level_3, category_level_4)
+                                 category_level_1, category_level_2, category_level_3, category_level_4,
+                                 description, usage_instructions, benefits, highlights)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13::boolean, $14, $15, CASE WHEN $13::boolean THEN NULL ELSE now() END,
-               $17, $18, $19, $20)
+               $17, $18, $19, $20, $21, $22, $23, $24)
        ON CONFLICT (product_id) DO UPDATE
          SET product_name_vn = EXCLUDED.product_name_vn,
              product_name_en = COALESCE(EXCLUDED.product_name_en, p.product_name_en),
@@ -171,10 +294,15 @@ export class ChatbotRepository implements OnModuleDestroy {
              category_level_1 = CASE WHEN $16::boolean THEN EXCLUDED.category_level_1 ELSE p.category_level_1 END,
              category_level_2 = CASE WHEN $16::boolean THEN EXCLUDED.category_level_2 ELSE p.category_level_2 END,
              category_level_3 = CASE WHEN $16::boolean THEN EXCLUDED.category_level_3 ELSE p.category_level_3 END,
-             category_level_4 = CASE WHEN $16::boolean THEN EXCLUDED.category_level_4 ELSE p.category_level_4 END
+             category_level_4 = CASE WHEN $16::boolean THEN EXCLUDED.category_level_4 ELSE p.category_level_4 END,
+             description = COALESCE(EXCLUDED.description, p.description),
+             usage_instructions = COALESCE(EXCLUDED.usage_instructions, p.usage_instructions),
+             benefits = COALESCE(EXCLUDED.benefits, p.benefits),
+             highlights = COALESCE(EXCLUDED.highlights, p.highlights)
        WHERE (p.product_name_vn, p.product_name_en, p.brand, p.origin, p.category_group, p.category, p.skin_type,
               p.sale_price, p.original_price, p.stock_quantity, p.sold_count, p.is_active, p.image_url, p.product_url,
-              p.category_level_1, p.category_level_2, p.category_level_3, p.category_level_4)
+              p.category_level_1, p.category_level_2, p.category_level_3, p.category_level_4,
+              p.description, p.usage_instructions, p.benefits, p.highlights)
          IS DISTINCT FROM
              (EXCLUDED.product_name_vn, COALESCE(EXCLUDED.product_name_en, p.product_name_en), COALESCE(EXCLUDED.brand, p.brand),
               COALESCE(EXCLUDED.origin, p.origin), COALESCE(p.category_group, EXCLUDED.category_group),
@@ -184,7 +312,9 @@ export class ChatbotRepository implements OnModuleDestroy {
               CASE WHEN $16::boolean THEN EXCLUDED.category_level_1 ELSE p.category_level_1 END,
               CASE WHEN $16::boolean THEN EXCLUDED.category_level_2 ELSE p.category_level_2 END,
               CASE WHEN $16::boolean THEN EXCLUDED.category_level_3 ELSE p.category_level_3 END,
-              CASE WHEN $16::boolean THEN EXCLUDED.category_level_4 ELSE p.category_level_4 END)
+              CASE WHEN $16::boolean THEN EXCLUDED.category_level_4 ELSE p.category_level_4 END,
+              COALESCE(EXCLUDED.description, p.description), COALESCE(EXCLUDED.usage_instructions, p.usage_instructions),
+              COALESCE(EXCLUDED.benefits, p.benefits), COALESCE(EXCLUDED.highlights, p.highlights))
        RETURNING (xmax = 0) AS inserted`,
       [
         row.product_id,
@@ -204,6 +334,10 @@ export class ChatbotRepository implements OnModuleDestroy {
         row.product_url,
         row.category_levels !== undefined,
         ...(row.category_levels ?? [null, null, null, null]),
+        row.description,
+        row.usage_instructions,
+        row.benefits,
+        row.highlights,
       ],
     );
     if (result.rowCount === 0) return 'unchanged';

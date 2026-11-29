@@ -101,7 +101,24 @@ export class FlashSaleItemPayloadDto {
   @Matches(PRODUCT_CODE_PATTERN, { message: 'product_code phải là mã sản phẩm dạng SP000001' })
   product_code: string;
 
-  @ApiProperty({ minimum: 1, description: 'Đồng; phải thấp hơn giá bán thường hiện tại của sản phẩm' })
+  @ApiPropertyOptional({
+    description:
+      'Biến thể được gắn suất flash; bỏ trống = biến thể mặc định (biến thể đầu tiên theo id). Giá flash phải thấp hơn ' +
+      'giá của biến thể này, suất còn lại không vượt tồn kho của nó. Nhận cả tên `variant_id`.',
+    example: '15132',
+  })
+  @IsOptional()
+  @IsString()
+  @Matches(/^\d{1,19}$/, { message: 'variantId phải là chuỗi số' })
+  variantId?: string;
+
+  @ApiPropertyOptional({ description: 'Tên khác của `variantId`' })
+  @IsOptional()
+  @IsString()
+  @Matches(/^\d{1,19}$/, { message: 'variant_id phải là chuỗi số' })
+  variant_id?: string;
+
+  @ApiProperty({ minimum: 1, description: 'Đồng; phải thấp hơn giá bán thường hiện tại của biến thể' })
   @Type(() => Number)
   @IsInt()
   @Min(1)
@@ -205,8 +222,17 @@ export class AdminFlashSaleItemDto {
   @ApiPropertyOptional({ nullable: true })
   image_url: string | null;
 
-  @ApiProperty({ description: 'Giá bán thường hiện tại' })
+  @ApiProperty({ description: 'Khoá của biến thể được gắn suất', example: '15132' })
+  variant_id: string | null;
+
+  @ApiPropertyOptional({ nullable: true, example: '50ml' })
+  variant_title: string | null;
+
+  @ApiProperty({ description: 'Giá bán thường hiện tại của biến thể được gắn suất' })
   regular_price: number;
+
+  @ApiProperty({ description: 'Số còn bán được của biến thể được gắn suất' })
+  variant_stock: number;
 
   @ApiProperty()
   flash_price: number;

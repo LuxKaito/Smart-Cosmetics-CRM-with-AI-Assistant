@@ -35,6 +35,7 @@
   .num { text-align: right; white-space: nowrap; }
   .center { text-align: center; }
   .name { overflow-wrap: anywhere; }
+  .variant { color: #6b5d66; font-size: 11px; }
   .totals { display: flex; justify-content: flex-end; margin-top: 12px; break-inside: avoid; }
   .totals table { border-collapse: collapse; min-width: 260px; }
   .totals td { padding: 4px 8px; }
@@ -94,7 +95,7 @@
       <% items.forEach(function (item) { %>
       <tr class="item">
         <td class="center"><%= item.index %></td>
-        <td class="name"><%= item.name %></td>
+        <td class="name"><%= item.name %><% if (item.variant) { %><br /><span class="variant"><%= item.variant %></span><% } %></td>
         <td class="center"><%= item.quantity %></td>
         <td class="num"><%= item.unitPrice %></td>
         <td class="num"><%= item.lineTotal %></td>

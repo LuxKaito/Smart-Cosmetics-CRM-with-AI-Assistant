@@ -9,4 +9,7 @@ export const BOOKING_ERRORS = {
   // Nhân viên đặt hộ: chỉ đặt cho khách đã có tài khoản và không bị khoá.
   CUSTOMER_NOT_FOUND: 'Không tìm thấy khách hàng với mã này.',
   CUSTOMER_BLOCKED: 'Tài khoản khách hàng này đang bị khoá nên không đặt lịch hộ được.',
+  // Admin bớt phòng tư vấn khi các phòng cuối danh sách còn lịch chưa diễn ra (BFF hỏi booking trước khi lưu Cài đặt).
+  BOOKING_ROOMS_IN_USE:
+    'Còn lịch hẹn sắp tới ở phòng tư vấn sắp bỏ. Hãy đổi giờ hoặc huỷ các lịch đó (trang Lịch hẹn) trước khi bớt phòng.',
 } as const;

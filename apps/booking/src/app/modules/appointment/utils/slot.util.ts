@@ -15,26 +15,57 @@ export interface SeatInterval {
 export const overlaps = (startA: Date, endA: Date, startB: Date, endB: Date): boolean =>
   startA.getTime() < endB.getTime() && endA.getTime() > startB.getTime();
 
-/** Ghế `seat` có rảnh SUỐT `[startsAt, endsAt)` không (nhân viên đặt hộ vào đúng ô đã bấm). */
+const seatFree = (busy: SeatInterval[], seat: number, startsAt: Date, endsAt: Date): boolean =>
+  !busy.some((item) => item.seat === seat && overlaps(item.startsAt, item.endsAt, startsAt, endsAt));
+
+const firstFreeSeat = (busy: SeatInterval[], startsAt: Date, endsAt: Date, consultants: number): number | null => {
+  for (let seat = 1; seat <= consultants; seat += 1) {
+    if (seatFree(busy, seat, startsAt, endsAt)) return seat;
+  }
+  return null;
+};
+
+/**
+ * Lịch `confirmed` còn giữ ghế NGOÀI 1…consultants (admin bớt phòng tư vấn khi đã có lịch ở các phòng cuối) vẫn là một
+ * buổi tư vấn thật nên vẫn chiếm một phòng: mỗi lịch như vậy được xếp tạm (chỉ khi tính, không ghi database) vào phòng
+ * đầu tiên còn trống suốt giờ của nó. Không còn phòng nào (đã quá số phòng từ trước) thì nó chặn MỌI phòng suốt giờ của
+ * nó, để không nhận thêm lịch nào chồng giờ đó. Bỏ `excludeId` trước khi xếp: lịch đang đổi giờ không tự chặn mình.
+ */
+export const effectiveBusy = (busy: SeatInterval[], consultants: number, excludeId?: string): SeatInterval[] => {
+  const own = busy.filter((item) => excludeId === undefined || item.id !== excludeId);
+  const placed = own.filter((item) => item.seat >= 1 && item.seat <= consultants);
+  const overflow = own
+    .filter((item) => !(item.seat >= 1 && item.seat <= consultants))
+    .sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime() || a.seat - b.seat);
+  for (const item of overflow) {
+    const seat = firstFreeSeat(placed, item.startsAt, item.endsAt, consultants);
+    if (seat !== null) placed.push({ ...item, seat });
+    else for (let all = 1; all <= consultants; all += 1) placed.push({ ...item, seat: all });
+  }
+  return placed;
+};
+
+/**
+ * Ghế `seat` có rảnh SUỐT `[startsAt, endsAt)` không (nhân viên đặt hộ vào đúng ô đã bấm). Có `consultants` thì tính cả
+ * lịch còn giữ ghế ngoài số phòng (xem `effectiveBusy`).
+ */
 export const isSeatFree = (
   busy: SeatInterval[],
   seat: number,
   startsAt: Date,
   endsAt: Date,
   excludeId?: string,
-): boolean =>
-  !busy.some(
-    (item) =>
-      item.seat === seat &&
-      (excludeId === undefined || item.id !== excludeId) &&
-      overlaps(item.startsAt, item.endsAt, startsAt, endsAt),
-  );
+  consultants?: number,
+): boolean => {
+  const rooms = consultants ?? Math.max(seat, ...busy.map((item) => item.seat));
+  return seatFree(effectiveBusy(busy, rooms, excludeId), seat, startsAt, endsAt);
+};
 
 /**
  * Ghế đầu tiên (1…consultants) còn rảnh SUỐT `[startsAt, endsAt)`; null khi mọi ghế đều có lịch chồng giờ.
  * Port `_insert_on_free_seat` của Python: thử lần lượt từng ghế, ghế nào không có lịch chồng thì lấy. Không đếm "số lịch
  * chồng giờ": một lịch dài chồng lên hai lịch ngắn nối tiếp nhau trên CÙNG một ghế chỉ chiếm một ghế, đếm thì ra hai.
- * `excludeId`: lịch đang được đổi giờ không tự chặn chính nó.
+ * `excludeId`: lịch đang được đổi giờ không tự chặn chính nó. Lịch còn giữ ghế ngoài số phòng vẫn chiếm chỗ (`effectiveBusy`).
  */
 export const findFreeSeat = (
   busy: SeatInterval[],
@@ -42,12 +73,7 @@ export const findFreeSeat = (
   endsAt: Date,
   consultants: number,
   excludeId?: string,
-): number | null => {
-  for (let seat = 1; seat <= consultants; seat += 1) {
-    if (isSeatFree(busy, seat, startsAt, endsAt, excludeId)) return seat;
-  }
-  return null;
-};
+): number | null => firstFreeSeat(effectiveBusy(busy, consultants, excludeId), startsAt, endsAt, consultants);
 
 /** Ngày cuối cùng nhận lịch: hôm nay (giờ Việt Nam) + maxDaysAhead. */
 export const lastBookableDate = (now: Date, maxDaysAhead: number): string => addDays(vnDateOf(now), maxDaysAhead);

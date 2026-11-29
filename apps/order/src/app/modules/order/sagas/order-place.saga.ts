@@ -23,6 +23,7 @@ import { Order } from '../entities/order.entity';
 import { OrderRepository } from '../repositories/order.repository';
 import { OrderCodeService } from '../services/order-code.service';
 import { toPaymentCode } from '../../payment/utils/transfer-matching.util';
+import { toOrderItemRows } from '../utils/order-lines.util';
 
 /** Dữ liệu saga đặt hàng lưu trong saga_instances.context: đủ để hoàn tác sau khi dịch vụ khởi động lại. */
 export interface OrderPlaceContext {
@@ -156,20 +157,7 @@ export class OrderPlaceSaga {
         }),
       );
 
-      await manager.insert(
-        OrderItem,
-        calculation.priced.items.map((item) => ({
-          orderId: order.id,
-          productCode: item.productId,
-          nameSnapshot: item.name,
-          imageSnapshot: item.image,
-          quantity: item.quantity,
-          unitPrice: item.unitPrice,
-          originalUnitPrice: item.originalUnitPrice,
-          lineTotal: item.lineTotal,
-          flashSaleItemId: item.flashSaleItemId ?? null,
-        })),
-      );
+      await manager.insert(OrderItem, toOrderItemRows(order.id, calculation.priced.items));
 
       if (calculation.applied) {
         const { voucher } = calculation.applied;

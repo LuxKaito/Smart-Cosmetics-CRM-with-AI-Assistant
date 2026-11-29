@@ -18,6 +18,12 @@ export const authConfig = registerAs('BFF_AUTH_CONFIG', () => {
     /** Quên mật khẩu: mỗi IP tối đa chừng này yêu cầu trong cửa sổ bên dưới; quá thì vẫn trả câu chung, không gửi thư. */
     FORGOT_PASSWORD_IP_LIMIT: Number(process.env['FORGOT_PASSWORD_IP_LIMIT']) || 10,
     FORGOT_PASSWORD_IP_TTL_MS: (Number(process.env['FORGOT_PASSWORD_IP_TTL_SECONDS']) || 15 * 60) * 1000,
+    /**
+     * Đăng nhập sai theo tài khoản (email): đủ chừng này lần sai trong cửa sổ bên dưới thì 429 tới hết cửa sổ.
+     * Phải nhỏ hơn failureFactor của realm Keycloak để Keycloak không bao giờ tự khoá tài khoản vì người lạ.
+     */
+    LOGIN_FAILURE_LIMIT: Number(process.env['LOGIN_FAILURE_LIMIT']) || 10,
+    LOGIN_FAILURE_WINDOW_MS: (Number(process.env['LOGIN_FAILURE_WINDOW_SECONDS']) || 15 * 60) * 1000,
     /** Đặt lại mật khẩu đi qua user-access → authorizer → Keycloak (vài lời gọi Admin API): chờ lâu hơn mặc định 15 giây. */
     RESET_PASSWORD_TIMEOUT_MS: Number(process.env['RESET_PASSWORD_TIMEOUT_MS']) || 30_000,
   };

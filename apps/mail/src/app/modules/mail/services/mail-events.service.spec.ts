@@ -7,6 +7,7 @@ import { AppointmentNotificationEvent } from '@common/interfaces/queue/events.in
 import { buildAppointmentMail, LOGO_CID, MailContext, MailMessage, renderMail } from '../utils/mail-content.util';
 import { MailDedupService } from './mail-dedup.service';
 import { MailEventsService } from './mail-events.service';
+import { MailRetryStore } from './mail-retry.store';
 import { MailSenderService, OutgoingMail } from './mail-sender.service';
 import { MailTemplateService } from './mail-template.service';
 import { ShopSettingsClient } from './shop-settings.client';
@@ -81,6 +82,7 @@ const setup = (settings: ShopSettingsDto | null) => {
     dedup as unknown as MailDedupService,
     shopSettings as unknown as ShopSettingsClient,
     config,
+    { enqueue: jest.fn(async () => true) } as unknown as MailRetryStore,
   );
   return { service, sender, dedup };
 };

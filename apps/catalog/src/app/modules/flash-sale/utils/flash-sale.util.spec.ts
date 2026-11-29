@@ -9,6 +9,7 @@ import {
   normalizeItems,
   parseWindow,
   planItemChanges,
+  resolveFlashVariant,
 } from './flash-sale.util';
 
 const HOUR = 60 * 60 * 1000;
@@ -98,6 +99,16 @@ describe('normalizeItems (quy tắc 2)', () => {
   it('danh sách rỗng: VALIDATION_ERROR', () => {
     expect(errorOf(() => normalizeItems([])).code).toBe('VALIDATION_ERROR');
   });
+
+  it('nhận variantId (hoặc variant_id) của biến thể được gắn suất; sai dạng thì VALIDATION_ERROR', () => {
+    expect(normalizeItems([item({ variantId: '15132' }), item({ product_code: 'SP000002', variant_id: '7' })])).toEqual(
+      [
+        { productCode: 'SP000001', variantId: '15132', flashPrice: 99_000, quota: 100, perOrderLimit: 2, sortOrder: 0 },
+        { productCode: 'SP000002', variantId: '7', flashPrice: 99_000, quota: 100, perOrderLimit: 2, sortOrder: 1 },
+      ],
+    );
+    expect(errorOf(() => normalizeItems([item({ variantId: 'abc' })])).code).toBe('VALIDATION_ERROR');
+  });
 });
 
 describe('checkProducts (quy tắc 2, 8)', () => {
@@ -148,6 +159,97 @@ describe('checkProducts (quy tắc 2, 8)', () => {
 
   it('dòng không phải kiểm giá (giữ nguyên giá khi sửa) thì không báo lỗi giá', () => {
     expect(() => checkProducts([input({ flashPrice: 200_000 })], products, () => false)).not.toThrow();
+  });
+
+  describe('theo biến thể được gắn suất', () => {
+    // SP002126: 15ml (31, mặc định) 170.000đ còn 4; 50ml (32) 354.000đ còn 68.
+    const withVariants = new Map([
+      [
+        'SP002126',
+        {
+          id: '5',
+          code: 'SP002126',
+          salePrice: 170_000,
+          isActive: true,
+          stockQuantity: 72,
+          variants: [
+            { id: '32', title: '50ml', salePrice: 354_000, stockQuantity: 68 },
+            { id: '31', title: '15ml', salePrice: 170_000, stockQuantity: 4 },
+          ],
+        },
+      ],
+    ]);
+
+    it('giá flash so với giá biến thể, suất so với tồn kho biến thể', () => {
+      expect(() =>
+        checkProducts(
+          [input({ productCode: 'SP002126', variantId: '32', flashPrice: 300_000, quota: 50 })],
+          withVariants,
+        ),
+      ).not.toThrow();
+      expect(
+        errorOf(() =>
+          checkProducts([input({ productCode: 'SP002126', variantId: '31', flashPrice: 300_000 })], withVariants),
+        ),
+      ).toMatchObject({
+        code: 'FLASH_SALE_PRICE_INVALID',
+        details: { productCode: 'SP002126', variantId: '31', regularPrice: 170_000 },
+      });
+      expect(
+        errorOf(() =>
+          checkProducts(
+            [input({ productCode: 'SP002126', variantId: '31', flashPrice: 99_000, quota: 5 })],
+            withVariants,
+          ),
+        ),
+      ).toMatchObject({
+        code: 'FLASH_SALE_QUOTA_EXCEEDS_STOCK',
+        details: { productCode: 'SP002126', variantId: '31', stock: 4, remaining: 5 },
+      });
+    });
+
+    it('bỏ trống variantId: biến thể mặc định (id nhỏ nhất)', () => {
+      expect(resolveFlashVariant(input({ productCode: 'SP002126' }), withVariants.get('SP002126') as never)?.id).toBe(
+        '31',
+      );
+      expect(
+        errorOf(() => checkProducts([input({ productCode: 'SP002126', flashPrice: 200_000 })], withVariants)),
+      ).toMatchObject({ code: 'FLASH_SALE_PRICE_INVALID', details: { variantId: '31' } });
+    });
+
+    it('gắn suất vào biến thể "Không bán" (hàng tặng, tester): VARIANT_INVALID; dòng cũ không tăng suất thì không kiểm', () => {
+      const gift = new Map([
+        [
+          'SP000702',
+          {
+            id: '702',
+            code: 'SP000702',
+            salePrice: 780_000,
+            isActive: true,
+            stockQuantity: 118,
+            variants: [
+              { id: '11761', title: 'Hộp', salePrice: 780_000, stockQuantity: 63 },
+              { id: '11762', title: '1 Túi (HÀNG TẶNG KHÔNG BÁN)', salePrice: 1, stockQuantity: 55, isSellable: false },
+            ],
+          },
+        ],
+      ]);
+      const item = input({ productCode: 'SP000702', variantId: '11762', flashPrice: 0, quota: 5 });
+
+      expect(errorOf(() => checkProducts([item], gift, () => false))).toMatchObject({
+        code: 'VARIANT_INVALID',
+        details: { productCode: 'SP000702', variantId: '11762' },
+      });
+      expect(() => checkProducts([item], gift, () => false, { checked: () => false, soldOf: () => 0 })).not.toThrow();
+    });
+
+    it('biến thể không thuộc sản phẩm: VARIANT_INVALID', () => {
+      expect(
+        errorOf(() =>
+          checkProducts([input({ productCode: 'SP002126', variantId: '999', flashPrice: 1 })], withVariants),
+        ),
+      ).toMatchObject({ code: 'VARIANT_INVALID', details: { productCode: 'SP002126', variantId: '999' } });
+    });
   });
 
   it('sản phẩm không có hoặc đã ngừng bán', () => {
@@ -213,6 +315,20 @@ describe('planItemChanges (quy tắc 7)', () => {
     expect(
       errorOf(() => planItemChanges('ACTIVE', [existing({ sold: 1 })], [input({ productCode: 'SP000009' })])),
     ).toMatchObject({ code: 'FLASH_SALE_LOCKED', details: { reason: 'ITEM_HAS_SALES', productCode: 'SP000001' } });
+  });
+
+  it('đổi biến thể được gắn suất: đợt sắp diễn ra và chưa bán thì được (cập nhật tại chỗ), đang chạy hoặc đã bán thì khoá', () => {
+    const plan = planItemChanges('UPCOMING', [existing({ sold: 0, variantId: '31' })], [input({ variantId: '32' })]);
+    expect(plan.update).toEqual([{ id: '10', input: input({ variantId: '32' }) }]);
+
+    expect(
+      errorOf(() => planItemChanges('ACTIVE', [existing({ sold: 0, variantId: '31' })], [input({ variantId: '32' })])),
+    ).toMatchObject({ code: 'FLASH_SALE_LOCKED', details: { reason: 'VARIANT_LOCKED', productCode: 'SP000001' } });
+    expect(
+      errorOf(() =>
+        planItemChanges('UPCOMING', [existing({ sold: 2, variantId: '31' })], [input({ variantId: '32' })]),
+      ),
+    ).toMatchObject({ code: 'FLASH_SALE_LOCKED', details: { reason: 'VARIANT_LOCKED' } });
   });
 
   it.each(['ENDED', 'STOPPED'] as const)('đợt %s không sửa được', (status) => {

@@ -133,6 +133,7 @@ describe('ProductService: giá flash sale ở API công khai và ảnh chụp g�
   const entry = (overrides: Partial<FlashEntry> = {}): FlashEntry => ({
     itemId: '12',
     productId: '7',
+    variantId: null,
     saleCode: 'FS-20261129-01',
     flashPrice: 99_000,
     quota: 100,
@@ -162,7 +163,8 @@ describe('ProductService: giá flash sale ở API công khai và ảnh chụp g�
       sale_price: 99_000,
       original_price: 200_000,
       discount_percent: 51,
-      flash_sale: { item_id: '12', flash_price: 99_000, regular_price: 159_000, remaining: 63, status: 'ACTIVE' },
+      // Còn 63 suất nhưng sản phẩm chỉ còn 40: suất còn mua được = 40.
+      flash_sale: { item_id: '12', flash_price: 99_000, regular_price: 159_000, remaining: 40, status: 'ACTIVE' },
     });
   });
 
@@ -182,6 +184,79 @@ describe('ProductService: giá flash sale ở API công khai và ảnh chụp g�
       remaining: 63,
       perOrderLimit: 2,
       endsAt: expect.any(String),
+    });
+  });
+
+  describe('biến thể', () => {
+    const withVariants = {
+      ...product,
+      salePrice: 170_000,
+      originalPrice: 210_000,
+      variants: [
+        {
+          id: '32',
+          title: '50ml',
+          sku: null,
+          salePrice: 354_000,
+          originalPrice: 395_000,
+          stockQuantity: 68,
+          imageUrl: null,
+        },
+        {
+          id: '31',
+          title: '15ml',
+          sku: null,
+          salePrice: 170_000,
+          originalPrice: 210_000,
+          stockQuantity: 4,
+          imageUrl: null,
+        },
+      ],
+    } as unknown as Product;
+    const setupWith = (flash: FlashEntry | null) => {
+      const cache = { activeEntry: jest.fn().mockReturnValue(flash) } as unknown as FlashSaleCacheService;
+      const repository = {
+        findPage: jest.fn().mockResolvedValue([[withVariants], 1]),
+        findActiveByCode: jest.fn().mockResolvedValue(withVariants),
+        findByCodes: jest.fn().mockResolvedValue([withVariants]),
+      } as unknown as ProductRepository;
+      const categoryService = { getIndex: jest.fn().mockResolvedValue({ chainOf: () => [], slugChainOf: () => [] }) };
+      return new ProductService(
+        repository,
+        categoryService as unknown as CategoryService,
+        {} as SettingsService,
+        cache,
+      );
+    };
+
+    it('danh sách: có price_min / price_max, không kèm mảng biến thể', async () => {
+      const { items } = await setupWith(null).getList({});
+
+      expect(items[0]).toMatchObject({ price_min: 170_000, price_max: 354_000, default_variant_id: '31' });
+      expect(items[0]).not.toHaveProperty('variants');
+    });
+
+    it('chi tiết: flash gắn 50ml chỉ đổi giá 50ml; ảnh chụp gửi order mang flash ở đúng biến thể đó', async () => {
+      const flash = entry({ variantId: '32', flashPrice: 300_000 });
+      const { product: detail } = await setupWith(flash).getOne('SP000007');
+
+      expect(detail).toMatchObject({ sale_price: 170_000, price_min: 170_000, price_max: 300_000 });
+      expect(
+        detail.variants?.map((variant) => [
+          variant.variant_id,
+          variant.sale_price,
+          variant.flash_sale?.item_id ?? null,
+        ]),
+      ).toEqual([
+        ['31', 170_000, null],
+        ['32', 300_000, '12'],
+      ]);
+
+      const [snapshot] = await setupWith(flash).getByCodes(['SP000007']);
+      expect(snapshot.flashSale).toBeNull();
+      expect(snapshot.variants?.find((variant) => variant.variantId === '32')?.flashSale).toMatchObject({
+        itemId: '12',
+      });
     });
   });
 

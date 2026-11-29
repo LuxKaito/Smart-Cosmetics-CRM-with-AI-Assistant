@@ -125,6 +125,34 @@
         "command": "node tools/seed/ui-images-to-r2.js",
         "cwd": "{workspaceRoot}"
       }
+    },
+    "seed-description-html": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "node tools/seed/description-html.js",
+        "cwd": "{workspaceRoot}"
+      }
+    },
+    "seed-rebrand": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "node tools/seed/rebrand-products.js",
+        "cwd": "{workspaceRoot}"
+      }
+    },
+    "seed-variants-backfill": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "node tools/seed/variants-backfill.js",
+        "cwd": "{workspaceRoot}"
+      }
+    },
+    "seed-variants-sellable": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "node tools/seed/variants-sellable.js",
+        "cwd": "{workspaceRoot}"
+      }
     }
   }
 }

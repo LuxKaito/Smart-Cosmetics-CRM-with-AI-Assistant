@@ -47,6 +47,10 @@ npx nx run catalog:seed-ui-images # ảnh trang trí giao diện (linh vật, ba
 npx nx run catalog:seed-flash-sale # đợt flash sale mẫu FS-DEMO: 12 sản phẩm, từ đầu giờ hiện tại tới +3 ngày (cần catalog đã chạy một lần để có bảng)
 npx nx run catalog:seed-slugs         # slug ngắn cho sản phẩm và danh mục (/products/{tên}, /collections/{danh-mục}); chạy một lần
 npx nx run catalog:seed-featured-categories # 8 ô "Danh mục nổi bật": tải icon lên kho ảnh rồi lưu vào Cài đặt (cần BFF, media đang chạy)
+npx nx run catalog:seed-description-html # mô tả đầy đủ dạng HTML (chữ xen ảnh, ảnh giữ link cdn hstatic.net) từ trang nguồn vào cột description_html; cache JSON ở tools/seed/.cache (--dry-run, --only=SP…, --limit=N, --refresh)
+npx nx run catalog:seed-rebrand   # một lần cho database đã nạp trước đây: đổi "Lam Thảo Cosmetics" thành "LuxBerry Beauty" và bỏ hotline, địa chỉ chi nhánh, lời mời fanpage của cửa hàng nguồn trong chữ của sản phẩm (--dry-run); catalog:seed đã tự làm khi nạp. Mã đã đổi gộp vào tools/seed/.cache/rebranded-codes.txt, đồng bộ sang chatbot: docker exec -e AI_BRIDGE_ONLY_CODES="$(cat tools/seed/.cache/rebranded-codes.txt)" cosmetics-ai-bridge node main.js resync-products
+npx nx run catalog:seed-variants-backfill # một lần sau khi catalog, order bản bán theo biến thể đã khởi động: dòng flash sale, bản ghi giữ hàng, dòng giỏ cũ gắn biến thể mặc định; sản phẩm lệch tồn kho đưa tổng biến thể về đúng tồn kho sản phẩm (--dry-run)
+npx nx run catalog:seed-variants-sellable # một lần, TRƯỚC khi khởi động lại catalog: cột is_sellable + đánh dấu "không bán" (hàng tặng, tester, mã chưa giá, giá < 1.000đ; chỉ chạy một lần), gộp biến thể trùng tên, tạo chỉ mục UQ_product_variants_product_title, giá sản phẩm = biến thể bán được đầu tiên (--dry-run); xong thì npx nx run ai-bridge:resync-products
 ```
 
 Các lệnh nạp chạy lại nhiều lần không sinh trùng và không phát sự kiện Kafka (chatbot đã có sẵn các dòng này).

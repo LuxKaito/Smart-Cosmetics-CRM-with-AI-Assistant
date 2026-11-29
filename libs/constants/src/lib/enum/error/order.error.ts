@@ -26,6 +26,7 @@ export const ORDER_ERRORS = {
   UNSUPPORTED_PAYMENT_METHOD: 'Phương thức thanh toán không được hỗ trợ.',
   PAYMENT_METHOD_DISABLED: 'Cửa hàng đang tạm ngừng nhận phương thức thanh toán này. Vui lòng chọn phương thức khác.',
   ORDER_PLACEMENT_FAILED: 'Đặt hàng không thành công, vui lòng thử lại.',
+  PRICE_CHANGED: 'Giá đơn hàng vừa thay đổi. Vui lòng kiểm tra lại rồi đặt hàng.',
   ORDER_CANNOT_BE_CANCELLED: 'Đơn hàng không thể huỷ ở trạng thái hiện tại.',
   ORDER_STATUS_LOCKED: 'Đơn hàng đã hoàn tất hoặc đã huỷ nên không thể thay đổi.',
   INVALID_ORDER_STATUS_TRANSITION: 'Không thể chuyển đơn hàng sang trạng thái này.',
