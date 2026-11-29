@@ -43,6 +43,32 @@ describe('StaffOrderListQueryDto.refundRequired (lọc "Cần hoàn tiền")', (
   });
 });
 
+describe('StaffOrderListQueryDto.paymentStatus (lọc thanh toán, một hoặc nhiều trạng thái)', () => {
+  it('một giá trị thành mảng, viết thường vẫn nhận', async () => {
+    const { dto, fields } = await check(StaffOrderListQueryDto, { paymentStatus: 'paid' });
+    expect(fields).toEqual([]);
+    expect(dto.paymentStatus).toEqual(['PAID']);
+  });
+
+  it('"Chưa thanh toán": danh sách cách dấu phẩy hoặc lặp tham số, bỏ trùng và phần rỗng', async () => {
+    expect((await check(StaffOrderListQueryDto, { paymentStatus: 'UNPAID, pending,' })).dto.paymentStatus).toEqual([
+      'UNPAID',
+      'PENDING',
+    ]);
+    expect(
+      (await check(StaffOrderListQueryDto, { paymentStatus: ['UNPAID', 'PENDING', 'unpaid'] })).dto.paymentStatus,
+    ).toEqual(['UNPAID', 'PENDING']);
+  });
+
+  it('giá trị lạ hoặc danh sách rỗng bị từ chối; bỏ trống thì không lọc', async () => {
+    expect((await check(StaffOrderListQueryDto, { paymentStatus: 'PAID,REFUNDED' })).fields).toContain('paymentStatus');
+    expect((await check(StaffOrderListQueryDto, { paymentStatus: ',' })).fields).toContain('paymentStatus');
+    const { dto, fields } = await check(StaffOrderListQueryDto, {});
+    expect(fields).toEqual([]);
+    expect(dto.paymentStatus).toBeUndefined();
+  });
+});
+
 describe('MarkRefundedDto', () => {
   it('mã tham chiếu 3..64 ký tự, ghi chú tuỳ chọn', async () => {
     expect((await check(MarkRefundedDto, { bankReference: 'FT26333123' })).fields).toEqual([]);
