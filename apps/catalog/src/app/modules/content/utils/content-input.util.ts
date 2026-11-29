@@ -1,4 +1,3 @@
-import { slugify } from '@common/utils/string.util';
 import { isBlankPostHtml, sanitizePostHtml } from './post-html.util';
 
 /** Giữ khớp POST_TYPE_VALUES của libs/interfaces (content.dto.ts). POLICY: trang chính sách, đọc theo slug. */
@@ -46,18 +45,6 @@ const MAX_URL_LENGTH = 1000;
 const MAX_DETAIL_IMAGES = 60;
 const MAX_CONTENT_LENGTH = 200_000;
 
-/** Tên và slug mà frontend dùng cho hai trang bài viết -> loại bài. */
-const POST_TYPE_ALIASES: Record<string, PostType> = {
-  news: 'NEWS',
-  'tin-tuc': 'NEWS',
-  'tin-tuc-luxberry': 'NEWS',
-  review: 'REVIEW',
-  reviews: 'REVIEW',
-  'review-my-pham': 'REVIEW',
-  policy: 'POLICY',
-  'chinh-sach': 'POLICY',
-};
-
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 const isText = (value: unknown): value is string | number => typeof value === 'string' || typeof value === 'number';
@@ -69,12 +56,14 @@ const isSafePath = (value: string) =>
   value.length <= MAX_URL_LENGTH && (/^https?:\/\/\S+$/i.test(value) || /^\/(?!\/)\S*$/.test(value));
 
 /**
- * Tham số `category` của API bài viết -> loại bài. `undefined`: không lọc; `null`: giá trị không khớp loại nào,
- * bên gọi trả danh sách rỗng thay vì báo lỗi.
+ * Tham số `category` của API bài viết -> loại bài. Chỉ nhận mã NEWS, REVIEW, POLICY (không phân biệt hoa thường);
+ * tên hay slug tiếng Việt cũ (`tin-tuc`, `review-my-pham`…) không còn được nhận.
+ * `undefined`: không lọc; `null`: giá trị không khớp loại nào, bên gọi trả danh sách rỗng thay vì báo lỗi.
  */
 export const parsePostType = (category: unknown): PostType | null | undefined => {
   if (!isText(category) || !String(category).trim()) return undefined;
-  return POST_TYPE_ALIASES[slugify(String(category))] ?? null;
+  const type = String(category).trim().toUpperCase();
+  return (POST_TYPES as readonly string[]).includes(type) ? (type as PostType) : null;
 };
 
 export const parseBannerPosition = (position: unknown): BannerPosition | null | undefined => {

@@ -112,7 +112,7 @@ docker compose -p vtk-second-brain start     # bật lại project kia
 | Database/vai trò hiện có (`order_svc`, `smart_cosmetics`, `langgraph`, `app_rw`…)                                       | Script tạo DB chỉ chạy lần đầu; đổi cần migration tay                           |
 | Khoá tệp trên R2 (`shop/<thư mục>/<tên>-<mã ngẫu nhiên>.<đuôi>`, `chatbot/skin-photos/...`)                             | Database lưu mã tệp; đổi thư mục là mất liên kết                                |
 | Đường dẫn webhook SePay `/api/v1/webhooks/sepay`                                                                        | Đã đăng ký trên my.sepay.vn                                                     |
-| Route công khai của frontend (`/tin-tuc-luxberry`, `/review-my-pham`…)                                                  | Link đã chia sẻ và SEO                                                          |
+| Slug bài viết (tiếng Việt không dấu, kể cả bài chính sách `chinh-sach-doi-tra`)                                         | Link đã chia sẻ và SEO; chatbot đọc chính sách theo slug                        |
 | Mã đơn `DH`, mã thanh toán `LB`, mã lịch hẹn `LH-` (lịch cũ chép từ chatbot giữ `LB-`)                                  | Nằm trong nội dung chuyển khoản và dữ liệu cũ                                   |
 
 ## 10. Đã đổi theo quy ước (28/11/2026)
@@ -126,6 +126,7 @@ docker compose -p vtk-second-brain start     # bật lại project kia
 - npm script: `dev-lite` → `dev:lite`, `dev-local` → `dev:local`; thêm `docker:stop:provider`, `smoke:auth`, `smoke:e2e`.
 - Tên hiển thị: "SMART COSMETICS" (trang `verify-otp`) và "Tin tức Luxberry" → LuxBerry.
 - Tài liệu thiết kế: sửa cổng HTTP (3296–3298), cổng TCP (4401–4406); `sepay-simulate.mjs` mặc định gọi BFF cổng 3300.
+- (29/11/2026) Route công khai của frontend sang tiếng Anh như API: `/tin-tuc-luxberry` → `/news`, `/review-my-pham` → `/reviews`, `/he-thong-cua-hang` → `/stores`, `/chinh-sach-doi-tra` → `/policies/returns`. Route cũ chuyển hướng vĩnh viễn (308, `next.config.mjs`), giữ slug và query, nên link đã chia sẻ vẫn mở được. Tham số `category` của API bài viết chỉ nhận `NEWS|REVIEW|POLICY` (không phân biệt hoa thường), bỏ alias tiếng Việt.
 
 ## 11. Còn lệch, chưa đổi (chờ chốt)
 

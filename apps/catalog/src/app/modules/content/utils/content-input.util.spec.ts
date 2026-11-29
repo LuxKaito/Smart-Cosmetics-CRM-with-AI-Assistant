@@ -1,21 +1,26 @@
 import { normalizeBannerInput, normalizePostInput, parseBannerPosition, parsePostType } from './content-input.util';
 
 describe('parsePostType', () => {
-  it('nhận mã loại bài không phân biệt hoa thường', () => {
+  it('nhận mã loại bài không phân biệt hoa thường, bỏ khoảng trắng hai đầu', () => {
     expect(parsePostType('NEWS')).toBe('NEWS');
     expect(parsePostType('review')).toBe('REVIEW');
-  });
-
-  it('nhận cả tên hiển thị và slug mà frontend dùng cho hai trang bài viết', () => {
-    expect(parsePostType('Tin tức LuxBerry')).toBe('NEWS');
-    expect(parsePostType('tin-tuc-luxberry')).toBe('NEWS');
-    expect(parsePostType('Review mỹ phẩm')).toBe('REVIEW');
-    expect(parsePostType('review-my-pham')).toBe('REVIEW');
-  });
-
-  it('nhận loại POLICY (trang chính sách)', () => {
+    expect(parsePostType(' News ')).toBe('NEWS');
     expect(parsePostType('POLICY')).toBe('POLICY');
-    expect(parsePostType('chinh-sach')).toBe('POLICY');
+    expect(parsePostType('policy')).toBe('POLICY');
+  });
+
+  it('không còn nhận tên hiển thị hay slug tiếng Việt cũ: trả null (danh sách rỗng)', () => {
+    for (const alias of [
+      'tin-tuc',
+      'tin-tuc-luxberry',
+      'Tin tức LuxBerry',
+      'review-my-pham',
+      'Review mỹ phẩm',
+      'reviews',
+      'chinh-sach',
+    ]) {
+      expect(parsePostType(alias)).toBeNull();
+    }
   });
 
   it('bỏ trống thì không lọc (undefined); giá trị lạ thì null để bên gọi trả danh sách rỗng', () => {
