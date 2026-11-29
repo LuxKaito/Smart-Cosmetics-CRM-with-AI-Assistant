@@ -27,7 +27,11 @@ const readEnv = (file) => {
   if (!existsSync(file)) return values;
   for (const line of readFileSync(file, 'utf8').split(/\r?\n/)) {
     const m = /^\s*([A-Z][A-Z0-9_]*)\s*=\s*(.*)$/.exec(line);
-    if (m) values[m[1]] = m[2].replace(/\s+#.*$/, '').trim().replace(/^["']|["']$/g, '');
+    if (m)
+      values[m[1]] = m[2]
+        .replace(/\s+#.*$/, '')
+        .trim()
+        .replace(/^["']|["']$/g, '');
   }
   return values;
 };
@@ -115,21 +119,31 @@ const main = async () => {
   else {
     await bot.connect();
     const photos = await inTransaction(bot, async (db) => {
-      log(`  order_items: ${await count(db, `DELETE FROM order_items WHERE order_id IN (SELECT order_id FROM orders WHERE customer_id = ANY($1))`, [codes])}`);
+      log(
+        `  order_items: ${await count(db, `DELETE FROM order_items WHERE order_id IN (SELECT order_id FROM orders WHERE customer_id = ANY($1))`, [codes])}`,
+      );
       log(`  orders: ${await count(db, `DELETE FROM orders WHERE customer_id = ANY($1)`, [codes])}`);
-      const skin = (await db.query(`DELETE FROM skin_analyses WHERE customer_id = ANY($1) RETURNING photos, photo_path`, [codes])).rows;
+      const skin = (
+        await db.query(`DELETE FROM skin_analyses WHERE customer_id = ANY($1) RETURNING photos, photo_path`, [codes])
+      ).rows;
       log(`  skin_analyses: ${skin.length}`);
       log(`  chat_threads: ${await count(db, `DELETE FROM chat_threads WHERE owner = ANY($1)`, [codes])}`);
       if (await tableExists(db, 'email_verifications')) {
         const column = (
-          await db.query(`SELECT column_name FROM information_schema.columns WHERE table_name = 'email_verifications' AND column_name IN ('customer_id', 'owner') LIMIT 1`)
+          await db.query(
+            `SELECT column_name FROM information_schema.columns WHERE table_name = 'email_verifications' AND column_name IN ('customer_id', 'owner') LIMIT 1`,
+          )
         ).rows[0]?.column_name;
-        if (column) log(`  email_verifications: ${await count(db, `DELETE FROM email_verifications WHERE ${column} = ANY($1)`, [codes])}`);
+        if (column)
+          log(
+            `  email_verifications: ${await count(db, `DELETE FROM email_verifications WHERE ${column} = ANY($1)`, [codes])}`,
+          );
       }
       log(`  customers: ${await count(db, `DELETE FROM customers WHERE customer_id = ANY($1)`, [codes])}`);
       return skin.filter((row) => row.photos || row.photo_path).length;
     });
-    if (photos) log(`  ⚠ ${photos} phân tích da có ảnh trên R2 (chatbot/skin-photos/): xoá ảnh theo mã phân tích bằng tay`);
+    if (photos)
+      log(`  ⚠ ${photos} phân tích da có ảnh trên R2 (chatbot/skin-photos/): xoá ảnh theo mã phân tích bằng tay`);
     await bot.end();
   }
 
@@ -141,7 +155,9 @@ const main = async () => {
       const patterns = codes.map((code) => `${code}:%`);
       for (const table of ['checkpoint_writes', 'checkpoint_blobs', 'checkpoints']) {
         if (await tableExists(db, table)) {
-          log(`  langgraph.${table}: ${await count(db, `DELETE FROM ${table} WHERE thread_id LIKE ANY($1)`, [patterns])}`);
+          log(
+            `  langgraph.${table}: ${await count(db, `DELETE FROM ${table} WHERE thread_id LIKE ANY($1)`, [patterns])}`,
+          );
         }
       }
     });
@@ -155,8 +171,16 @@ const main = async () => {
       'from chatbot.memory.writer import forget_customer',
       'print(sum(forget_customer(c) for c in json.loads(sys.argv[1])))',
     ].join('\n');
-    const result = spawnSync('docker', ['exec', 'cosmetics-chatbot-api', 'python', '-c', script, JSON.stringify(codes)], { encoding: 'utf8' });
-    log(result.status === 0 ? `  trí nhớ Neo4j: đã quên ${result.stdout.trim()} mục` : '  ⚠ không gọi được forget_customer (container cosmetics-chatbot-api chưa chạy?)');
+    const result = spawnSync(
+      'docker',
+      ['exec', 'cosmetics-chatbot-api', 'python', '-c', script, JSON.stringify(codes)],
+      { encoding: 'utf8' },
+    );
+    log(
+      result.status === 0
+        ? `  trí nhớ Neo4j: đã quên ${result.stdout.trim()} mục`
+        : '  ⚠ không gọi được forget_customer (container cosmetics-chatbot-api chưa chạy?)',
+    );
   } else {
     log('  trí nhớ Neo4j: sẽ gọi forget_customer cho từng khách');
   }
@@ -176,14 +200,23 @@ const main = async () => {
         await db.query(`SELECT code FROM appointments WHERE customer_code = ANY($1)`, [codes])
       ).rows.map((row) => row.code);
       const withCalendar = (
-        await db.query(`SELECT count(*)::int AS n FROM appointments WHERE customer_code = ANY($1) AND google_event_id IS NOT NULL`, [codes])
+        await db.query(
+          `SELECT count(*)::int AS n FROM appointments WHERE customer_code = ANY($1) AND google_event_id IS NOT NULL`,
+          [codes],
+        )
       ).rows[0].n;
       // Dòng outbox chưa phát (pending) của khách thử bị xoá luôn: không gửi thư cho tài khoản thử.
       if (await tableExists(db, 'notification_outbox')) {
-        log(`  notification_outbox: ${await count(db, `DELETE FROM notification_outbox WHERE appointment_code = ANY($1)`, [appointmentCodes])}`);
+        log(
+          `  notification_outbox: ${await count(db, `DELETE FROM notification_outbox WHERE appointment_code = ANY($1)`, [appointmentCodes])}`,
+        );
       }
-      log(`  appointments: ${await count(db, `DELETE FROM appointments WHERE customer_code = ANY($1)`, [codes])}` +
-        (withCalendar ? ` (${withCalendar} lịch đã lên Google Calendar: xoá sự kiện trên lịch bằng tay nếu cần)` : ''));
+      log(
+        `  appointments: ${await count(db, `DELETE FROM appointments WHERE customer_code = ANY($1)`, [codes])}` +
+          (withCalendar
+            ? ` (${withCalendar} lịch đã lên Google Calendar: xoá sự kiện trên lịch bằng tay nếu cần)`
+            : ''),
+      );
     });
     await booking.end();
   }
@@ -196,7 +229,8 @@ const main = async () => {
     // Đang giữ → trả như huỷ đơn. Đã giao (COMMITTED) → cộng lại tồn và trừ số đã bán: hàng thử không rời kho thật.
     const reserved = (
       await db.query(
-        `DELETE FROM stock_reservations WHERE order_code = ANY($1) OR customer_code = ANY($2) RETURNING product_id, quantity, status`,
+        `DELETE FROM stock_reservations WHERE order_code = ANY($1) OR customer_code = ANY($2)
+         RETURNING product_id, variant_id, quantity, status`,
         [orderCodes, codes],
       )
     ).rows;
@@ -207,6 +241,14 @@ const main = async () => {
       if (row.status === 'RESERVED') item.held += row.quantity;
       if (row.status === 'COMMITTED') item.sold += row.quantity;
       totals.set(key, item);
+    }
+    // Tồn kho thật nằm ở biến thể: cộng lại đúng biến thể đã giữ (bản ghi cũ chưa có biến thể: biến thể mặc định).
+    for (const row of reserved.filter((item) => item.status === 'RESERVED' || item.status === 'COMMITTED')) {
+      await db.query(
+        `UPDATE product_variants SET stock_quantity = stock_quantity + $1, updated_at = now()
+          WHERE id = COALESCE($2::bigint, (SELECT min(id) FROM product_variants WHERE product_id = $3))`,
+        [row.quantity, row.variant_id, row.product_id],
+      );
     }
     for (const [productId, { held, sold }] of [...totals].sort((a, b) => (BigInt(a[0]) < BigInt(b[0]) ? -1 : 1))) {
       await db.query(
@@ -222,7 +264,8 @@ const main = async () => {
     const byStatus = reserved.reduce((acc, row) => ({ ...acc, [row.status]: (acc[row.status] ?? 0) + 1 }), {});
     log(`  stock_reservations: ${reserved.length} ${JSON.stringify(byStatus)}, ${totals.size} sản phẩm được trả hàng`);
 
-    const reviewed = (await db.query(`DELETE FROM reviews WHERE customer_code = ANY($1) RETURNING product_id`, [codes])).rows;
+    const reviewed = (await db.query(`DELETE FROM reviews WHERE customer_code = ANY($1) RETURNING product_id`, [codes]))
+      .rows;
     const productIds = [...new Set(reviewed.map((row) => String(row.product_id)))];
     // Tính lại điểm giống review.service (round(avg, 1), count).
     for (const productId of productIds) {
@@ -242,13 +285,22 @@ const main = async () => {
   step('order: đơn, giỏ hàng, voucher đã lưu, giao dịch chuyển khoản');
   await inTransaction(orders, async (db) => {
     const voucherIds = (
-      await db.query(`SELECT DISTINCT voucher_id FROM voucher_redemptions WHERE customer_code = ANY($1) OR order_id IN (SELECT id FROM orders WHERE customer_code = ANY($1))`, [codes])
+      await db.query(
+        `SELECT DISTINCT voucher_id FROM voucher_redemptions WHERE customer_code = ANY($1) OR order_id IN (SELECT id FROM orders WHERE customer_code = ANY($1))`,
+        [codes],
+      )
     ).rows.map((row) => row.voucher_id);
     // bank_transfers trỏ tới payments với ON DELETE SET NULL: xoá trước để không thành giao dịch mồ côi.
-    log(`  bank_transfers: ${await count(db, `DELETE FROM bank_transfers WHERE payment_id IN (SELECT p.id FROM payments p JOIN orders o ON o.id = p.order_id WHERE o.customer_code = ANY($1))`, [codes])}`);
-    log(`  orders: ${await count(db, `DELETE FROM orders WHERE customer_code = ANY($1)`, [codes])} (kèm dòng hàng, thanh toán, saga, lịch sử, voucher đã dùng)`);
+    log(
+      `  bank_transfers: ${await count(db, `DELETE FROM bank_transfers WHERE payment_id IN (SELECT p.id FROM payments p JOIN orders o ON o.id = p.order_id WHERE o.customer_code = ANY($1))`, [codes])}`,
+    );
+    log(
+      `  orders: ${await count(db, `DELETE FROM orders WHERE customer_code = ANY($1)`, [codes])} (kèm dòng hàng, thanh toán, saga, lịch sử, voucher đã dùng)`,
+    );
     log(`  carts: ${await count(db, `DELETE FROM carts WHERE customer_code = ANY($1)`, [codes])}`);
-    log(`  customer_vouchers: ${await count(db, `DELETE FROM customer_vouchers WHERE customer_code = ANY($1)`, [codes])}`);
+    log(
+      `  customer_vouchers: ${await count(db, `DELETE FROM customer_vouchers WHERE customer_code = ANY($1)`, [codes])}`,
+    );
     // Số lượt dùng = số lượt dùng còn hiệu lực (chưa trả lại), giống lúc voucher được dùng / trả.
     for (const voucherId of voucherIds) {
       await db.query(
@@ -286,7 +338,12 @@ const main = async () => {
       const response = await fetch(`${env.KEYCLOAK_HOST}/realms/master/protocol/openid-connect/token`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-        body: new URLSearchParams({ grant_type: 'password', client_id: 'admin-cli', username: env.KEYCLOAK_ADMIN, password: env.KEYCLOAK_ADMIN_PASSWORD }),
+        body: new URLSearchParams({
+          grant_type: 'password',
+          client_id: 'admin-cli',
+          username: env.KEYCLOAK_ADMIN,
+          password: env.KEYCLOAK_ADMIN_PASSWORD,
+        }),
       });
       if (!response.ok) throw new Error(`Không lấy được token admin Keycloak (HTTP ${response.status})`);
       return (await response.json()).access_token;
@@ -316,9 +373,11 @@ const main = async () => {
   });
   await users.end();
 
-  log(APPLY
-    ? '\n✓ Đã dọn xong. Điểm đánh giá và tồn kho bên chatbot cập nhật khi chạy: npx nx run ai-bridge:resync-products'
-    : '\nChạy thử xong (đã ROLLBACK mọi thay đổi). Xoá thật: node tools/dev/cleanup-test-data.mjs --apply');
+  log(
+    APPLY
+      ? '\n✓ Đã dọn xong. Điểm đánh giá và tồn kho bên chatbot cập nhật khi chạy: npx nx run ai-bridge:resync-products'
+      : '\nChạy thử xong (đã ROLLBACK mọi thay đổi). Xoá thật: node tools/dev/cleanup-test-data.mjs --apply',
+  );
 };
 
 main().catch((error) => {
