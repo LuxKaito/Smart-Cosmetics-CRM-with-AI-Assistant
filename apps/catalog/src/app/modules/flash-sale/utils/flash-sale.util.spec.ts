@@ -110,12 +110,33 @@ describe('checkProducts (quy tắc 2, 8)', () => {
     ...overrides,
   });
   const products = new Map([
-    ['SP000001', { id: '1', code: 'SP000001', salePrice: 159_000, isActive: true }],
-    ['SP000002', { id: '2', code: 'SP000002', salePrice: 50_000, isActive: false }],
+    ['SP000001', { id: '1', code: 'SP000001', salePrice: 159_000, isActive: true, stockQuantity: 25 }],
+    ['SP000002', { id: '2', code: 'SP000002', salePrice: 50_000, isActive: false, stockQuantity: 0 }],
+    ['SP000003', { id: '3', code: 'SP000003', salePrice: 80_000, isActive: true, stockQuantity: 0 }],
   ]);
 
   it('giá flash dưới giá bán thường: hợp lệ', () => {
     expect(() => checkProducts([input()], products)).not.toThrow();
+  });
+
+  it('sản phẩm hết hàng hoặc suất vượt tồn kho: FLASH_SALE_QUOTA_EXCEEDS_STOCK kèm tồn kho', () => {
+    expect(
+      errorOf(() => checkProducts([input({ productCode: 'SP000003', flashPrice: 50_000 })], products)),
+    ).toMatchObject({
+      code: 'FLASH_SALE_QUOTA_EXCEEDS_STOCK',
+      details: { productCode: 'SP000003', stock: 0, remaining: 10 },
+    });
+    expect(errorOf(() => checkProducts([input({ quota: 26 })], products)).code).toBe('FLASH_SALE_QUOTA_EXCEEDS_STOCK');
+    expect(() => checkProducts([input({ quota: 25 })], products)).not.toThrow();
+  });
+
+  it('khi sửa: tính suất còn lại (trừ số đã bán), dòng không tăng suất thì không kiểm tồn kho', () => {
+    const stock = (checked: boolean, sold: number) => ({ checked: () => checked, soldOf: () => sold });
+    expect(() => checkProducts([input({ quota: 40 })], products, () => true, stock(true, 20))).not.toThrow();
+    expect(errorOf(() => checkProducts([input({ quota: 50 })], products, () => true, stock(true, 20))).code).toBe(
+      'FLASH_SALE_QUOTA_EXCEEDS_STOCK',
+    );
+    expect(() => checkProducts([input({ quota: 90 })], products, () => true, stock(false, 0))).not.toThrow();
   });
 
   it('giá flash bằng giá thường: FLASH_SALE_PRICE_INVALID kèm giá thường', () => {
@@ -143,6 +164,7 @@ describe('planItemChanges (quy tắc 7)', () => {
     productId: '1',
     productCode: 'SP000001',
     flashPrice: 99_000,
+    quota: 10,
     sold: 5,
     ...overrides,
   });
