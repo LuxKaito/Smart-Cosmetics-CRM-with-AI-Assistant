@@ -8,6 +8,10 @@ const SHOP_ADDRESS = '225 Đường Phạm Văn Chiêu, An Hội Tây, Hồ Chí
 const BRING_PRODUCTS = 'Mang theo (hoặc chụp ảnh) các sản phẩm bạn đang dùng.';
 const NOTE_IRRITANTS = 'Ghi lại những thành phần từng làm bạn kích ứng, nếu có.';
 
+/** Tên phòng tư vấn khởi tạo: "Phòng tư vấn 1" … "Phòng tư vấn n" (cũng dùng cho dòng cũ chỉ có số ghế `consultants`). */
+export const defaultRoomNames = (count: number): string[] =>
+  Array.from({ length: count }, (_, index) => `Phòng tư vấn ${index + 1}`);
+
 /**
  * Giá trị khởi tạo của bảng shop_settings. Dùng khi bảng chưa có dòng nào, và cho từng cột thêm sau (null ở dòng cũ)
  * tới lần admin lưu đầu tiên. Sau đó admin sửa trên trang Cài đặt. Đây là nơi DUY NHẤT giữ các con số này: order, mail,
@@ -50,7 +54,9 @@ export const DEFAULT_SETTINGS: SettingsValues = {
     open: '09:00',
     close: '20:00',
     slotMinutes: 30,
+    // Luôn bằng rooms.length (mapper và normalizeSettingsInput tính lại); giữ trong hợp đồng cho bên đọc cũ.
     consultants: 2,
+    rooms: defaultRoomNames(2),
     leadMinutes: 120,
     maxDaysAhead: 14,
     maxActivePerCustomer: 2,

@@ -142,6 +142,13 @@ export interface AppointmentNotificationEvent {
   /** Ai huỷ lịch: khách tự huỷ hay nhân viên huỷ; null khi kind khác cancelled. */
   cancelledBy: 'customer' | 'staff' | null;
   /**
+   * Lịch được đặt từ đâu; `staff`: nhân viên đặt hộ (thư xác nhận nói rõ cửa hàng đặt theo yêu cầu của khách).
+   * Tuỳ chọn: dòng outbox ghi trước khi có trường này không có, mail gửi thư như cũ.
+   */
+  source?: 'web' | 'chatbot' | 'staff';
+  /** Tên phòng tư vấn lúc ghi thư (dòng "Phòng: …"); thiếu hoặc null thì thư không có dòng này. */
+  roomName?: string | null;
+  /**
    * Outbox đã phát sự kiện: luôn là `booking` (`notification_outbox` của dịch vụ booking). Mail chống trùng theo khoá
    * `appointment-notification:booking:<outboxId>` (namespace riêng, không trùng khoá của outbox chatbot cũ đã gỡ).
    */

@@ -97,8 +97,13 @@ export class ShopSettings {
   @Column({ type: 'int' })
   bookingSlotMinutes: number;
 
+  /** Số phòng tư vấn; từ khi có `bookingRooms` luôn ghi bằng số phần tử của danh sách đó. */
   @Column({ type: 'int' })
   bookingConsultants: number;
+
+  /** Tên các phòng tư vấn theo thứ tự (ghế i = phần tử i - 1). Dòng cũ null: mapper sinh "Phòng tư vấn 1…n". */
+  @Column({ type: 'jsonb', nullable: true })
+  bookingRooms: string[] | null;
 
   @Column({ type: 'int' })
   bookingLeadMinutes: number;

@@ -55,6 +55,7 @@ const legacyRow = (): ShopSettings =>
     shippingNationwideDays: null,
     paymentMethods: null,
     bookingServices: null,
+    bookingRooms: null,
     loyaltyTiers: null,
     inventoryLowStockThreshold: null,
     inventoryBestSellerMinSold: null,
@@ -97,6 +98,35 @@ describe('SettingsService', () => {
     expect(settings.inventory).toEqual(DEFAULT_SETTINGS.inventory);
   });
 
+  it('dòng cũ có consultants = 3, chưa có danh sách phòng: sinh "Phòng tư vấn 1…3", consultants = 3', async () => {
+    const { service } = setup(Object.assign(legacyRow(), { bookingConsultants: 3 }));
+
+    const settings = await service.getSettings();
+
+    expect(settings.booking.rooms).toEqual(['Phòng tư vấn 1', 'Phòng tư vấn 2', 'Phòng tư vấn 3']);
+    expect(settings.booking.consultants).toBe(3);
+  });
+
+  it('dòng cũ: lưu danh sách phòng thì ghi cột booking_rooms và booking_consultants = số phòng', async () => {
+    const { service, db } = setup(Object.assign(legacyRow(), { bookingConsultants: 3 }));
+
+    const saved = await service.updateSettings({
+      payload: { booking: { rooms: ['Phòng Hồng', 'Phòng Xanh'], consultants: 7 } },
+      updatedBy: null,
+    });
+
+    expect(saved.booking).toMatchObject({ rooms: ['Phòng Hồng', 'Phòng Xanh'], consultants: 2 });
+    expect(db.row).toMatchObject({ bookingRooms: ['Phòng Hồng', 'Phòng Xanh'], bookingConsultants: 2 });
+  });
+
+  it('cột booking_consultants lệch với danh sách phòng đã lưu: số phòng theo danh sách', async () => {
+    const { service } = setup(Object.assign(storedRow(), { bookingConsultants: 5 }));
+    expect((await service.getSettings()).booking).toMatchObject({
+      consultants: 2,
+      rooms: DEFAULT_SETTINGS.booking.rooms,
+    });
+  });
+
   it('dòng cũ: lưu một trường không liên quan thì ghi đủ các cột mới bằng giá trị khởi tạo', async () => {
     const { service, db } = setup(legacyRow());
 
@@ -107,6 +137,8 @@ describe('SettingsService', () => {
       paymentHoldMinutes: 45,
       paymentMethods: { cod: true, sepay: true },
       bookingServices: DEFAULT_SETTINGS.booking.services,
+      bookingRooms: DEFAULT_SETTINGS.booking.rooms,
+      bookingConsultants: 2,
       shopHighlights: DEFAULT_SETTINGS.shop.highlights,
       loyaltyTiers: DEFAULT_SETTINGS.loyalty.tiers,
       inventoryLowStockThreshold: 10,

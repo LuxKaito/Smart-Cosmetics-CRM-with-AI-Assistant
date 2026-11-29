@@ -33,6 +33,7 @@ const settings = (nationwideFee: number): ShopSettingsTcpResponse => ({
     close: '20:00',
     slotMinutes: 30,
     consultants: 2,
+    rooms: ['Phòng tư vấn 1', 'Phòng tư vấn 2'],
     leadMinutes: 120,
     maxDaysAhead: 14,
     maxActivePerCustomer: 2,

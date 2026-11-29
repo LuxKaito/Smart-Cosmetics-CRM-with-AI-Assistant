@@ -6,4 +6,7 @@ export const BOOKING_ERRORS = {
   BOOKING_TOO_LATE: 'Đã quá thời hạn để đặt, đổi hoặc huỷ lịch vào giờ này. Vui lòng liên hệ cửa hàng để được hỗ trợ.',
   APPOINTMENT_NOT_FOUND: 'Không tìm thấy lịch hẹn.',
   INVALID_APPOINTMENT_STATUS: 'Lịch hẹn không thể thao tác ở trạng thái hiện tại.',
+  // Nhân viên đặt hộ: chỉ đặt cho khách đã có tài khoản và không bị khoá.
+  CUSTOMER_NOT_FOUND: 'Không tìm thấy khách hàng với mã này.',
+  CUSTOMER_BLOCKED: 'Tài khoản khách hàng này đang bị khoá nên không đặt lịch hộ được.',
 } as const;

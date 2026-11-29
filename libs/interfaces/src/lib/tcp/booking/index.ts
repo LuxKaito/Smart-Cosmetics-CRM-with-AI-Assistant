@@ -8,9 +8,10 @@ import {
   RescheduleAppointmentDto,
   SlotsQueryDto,
   SlotsResponseDto,
-  StaffAppointmentQueryDto,
+  StaffAppointmentDto,
   StaffAppointmentsResponseDto,
   StaffAppointmentUpdateDto,
+  StaffCreateAppointmentDto,
 } from '../../gateway/booking/booking.dto';
 
 // Hợp đồng TCP giữa BFF và dịch vụ booking. Thông tin khách (mã, tên, email, điện thoại) BFF lấy từ token đã xác minh
@@ -67,15 +68,36 @@ export interface BookingCancelTcpRequest extends BookingCustomerTcpRequest, Canc
   code: string;
 }
 
-/** `booking.staff.list`. */
-export interface BookingStaffListTcpRequest extends StaffAppointmentQueryDto {
+/**
+ * `booking.staff.list`: khoảng ngày `[from, to]` (giờ Việt Nam, tính cả hai đầu, tối đa 7 ngày); BFF đã điền đủ cả hai.
+ * `date` chỉ để bên gọi cũ (một ngày) vẫn chạy: dùng khi không có `from` / `to`.
+ */
+export interface BookingStaffListTcpRequest {
+  from?: string;
+  to?: string;
+  date?: string;
   actor: BookingActor;
 }
 export type BookingStaffListTcpResponse = StaffAppointmentsResponseDto;
 
+/** Lịch hẹn trả cho route nhân viên (có `seat`, `customerCode`). */
+export type BookingStaffAppointmentTcpResponse = StaffAppointmentDto;
+
 /** `booking.staff.update`: `source` luôn là `staff`, `cancelled_by = staff`. */
 export interface BookingStaffUpdateTcpRequest extends StaffAppointmentUpdateDto {
   code: string;
+  source: Extract<AppointmentSource, 'staff'>;
+  actor: BookingActor;
+}
+
+/**
+ * `booking.staff.create`: nhân viên đặt hộ. Tên, email, điện thoại của khách BFF lấy từ user-access (khách phải tồn tại,
+ * không bị khoá); `source` luôn là `staff`, `actor` là nhân viên.
+ */
+export interface BookingStaffCreateTcpRequest extends StaffCreateAppointmentDto {
+  customerName: string;
+  customerEmail: string | null;
+  customerPhone: string | null;
   source: Extract<AppointmentSource, 'staff'>;
   actor: BookingActor;
 }

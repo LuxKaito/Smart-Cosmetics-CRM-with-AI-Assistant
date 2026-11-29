@@ -2,16 +2,19 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import {
   IsIn,
+  IsInt,
   IsISO8601,
   IsNotEmpty,
   IsOptional,
   IsString,
   Matches,
+  Max,
   MaxLength,
+  Min,
   MinLength,
   ValidateIf,
 } from 'class-validator';
-import { BOOKING_SERVICE_CODE_PATTERN } from '../settings/settings.dto';
+import { BOOKING_ROOMS_MAX, BOOKING_SERVICE_CODE_PATTERN } from '../settings/settings.dto';
 
 // Hợp đồng HTTP của lịch hẹn tư vấn (dịch vụ booking). Khách: /appointments/*; nhân viên: /staff/appointments/*
 // (quyền appointment.manage). Mọi giờ là ISO 8601; ngày tính theo giờ Việt Nam (Asia/Ho_Chi_Minh).
@@ -44,6 +47,9 @@ export const APPOINTMENT_REASON_MIN = 3;
 export const APPOINTMENT_REASON_MAX = 300;
 
 const trim = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value);
+/** Tham số query để trống (`?date=`) coi như không gửi: cách gọi cũ hiểu `?date=` là hôm nay. */
+const blankToUndefined = ({ value }: { value: unknown }) =>
+  typeof value === 'string' && value.trim() === '' ? undefined : value;
 /** startsAt phải có múi giờ (Z hoặc +07:00) để không bị hiểu theo giờ máy chủ. */
 const ISO_WITH_ZONE = /(Z|[+-]\d{2}:\d{2})$/;
 const STARTS_AT_MESSAGE = 'startsAt phải là thời điểm ISO 8601 có múi giờ (ví dụ 2026-12-01T09:00:00+07:00)';
@@ -98,11 +104,77 @@ export class CancelAppointmentDto {
   reason: string;
 }
 
-/** Tham số của `GET /staff/appointments`. */
+/** Số ngày tối đa của một lần xem lịch nhân viên (`from` → `to`, tính cả hai đầu): một tuần. */
+export const STAFF_APPOINTMENT_RANGE_MAX_DAYS = 7;
+
+/** Mã khách hàng `KH` + chữ số (KH0001), cùng dạng với parseCustomerCode của user-access. */
+export const BOOKING_CUSTOMER_CODE_PATTERN = /^KH\d+$/;
+
+/**
+ * Tham số của `GET /staff/appointments`. `from`, `to`: khoảng ngày (tính cả hai đầu, tối đa 7 ngày); chỉ gửi một trong
+ * hai thì khoảng là đúng ngày đó. Không gửi `from` / `to` thì dùng `date` (một ngày, cách gọi cũ); không gửi gì: hôm nay.
+ * Giờ Việt Nam.
+ */
 export class StaffAppointmentQueryDto {
-  @ApiProperty({ example: '2026-12-01', description: 'Ngày theo giờ Việt Nam' })
+  @ApiPropertyOptional({ example: '2026-11-30', description: 'Ngày đầu (YYYY-MM-DD, giờ Việt Nam)' })
+  @Transform(blankToUndefined)
+  @IsOptional()
+  @Matches(BOOKING_DATE_PATTERN, { message: 'from phải có dạng YYYY-MM-DD' })
+  from?: string;
+
+  @ApiPropertyOptional({ example: '2026-12-06', description: 'Ngày cuối, tính cả ngày này; to − from ≤ 6 ngày' })
+  @Transform(blankToUndefined)
+  @IsOptional()
+  @Matches(BOOKING_DATE_PATTERN, { message: 'to phải có dạng YYYY-MM-DD' })
+  to?: string;
+
+  @ApiPropertyOptional({ example: '2026-12-01', description: 'Cách gọi cũ: một ngày (= from = to)' })
+  @Transform(blankToUndefined)
+  @IsOptional()
   @Matches(BOOKING_DATE_PATTERN, { message: DATE_MESSAGE })
-  date: string;
+  date?: string;
+}
+
+/**
+ * Thân của `POST /staff/appointments`: nhân viên đặt hộ khách ĐÃ CÓ TÀI KHOẢN (khách gọi điện / ghé cửa hàng). Tên,
+ * email, điện thoại của khách BFF tra từ user-access theo `customerCode`, không nhận từ thân yêu cầu.
+ */
+export class StaffCreateAppointmentDto {
+  @ApiProperty({ example: 'KH0001', description: 'Mã khách hàng (tìm bằng GET /staff/customers?search=)' })
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim().toUpperCase() : value))
+  @IsString()
+  @Matches(BOOKING_CUSTOMER_CODE_PATTERN, { message: 'customerCode phải có dạng KH0001' })
+  customerCode: string;
+
+  @ApiProperty({ example: 'soi_da' })
+  @Matches(BOOKING_SERVICE_CODE_PATTERN, { message: 'serviceCode không hợp lệ' })
+  serviceCode: string;
+
+  @ApiProperty({
+    example: '2026-12-01T09:00:00+07:00',
+    description: 'Giờ bắt đầu: đúng khung giờ, trong giờ nhận lịch, chưa qua (không áp đặt trước leadMinutes)',
+  })
+  @IsISO8601({ strict: true }, { message: STARTS_AT_MESSAGE })
+  @Matches(ISO_WITH_ZONE, { message: STARTS_AT_MESSAGE })
+  startsAt: string;
+
+  @ApiPropertyOptional({
+    minimum: 1,
+    maximum: BOOKING_ROOMS_MAX,
+    description: 'Ghế (phòng tư vấn thứ mấy, từ 1). Có: chỉ thử đúng ghế này; bỏ trống: chọn ghế còn trống',
+  })
+  @IsOptional()
+  @IsInt({ message: 'seat phải là số nguyên' })
+  @Min(1)
+  @Max(BOOKING_ROOMS_MAX)
+  seat?: number;
+
+  @ApiPropertyOptional({ maxLength: APPOINTMENT_NOTE_MAX, description: 'Ghi chú cho buổi tư vấn' })
+  @IsOptional()
+  @Transform(trim)
+  @IsString()
+  @MaxLength(APPOINTMENT_NOTE_MAX)
+  note?: string;
 }
 
 /**
@@ -222,6 +294,13 @@ export class AppointmentDto {
   @ApiPropertyOptional({ nullable: true, type: String })
   customerPhone: string | null;
 
+  @ApiProperty({
+    example: 'Phòng tư vấn 1',
+    description:
+      'Phòng tư vấn của lịch (tính lúc đọc từ Cài đặt `booking.rooms`); ghế vượt số phòng hiện có: "Phòng {ghế}"',
+  })
+  roomName: string;
+
   @ApiProperty({ description: 'ISO 8601' })
   createdAt: string;
 
@@ -238,11 +317,47 @@ export class MyAppointmentsResponseDto {
   items: AppointmentDto[];
 }
 
-/** `GET /staff/appointments?date=`: theo giờ bắt đầu tăng dần. */
-export class StaffAppointmentsResponseDto {
-  @ApiProperty({ example: '2026-12-01' })
-  date: string;
+/** Lịch hẹn ở các route NHÂN VIÊN: thêm ghế và mã khách (route của khách không bao giờ trả hai trường này). */
+export class StaffAppointmentDto extends AppointmentDto {
+  @ApiProperty({ example: 1, description: 'Ghế = phòng tư vấn thứ mấy (từ 1); lịch đã huỷ vẫn giữ ghế cũ' })
+  seat: number;
 
-  @ApiProperty({ type: [AppointmentDto] })
-  items: AppointmentDto[];
+  @ApiProperty({ example: 'KH0001' })
+  customerCode: string;
+}
+
+/** Lưới lịch của cửa hàng lấy từ Cài đặt (`booking`), để frontend dựng hàng / cột mà không viết cứng con số nào. */
+export class StaffScheduleDto {
+  @ApiProperty({ example: '09:00', description: 'Giờ mở nhận lịch (HH:mm, giờ Việt Nam)' })
+  open: string;
+
+  @ApiProperty({ example: '20:00', description: 'Giờ đóng nhận lịch (HH:mm, giờ Việt Nam)' })
+  close: string;
+
+  @ApiProperty({ example: 30, description: 'Độ dài một khung giờ (phút)' })
+  slotMinutes: number;
+
+  @ApiProperty({ example: 2, description: 'Số phòng tư vấn (= rooms.length)' })
+  consultants: number;
+
+  @ApiProperty({ type: [String], example: ['Phòng tư vấn 1', 'Phòng tư vấn 2'], description: 'Ghế i = rooms[i - 1]' })
+  rooms: string[];
+
+  @ApiProperty({ example: 'Asia/Ho_Chi_Minh' })
+  timezone: string;
+}
+
+/** `GET /staff/appointments?from=&to=`: mọi lịch bắt đầu trong khoảng ngày, theo giờ bắt đầu, ghế, mã. */
+export class StaffAppointmentsResponseDto {
+  @ApiProperty({ example: '2026-11-30' })
+  from: string;
+
+  @ApiProperty({ example: '2026-12-06' })
+  to: string;
+
+  @ApiProperty({ type: StaffScheduleDto })
+  schedule: StaffScheduleDto;
+
+  @ApiProperty({ type: [StaffAppointmentDto] })
+  items: StaffAppointmentDto[];
 }

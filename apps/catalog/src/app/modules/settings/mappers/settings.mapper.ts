@@ -1,6 +1,12 @@
-import { SHOP_SOCIAL_KEYS, ShopSettingsDto, ShopSocialsDto } from '@common/interfaces/gateway/settings/settings.dto';
+import {
+  BOOKING_ROOMS_MAX,
+  BOOKING_ROOMS_MIN,
+  SHOP_SOCIAL_KEYS,
+  ShopSettingsDto,
+  ShopSocialsDto,
+} from '@common/interfaces/gateway/settings/settings.dto';
 import { SHOP_SETTINGS_ID, ShopSettings } from '../entities/shop-settings.entity';
-import { DEFAULT_SETTINGS } from '../utils/settings-defaults';
+import { DEFAULT_SETTINGS, defaultRoomNames } from '../utils/settings-defaults';
 import { SettingsValues } from '../utils/settings-input.util';
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -17,6 +23,27 @@ const recordOr = <T extends object>(stored: T | null | undefined, fallback: T): 
 const numberOr = (stored: number | null | undefined, fallback: number): number =>
   typeof stored === 'number' && Number.isFinite(stored) ? stored : fallback;
 
+/**
+ * Phòng tư vấn: danh sách đang lưu nếu hợp lệ. Dòng cũ (cột `booking_rooms` còn null) chỉ có số ghế `consultants = n`: sinh
+ * "Phòng tư vấn 1…n" để sức chứa giữ nguyên như trước; `n` sai thì dùng danh sách khởi tạo.
+ */
+const roomsOf = (stored: string[] | null | undefined, consultants: number | null | undefined): string[] => {
+  const valid =
+    Array.isArray(stored) &&
+    stored.length >= BOOKING_ROOMS_MIN &&
+    stored.length <= BOOKING_ROOMS_MAX &&
+    stored.every((room) => typeof room === 'string' && room.trim() !== '');
+  if (valid) return [...stored];
+  const count =
+    typeof consultants === 'number' &&
+    Number.isInteger(consultants) &&
+    consultants >= BOOKING_ROOMS_MIN &&
+    consultants <= BOOKING_ROOMS_MAX
+      ? consultants
+      : DEFAULT_SETTINGS.booking.rooms.length;
+  return defaultRoomNames(count);
+};
+
 /** Link mạng xã hội: đủ năm khoá, khoá thiếu hoặc rỗng là null. */
 const socialsOf = (stored: Partial<ShopSocialsDto> | null | undefined): ShopSocialsDto => {
   const source = isRecord(stored) ? stored : DEFAULT_SETTINGS.shop.socials;
@@ -28,47 +55,54 @@ const socialsOf = (stored: Partial<ShopSocialsDto> | null | undefined): ShopSoci
   ) as unknown as ShopSocialsDto;
 };
 
-/** Dòng shop_settings -> cài đặt theo nhóm (chưa có websiteUrl). Cột mới còn null thì lấy giá trị khởi tạo. */
-export const toSettingsValues = (row: ShopSettings): SettingsValues => ({
-  shop: {
-    name: row.shopName,
-    address: row.shopAddress,
-    hotline: row.shopHotline,
-    email: row.shopEmail,
-    mapsUrl: row.shopMapsUrl,
-    openingHours: row.shopOpeningHours,
-    highlights: listOr(row.shopHighlights, DEFAULT_SETTINGS.shop.highlights),
-    socials: socialsOf(row.shopSocials),
-    announcements: listOr(row.shopAnnouncements, DEFAULT_SETTINGS.shop.announcements),
-  },
-  shipping: {
-    innerHcmFee: row.shippingInnerHcmFee,
-    nationwideFee: row.shippingNationwideFee,
-    freeShippingThreshold: row.shippingFreeThreshold,
-    innerProvinces: listOr(row.shippingInnerProvinces, DEFAULT_SETTINGS.shipping.innerProvinces),
-    innerDays: recordOr(row.shippingInnerDays, DEFAULT_SETTINGS.shipping.innerDays),
-    nationwideDays: recordOr(row.shippingNationwideDays, DEFAULT_SETTINGS.shipping.nationwideDays),
-  },
-  payment: {
-    holdMinutes: row.paymentHoldMinutes,
-    methods: recordOr(row.paymentMethods, DEFAULT_SETTINGS.payment.methods),
-  },
-  booking: {
-    open: row.bookingOpen,
-    close: row.bookingClose,
-    slotMinutes: row.bookingSlotMinutes,
-    consultants: row.bookingConsultants,
-    leadMinutes: row.bookingLeadMinutes,
-    maxDaysAhead: row.bookingMaxDaysAhead,
-    maxActivePerCustomer: row.bookingMaxActivePerCustomer,
-    services: listOr(row.bookingServices, DEFAULT_SETTINGS.booking.services),
-  },
-  loyalty: { tiers: listOr(row.loyaltyTiers, DEFAULT_SETTINGS.loyalty.tiers) },
-  inventory: {
-    lowStockThreshold: numberOr(row.inventoryLowStockThreshold, DEFAULT_SETTINGS.inventory.lowStockThreshold),
-    bestSellerMinSold: numberOr(row.inventoryBestSellerMinSold, DEFAULT_SETTINGS.inventory.bestSellerMinSold),
-  },
-});
+/**
+ * Dòng shop_settings -> cài đặt theo nhóm (chưa có websiteUrl). Cột mới còn null thì lấy giá trị khởi tạo.
+ * `booking.consultants` luôn là số phòng tư vấn (`rooms.length`), không đọc thẳng từ cột.
+ */
+export const toSettingsValues = (row: ShopSettings): SettingsValues => {
+  const rooms = roomsOf(row.bookingRooms, row.bookingConsultants);
+  return {
+    shop: {
+      name: row.shopName,
+      address: row.shopAddress,
+      hotline: row.shopHotline,
+      email: row.shopEmail,
+      mapsUrl: row.shopMapsUrl,
+      openingHours: row.shopOpeningHours,
+      highlights: listOr(row.shopHighlights, DEFAULT_SETTINGS.shop.highlights),
+      socials: socialsOf(row.shopSocials),
+      announcements: listOr(row.shopAnnouncements, DEFAULT_SETTINGS.shop.announcements),
+    },
+    shipping: {
+      innerHcmFee: row.shippingInnerHcmFee,
+      nationwideFee: row.shippingNationwideFee,
+      freeShippingThreshold: row.shippingFreeThreshold,
+      innerProvinces: listOr(row.shippingInnerProvinces, DEFAULT_SETTINGS.shipping.innerProvinces),
+      innerDays: recordOr(row.shippingInnerDays, DEFAULT_SETTINGS.shipping.innerDays),
+      nationwideDays: recordOr(row.shippingNationwideDays, DEFAULT_SETTINGS.shipping.nationwideDays),
+    },
+    payment: {
+      holdMinutes: row.paymentHoldMinutes,
+      methods: recordOr(row.paymentMethods, DEFAULT_SETTINGS.payment.methods),
+    },
+    booking: {
+      open: row.bookingOpen,
+      close: row.bookingClose,
+      slotMinutes: row.bookingSlotMinutes,
+      consultants: rooms.length,
+      rooms,
+      leadMinutes: row.bookingLeadMinutes,
+      maxDaysAhead: row.bookingMaxDaysAhead,
+      maxActivePerCustomer: row.bookingMaxActivePerCustomer,
+      services: listOr(row.bookingServices, DEFAULT_SETTINGS.booking.services),
+    },
+    loyalty: { tiers: listOr(row.loyaltyTiers, DEFAULT_SETTINGS.loyalty.tiers) },
+    inventory: {
+      lowStockThreshold: numberOr(row.inventoryLowStockThreshold, DEFAULT_SETTINGS.inventory.lowStockThreshold),
+      bestSellerMinSold: numberOr(row.inventoryBestSellerMinSold, DEFAULT_SETTINGS.inventory.bestSellerMinSold),
+    },
+  };
+};
 
 /** Cài đặt theo nhóm -> các cột của dòng shop_settings (không gồm updated_by, updated_at). */
 export const toSettingsColumns = (value: SettingsValues): Omit<ShopSettings, 'updatedBy' | 'updatedAt'> => ({
@@ -93,7 +127,9 @@ export const toSettingsColumns = (value: SettingsValues): Omit<ShopSettings, 'up
   bookingOpen: value.booking.open,
   bookingClose: value.booking.close,
   bookingSlotMinutes: value.booking.slotMinutes,
-  bookingConsultants: value.booking.consultants,
+  // Cột cũ vẫn NOT NULL và còn bên đọc cũ: luôn ghi bằng số phòng.
+  bookingConsultants: value.booking.rooms.length,
+  bookingRooms: value.booking.rooms,
   bookingLeadMinutes: value.booking.leadMinutes,
   bookingMaxDaysAhead: value.booking.maxDaysAhead,
   bookingMaxActivePerCustomer: value.booking.maxActivePerCustomer,

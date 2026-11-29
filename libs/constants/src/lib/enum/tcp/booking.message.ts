@@ -14,8 +14,10 @@ export enum BOOKING {
   RESCHEDULE = 'booking.reschedule',
   /** Khách huỷ lịch `confirmed` của mình; bắt buộc lý do. */
   CANCEL = 'booking.cancel',
-  /** Nhân viên xem lịch hẹn theo ngày. */
+  /** Nhân viên xem lịch hẹn theo khoảng ngày (tối đa 7 ngày), kèm lưới giờ từ Cài đặt. */
   STAFF_LIST = 'booking.staff.list',
+  /** Nhân viên đặt hộ khách đã có tài khoản (`source = staff`). */
+  STAFF_CREATE = 'booking.staff.create',
   /** Nhân viên chốt hoàn thành / không đến, đổi giờ hoặc huỷ một lịch. */
   STAFF_UPDATE = 'booking.staff.update',
 }

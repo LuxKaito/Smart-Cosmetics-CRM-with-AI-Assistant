@@ -1,5 +1,8 @@
 import { isEmail, isURL } from 'class-validator';
 import {
+  BOOKING_ROOM_NAME_MAX,
+  BOOKING_ROOMS_MAX,
+  BOOKING_ROOMS_MIN,
   BOOKING_SERVICE_CODE_PATTERN,
   BOOKING_SERVICE_DESCRIPTION_MAX,
   BOOKING_SERVICE_MINUTES_MAX,
@@ -89,12 +92,12 @@ const PAYMENT_RULES: Record<'holdMinutes', NumberRule> = {
   holdMinutes: { min: 5, max: 1440 },
 };
 
+/** `consultants` không có ở đây: số phòng tư vấn tính từ `rooms`, giá trị admin gửi bị bỏ qua. */
 const BOOKING_NUMBER_RULES: Record<
-  'slotMinutes' | 'consultants' | 'leadMinutes' | 'maxDaysAhead' | 'maxActivePerCustomer',
+  'slotMinutes' | 'leadMinutes' | 'maxDaysAhead' | 'maxActivePerCustomer',
   NumberRule
 > = {
   slotMinutes: { min: 15, max: 60, allowed: SETTINGS_SLOT_MINUTES },
-  consultants: { min: 1, max: 20 },
   leadMinutes: { min: 0, max: 2880 },
   maxDaysAhead: { min: 1, max: 90 },
   maxActivePerCustomer: { min: 1, max: 10 },
@@ -142,8 +145,9 @@ const minutesOfDay = (time: string) => Number(time.slice(0, 2)) * 60 + Number(ti
  * Payload sửa cài đặt (PUT /admin/settings) gộp vào cài đặt đang có -> cài đặt mới và danh sách lỗi dạng
  * "<nhóm>.<trường>: <lý do>" (phần tử của danh sách: "<nhóm>.<trường>[i].<trường con>: <lý do>"). Hàm thuần: không đọc
  * database, không đọc biến môi trường, không sửa `current`.
- * - Chỉ đổi nhóm, trường được gửi; trường lạ (kể cả `websiteUrl`) bị bỏ qua.
- * - Trường dạng danh sách (highlights, announcements, innerProvinces, services, tiers) thay cả danh sách; một phần tử
+ * - Chỉ đổi nhóm, trường được gửi; trường lạ (kể cả `websiteUrl`) bị bỏ qua. `booking.consultants` cũng bị bỏ qua: luôn
+ *   bằng số phần tử của `booking.rooms`.
+ * - Trường dạng danh sách (highlights, announcements, innerProvinces, rooms, services, tiers) thay cả danh sách; một phần tử
  *   sai thì giữ nguyên danh sách cũ. `socials`, `innerDays`, `nationwideDays`, `methods` gộp theo từng khoá.
  * - Kiểm tra theo Hợp đồng dùng chung. Luật giữa nhiều trường xét trên kết quả sau khi gộp, nên gửi một nửa cũng bị
  *   chặn: `open < close`, `min ≤ max` của số ngày giao, ít nhất một phương thức thanh toán, dịch vụ không dài hơn khung
@@ -335,6 +339,27 @@ export const normalizeSettingsInput = (
       timesValid = false;
     }
     numbers(booking, value.booking, 'booking', BOOKING_NUMBER_RULES);
+
+    // Phòng tư vấn: cả danh sách mới, tên không trùng (không phân biệt hoa thường). `consultants` gửi kèm bị bỏ qua.
+    const rooms = textList(
+      booking['rooms'],
+      'booking.rooms',
+      BOOKING_ROOMS_MIN,
+      BOOKING_ROOMS_MAX,
+      BOOKING_ROOM_NAME_MAX,
+    );
+    if (rooms) {
+      const seen = new Set<string>();
+      const duplicate = rooms.findIndex((room) => {
+        const key = room.toLowerCase();
+        if (seen.has(key)) return true;
+        seen.add(key);
+        return false;
+      });
+      if (duplicate >= 0) errors.push(`booking.rooms[${duplicate}]: tên phòng tư vấn bị trùng`);
+      else value.booking.rooms = rooms;
+    }
+    value.booking.consultants = value.booking.rooms.length;
 
     const services = list(booking['services'], 'booking.services', BOOKING_SERVICES_MIN, BOOKING_SERVICES_MAX);
     if (services) {

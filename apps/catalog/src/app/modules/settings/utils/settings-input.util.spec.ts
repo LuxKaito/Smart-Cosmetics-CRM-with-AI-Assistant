@@ -45,6 +45,7 @@ describe('DEFAULT_SETTINGS (giá trị khởi tạo)', () => {
         close: '20:00',
         slotMinutes: 30,
         consultants: 2,
+        rooms: ['Phòng tư vấn 1', 'Phòng tư vấn 2'],
         leadMinutes: 120,
         maxDaysAhead: 14,
         maxActivePerCustomer: 2,
@@ -104,12 +105,12 @@ describe('normalizeSettingsInput: gộp từng phần', () => {
   it('chỉ đổi trường được gửi, các trường và nhóm khác giữ nguyên', () => {
     const { value, errors } = normalizeSettingsInput(current(), {
       shipping: { nationwideFee: 45000 },
-      booking: { consultants: 3 },
+      booking: { leadMinutes: 60 },
     });
 
     expect(errors).toEqual([]);
     expect(value.shipping).toEqual({ ...DEFAULT_SETTINGS.shipping, nationwideFee: 45000 });
-    expect(value.booking).toEqual({ ...DEFAULT_SETTINGS.booking, consultants: 3 });
+    expect(value.booking).toEqual({ ...DEFAULT_SETTINGS.booking, leadMinutes: 60 });
     expect(value.shop).toEqual(DEFAULT_SETTINGS.shop);
     expect(value.payment).toEqual(DEFAULT_SETTINGS.payment);
     expect(value.loyalty).toEqual(DEFAULT_SETTINGS.loyalty);
@@ -263,7 +264,6 @@ describe('normalizeSettingsInput: luật kiểm tra', () => {
   });
 
   it.each([
-    ['consultants', 1, 20],
     ['leadMinutes', 0, 2880],
     ['maxDaysAhead', 1, 90],
     ['maxActivePerCustomer', 1, 10],
@@ -272,6 +272,46 @@ describe('normalizeSettingsInput: luật kiểm tra', () => {
     expect(errorsOf({ booking: { [field]: max } })).toEqual([]);
     expect(fieldsWithError({ booking: { [field]: min - 1 } })).toEqual([`booking.${field}`]);
     expect(fieldsWithError({ booking: { [field]: max + 1 } })).toEqual([`booking.${field}`]);
+  });
+
+  it('phòng tư vấn: thay cả danh sách, chuẩn hoá khoảng trắng; consultants luôn bằng số phòng', () => {
+    const { value, errors } = normalizeSettingsInput(current(), {
+      booking: { rooms: ['  Phòng   Hồng ', 'Phòng Xanh', 'Phòng Vàng'] },
+    });
+    expect(errors).toEqual([]);
+    expect(value.booking.rooms).toEqual(['Phòng Hồng', 'Phòng Xanh', 'Phòng Vàng']);
+    expect(value.booking.consultants).toBe(3);
+  });
+
+  it('phòng tư vấn: PUT gửi consultants thì bỏ qua (kể cả số sai), số phòng vẫn tính từ rooms', () => {
+    expect(normalizeSettingsInput(current(), { booking: { consultants: 5 } })).toEqual({
+      value: current(),
+      errors: [],
+    });
+    const { value, errors } = normalizeSettingsInput(current(), { booking: { consultants: 99, rooms: ['Phòng A'] } });
+    expect(errors).toEqual([]);
+    expect(value.booking).toMatchObject({ rooms: ['Phòng A'], consultants: 1 });
+  });
+
+  it.each([
+    [[], 'booking.rooms'],
+    [Array.from({ length: 21 }, (_, i) => `Phòng ${i + 1}`), 'booking.rooms'],
+    ['Phòng 1', 'booking.rooms'],
+    [['Phòng 1', ''], 'booking.rooms[1]'],
+    [['Phòng 1', 7], 'booking.rooms[1]'],
+    [['x'.repeat(61)], 'booking.rooms[0]'],
+    [['Phòng A', 'phòng a'], 'booking.rooms[1]'],
+  ])('phòng tư vấn sai: %j bị chặn ở %s và giữ danh sách cũ', (rooms, field) => {
+    const { value, errors } = normalizeSettingsInput(current(), { booking: { rooms } });
+    expect(errors.map((e) => e.split(':')[0])).toEqual([field]);
+    expect(value.booking.rooms).toEqual(DEFAULT_SETTINGS.booking.rooms);
+    expect(value.booking.consultants).toBe(2);
+  });
+
+  it('phòng tư vấn: đúng 1 và đúng 20 phòng, tên dài đúng 60 ký tự đều hợp lệ', () => {
+    expect(errorsOf({ booking: { rooms: ['Một phòng'] } })).toEqual([]);
+    expect(errorsOf({ booking: { rooms: Array.from({ length: 20 }, (_, i) => `Phòng ${i + 1}`) } })).toEqual([]);
+    expect(errorsOf({ booking: { rooms: ['x'.repeat(60)] } })).toEqual([]);
   });
 
   it('trường sai không ghi đè giá trị đang có', () => {

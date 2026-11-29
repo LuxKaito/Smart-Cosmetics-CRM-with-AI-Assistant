@@ -83,6 +83,10 @@ export const BOOKING_SERVICE_NAME_MAX = 120;
 export const BOOKING_SERVICE_DESCRIPTION_MAX = 500;
 export const BOOKING_SERVICE_PREPARE_MAX = 5;
 export const BOOKING_SERVICE_PREPARE_LENGTH_MAX = 200;
+/** Phòng tư vấn (sức chứa của lịch hẹn): 1 – 20 phòng, tên không trùng, tối đa 60 ký tự. */
+export const BOOKING_ROOMS_MIN = 1;
+export const BOOKING_ROOMS_MAX = 20;
+export const BOOKING_ROOM_NAME_MAX = 60;
 
 /** Hạng thành viên: 1 – 10 hạng, tên tối đa 60 ký tự, mức chi 0 – 10 tỷ đồng. */
 export const LOYALTY_TIERS_MIN = 1;
@@ -275,8 +279,21 @@ export class BookingSettingsDto {
   @ApiProperty({ example: 30, enum: SETTINGS_SLOT_MINUTES, description: 'Độ dài một khung giờ (phút)' })
   slotMinutes: number;
 
-  @ApiProperty({ example: 2, description: 'Số chuyên viên tư vấn cùng lúc' })
+  @ApiProperty({
+    example: 2,
+    description:
+      'Số phòng tư vấn nhận lịch cùng lúc; luôn bằng `rooms.length` (giữ để tương thích, không sửa trực tiếp)',
+  })
   consultants: number;
+
+  @ApiProperty({
+    type: [String],
+    example: ['Phòng tư vấn 1', 'Phòng tư vấn 2'],
+    minItems: BOOKING_ROOMS_MIN,
+    maxItems: BOOKING_ROOMS_MAX,
+    description: 'Tên các phòng tư vấn theo thứ tự; ghế (`seat`) i của lịch hẹn là `rooms[i - 1]`',
+  })
+  rooms: string[];
 
   @ApiProperty({ example: 120, description: 'Phải đặt trước ít nhất (phút)' })
   leadMinutes: number;
@@ -368,7 +385,7 @@ export class PublicShopInfoDto {
 }
 
 // ---------- Kiểu sửa (PUT /admin/settings): mỗi nhóm, mỗi trường đều tuỳ chọn ----------
-// Trường dạng danh sách (highlights, announcements, innerProvinces, services, tiers) gửi CẢ danh sách mới, thay toàn bộ.
+// Trường dạng danh sách (highlights, announcements, innerProvinces, rooms, services, tiers) gửi CẢ danh sách mới, thay toàn bộ.
 
 export class ShopHighlightUpdateDto {
   @ApiProperty({ enum: SHOP_HIGHLIGHT_ICONS })
@@ -638,12 +655,28 @@ export class BookingSettingsUpdateDto {
   @IsIn(SETTINGS_SLOT_MINUTES)
   slotMinutes?: number;
 
-  @ApiPropertyOptional({ minimum: 1, maximum: 20 })
+  /** Giữ trong kiểu để trang Cài đặt cũ gửi kèm vẫn qua; catalog bỏ qua, số phòng tính từ `rooms`. */
+  @ApiPropertyOptional({ deprecated: true, description: 'Bỏ qua: catalog tính từ `rooms.length`' })
   @IsOptional()
-  @IsInt()
-  @Min(1)
-  @Max(20)
   consultants?: number;
+
+  @ApiPropertyOptional({
+    type: [String],
+    minItems: BOOKING_ROOMS_MIN,
+    maxItems: BOOKING_ROOMS_MAX,
+    description: 'Cả danh sách phòng mới theo thứ tự hiển thị; tên không trùng, tối đa 60 ký tự',
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayMinSize(BOOKING_ROOMS_MIN)
+  @ArrayMaxSize(BOOKING_ROOMS_MAX)
+  @IsString({ each: true })
+  @MinLength(1, { each: true })
+  @MaxLength(BOOKING_ROOM_NAME_MAX, { each: true })
+  @ArrayUnique((room: string) => (typeof room === 'string' ? room.trim().toLowerCase() : room), {
+    message: 'Tên phòng tư vấn bị trùng',
+  })
+  rooms?: string[];
 
   @ApiPropertyOptional({ minimum: 0, maximum: 2880 })
   @IsOptional()
