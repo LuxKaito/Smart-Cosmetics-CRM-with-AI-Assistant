@@ -10,6 +10,7 @@
     "dev:lite": "npm run dev -- --projects=bff,catalog,order",
     "docker:start:provider": "docker compose -f docker-compose.provider.yaml up -d",
     "docker:db:ensure": "node tools/dev/ensure-databases.mjs",
+    "docker:db:passwords": "node tools/dev/db-passwords.mjs",
     "docker:stop:provider": "docker compose -f docker-compose.provider.yaml down",
     "dev:local": "npm run docker:start:provider && npm run dev",
     "seed:catalog": "nx run catalog:seed",
