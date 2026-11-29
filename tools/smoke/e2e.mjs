@@ -14,6 +14,8 @@
 //     `category` chỉ nhận NEWS|REVIEW|POLICY; trang /news, /reviews, /stores, /policies/returns của frontend (FRONTEND_URL)
 //     trả 200, route tiếng Việt cũ chuyển hướng 308
 //  5b. flash sale: giá flash ở máy chủ, quá giới hạn mỗi đơn bị chặn, đặt đơn trừ suất, huỷ đơn trả suất
+//  5c. biến thể là đơn vị bán: Cocoon SP002126 50ml (354.000đ) vào giỏ, đơn đúng giá và tên biến thể, kho biến thể giảm
+//      đúng rồi được trả khi huỷ; đợt flash thử gắn một biến thể không mặc định chỉ áp cho đúng biến thể đó (tự tạo, tự xoá)
 //  6. chatbot qua BFF (SSE, token chatbot do authorizer ký) → thư đơn hàng trong Mailpit → dữ liệu đã sang database chatbot
 //  7. quên mật khẩu (chính khách thử ở bước 1, sau khi đã đăng xuất): thư trong Mailpit → đặt lại → đăng nhập bằng mật khẩu mới,
 //     mật khẩu cũ bị từ chối, dùng lại link bị từ chối; email không có tài khoản cũng nhận đúng câu trả lời chung
@@ -157,6 +159,22 @@ const chatbotDb = () =>
     database: env.CHATBOT_DB_NAME,
   });
 
+/**
+ * Biến thể bán được của một sản phẩm (dữ liệu trang chi tiết): còn ít nhất `minStock`, giá > 0, không đang có suất flash
+ * (để giá là giá thường); ưu tiên biến thể mặc định. Sản phẩm có biến thể mặc định hết hàng thì lấy biến thể khác.
+ */
+const sellableVariant = (product, minStock) => {
+  const variants = product?.variants ?? [];
+  const ok = (v) =>
+    v.is_sellable !== false && Number(v.stock_quantity) >= minStock && Number(v.sale_price) > 0 && !v.flash_sale;
+  return variants.find((v) => v.variant_id === product.default_variant_id && ok(v)) ?? variants.find(ok) ?? null;
+};
+const variantOf = (product, variantId) => (product?.variants ?? []).find((v) => v.variant_id === variantId);
+const cartLineOf = (cart, productId, variantId) =>
+  (cart?.items ?? []).find(
+    (line) => (line.productId?._id ?? line.productId) === productId && line.selectedVariant?.variant_id === variantId,
+  );
+
 // =====================================================================================================
 console.log(`BFF: ${BASE}`);
 const tag = randomBytes(3).toString('hex');
@@ -166,12 +184,24 @@ const customer = new Session();
 
 // ---------- 1. giỏ của khách vãng lai, đăng ký, xác thực email, đăng nhập ----------
 console.log('\n# 1. Đăng ký và đăng nhập');
-const productList = await customer.call('GET', '/products?limit=12&inStock=true&sort=-soldCount');
-const products = (productList.data?.items ?? []).filter((p) => Number(p.stock) >= 3);
-check('danh sách sản phẩm còn hàng', products.length >= 2, `${products.length} sản phẩm`);
+const productList = await customer.call('GET', '/products?limit=24&inStock=true&sort=-soldCount');
+// Mỗi sản phẩm thử kèm một biến thể còn ít nhất 3 (biến thể là đơn vị bán; sản phẩm nhiều biến thể phải chọn).
+const products = [];
+for (const item of productList.data?.items ?? []) {
+  if (products.length >= 2) break;
+  if (item.flash_sale) continue;
+  const detail = (await customer.call('GET', `/products/${item._id}`)).data?.product;
+  const variant = sellableVariant(detail, 3);
+  if (variant) products.push({ ...item, variant });
+}
+check('danh sách sản phẩm còn hàng (kèm biến thể còn hàng)', products.length >= 2, `${products.length} sản phẩm`);
 const [p1, p2] = products;
 
-const guestAdd = await customer.call('POST', '/cart/items', { productId: p1._id, quantity: 1 });
+const guestAdd = await customer.call('POST', '/cart/items', {
+  productId: p1._id,
+  variantId: p1.variant.variant_id,
+  quantity: 1,
+});
 check(
   'khách vãng lai thêm giỏ (cookie cart_token)',
   [200, 201].includes(guestAdd.status) && customer.cookies.has('cart_token'),
@@ -213,7 +243,8 @@ check('yêu thích kèm thông tin sản phẩm từ catalog', Boolean(favorite?
 
 const before = await customer.call('GET', `/products/${p1._id}`);
 const stockBefore = Number(before.data?.product?.stock);
-await customer.call('PATCH', `/cart/items/${p1._id}`, { quantity: 2 });
+const variantStockBefore = Number(variantOf(before.data?.product, p1.variant.variant_id)?.stock_quantity);
+await customer.call('PATCH', `/cart/items/${p1._id}?variantId=${p1.variant.variant_id}`, { quantity: 2 });
 const address = {
   fullName: `Khách thử E2E ${tag}`,
   phone: '0901234567',
@@ -242,16 +273,18 @@ check(
 );
 const after = await customer.call('GET', `/products/${p1._id}`);
 check(
-  'tồn khả dụng giảm đúng số đã giữ',
-  Number(after.data?.product?.stock) === stockBefore - 2,
-  `${stockBefore} → ${after.data?.product?.stock}`,
+  'tồn khả dụng giảm đúng số đã giữ (sản phẩm và đúng biến thể)',
+  Number(after.data?.product?.stock) === stockBefore - 2 &&
+    Number(variantOf(after.data?.product, p1.variant.variant_id)?.stock_quantity) === variantStockBefore - 2,
+  `${stockBefore} → ${after.data?.product?.stock}; ${p1.variant.variant_title} ${variantStockBefore} → ` +
+    `${variantOf(after.data?.product, p1.variant.variant_id)?.stock_quantity}`,
 );
 const cartEmpty = await customer.call('GET', '/cart');
 check('giỏ được xoá sau khi đặt', (cartEmpty.data?.cart?.items ?? []).length === 0);
 
 // ---------- 3. đơn SEPAY và webhook ----------
 console.log('\n# 3. Thanh toán SePay');
-await customer.call('POST', '/cart/items', { productId: p2._id, quantity: 1 });
+await customer.call('POST', '/cart/items', { productId: p2._id, variantId: p2.variant.variant_id, quantity: 1 });
 const sepay = await customer.call('POST', '/orders', { shippingAddress: address, paymentMethod: 'SEPAY' });
 const sepayCode = sepay.data?.order?.orderCode;
 check(
@@ -370,7 +403,7 @@ check(
 );
 
 // Đơn chờ thanh toán: nhân viên không xác nhận được (chỉ hệ thống chuyển khi nhận tiền); khách tự huỷ để trả hàng.
-await customer.call('POST', '/cart/items', { productId: p2._id, quantity: 1 });
+await customer.call('POST', '/cart/items', { productId: p2._id, variantId: p2.variant.variant_id, quantity: 1 });
 const unpaid = await customer.call('POST', '/orders', { shippingAddress: address, paymentMethod: 'SEPAY' });
 const unpaidCode = unpaid.data?.order?.orderCode;
 const confirmUnpaid = await staff.call('PATCH', `/staff/orders/${unpaidCode}/confirm`);
@@ -621,14 +654,34 @@ const flashItemOf = async (code) => {
 };
 const flashNow = await customer.call('GET', '/flash-sales/current');
 const activeSale = flashNow.data?.flash_sale?.status === 'ACTIVE' ? flashNow.data.flash_sale : null;
-const flashProduct = (activeSale?.items ?? []).find(
-  (p) =>
-    p.flash_sale &&
-    p.flash_sale.remaining >= 2 &&
-    Number(p.stock) >= 3 &&
-    p.flash_sale.per_order_limit < Number(p.stock),
+// Biến thể được gắn suất hết hàng: không quảng cáo giá flash (giá thường, remaining 0, variant_stock 0).
+const soldOutBound = (activeSale?.items ?? []).filter((p) => p.flash_sale?.variant_stock === 0);
+check(
+  'đợt đang chạy: dòng có biến thể được gắn suất hết hàng thì giữ giá thường, remaining 0',
+  soldOutBound.every((p) => p.flash_sale.remaining === 0 && p.sale_price !== p.flash_sale.flash_price),
+  soldOutBound.map((p) => `${p._id} ${p.sale_price}`).join(', ') || 'không có dòng nào',
 );
-if (
+// Đặt / huỷ đơn trong đợt đang chạy làm đổi số đã bán của đợt thật của cửa hàng: chỉ chạy khi được cho phép rõ ràng.
+// Đợt flash tự tạo ở bước 5c vẫn thử đặt đơn, trừ suất, trả suất, giới hạn mỗi đơn.
+const useActiveSale = env.E2E_USE_ACTIVE_FLASH_SALE === '1';
+// Suất gắn với một biến thể: tồn kho để so là của biến thể đó (trang chi tiết).
+let flashProduct = null;
+let flashVariant = null;
+for (const p of activeSale?.items ?? []) {
+  if (!useActiveSale || !p.flash_sale || p.flash_sale.remaining < 2) continue;
+  const detail = (await customer.call('GET', `/products/${p._id}`)).data?.product;
+  const bound = variantOf(detail, p.flash_sale.variant_id);
+  if (bound && Number(bound.stock_quantity) >= 3 && p.flash_sale.per_order_limit < Number(bound.stock_quantity)) {
+    flashProduct = p;
+    flashVariant = bound;
+    break;
+  }
+}
+if (!useActiveSale) {
+  console.log(
+    `     bỏ qua đặt đơn trong đợt đang chạy ${activeSale?.code ?? ''} (E2E_USE_ACTIVE_FLASH_SALE=1 để chạy); xem bước 5c`,
+  );
+} else if (
   !check(
     'có đợt flash sale đang chạy (seed: npx nx run catalog:seed-flash-sale)',
     Boolean(flashProduct),
@@ -639,9 +692,9 @@ if (
 } else {
   const info = flashProduct.flash_sale;
   check(
-    'API công khai: giá bán = giá flash, kèm giá thường',
-    flashProduct.sale_price === info.flash_price && info.regular_price > info.flash_price,
-    `${info.flash_price} / ${info.regular_price}`,
+    'API công khai: biến thể được gắn suất có giá bán = giá flash, kèm giá thường của biến thể',
+    flashVariant.sale_price === info.flash_price && info.regular_price > info.flash_price,
+    `${flashVariant.variant_title} ${info.flash_price} / ${info.regular_price}`,
   );
   const detail = await customer.call('GET', `/products/${flashProduct._id}`);
   check('trang chi tiết có flash_sale', detail.data?.product?.flash_sale?.item_id === info.item_id, brief(detail));
@@ -649,9 +702,14 @@ if (
   // Giỏ chỉ còn đúng sản phẩm flash để số liệu tóm tắt rõ ràng.
   const cartNow = await customer.call('GET', '/cart');
   for (const line of cartNow.data?.cart?.items ?? []) {
-    await customer.call('DELETE', `/cart/items/${line.productId?._id ?? line.productId}`);
+    const variantQuery = line.selectedVariant ? `?variantId=${line.selectedVariant.variant_id}` : '';
+    await customer.call('DELETE', `/cart/items/${line.productId?._id ?? line.productId}${variantQuery}`);
   }
-  await customer.call('POST', '/cart/items', { productId: flashProduct._id, quantity: info.per_order_limit + 1 });
+  await customer.call('POST', '/cart/items', {
+    productId: flashProduct._id,
+    variantId: flashVariant.variant_id,
+    quantity: info.per_order_limit + 1,
+  });
   const overLimit = await customer.call('GET', `/checkout/summary?province=${encodeURIComponent(address.province)}`);
   check(
     'quá giới hạn mỗi đơn → 400 FLASH_SALE_LIMIT_EXCEEDED',
@@ -659,7 +717,7 @@ if (
     brief(overLimit),
   );
 
-  await customer.call('PATCH', `/cart/items/${flashProduct._id}`, { quantity: 1 });
+  await customer.call('PATCH', `/cart/items/${flashProduct._id}?variantId=${flashVariant.variant_id}`, { quantity: 1 });
   const flashSummary = await customer.call('GET', `/checkout/summary?province=${encodeURIComponent(address.province)}`);
   const flashLine = (flashSummary.data?.items ?? []).find((i) => i.productId === flashProduct._id);
   check(
@@ -700,6 +758,356 @@ if (
     afterCancel.item?.flash_sale?.sold === soldBefore,
     `${afterOrder.item?.flash_sale?.sold} → ${afterCancel.item?.flash_sale?.sold}`,
   );
+}
+
+// ---------- 5c. biến thể là đơn vị bán ----------
+console.log('\n# 5c. Biến thể');
+const clearCart = async () => {
+  const cartNow = await customer.call('GET', '/cart');
+  for (const line of cartNow.data?.cart?.items ?? []) {
+    const variantQuery = line.selectedVariant ? `?variantId=${line.selectedVariant.variant_id}` : '';
+    await customer.call('DELETE', `/cart/items/${line.productId?._id ?? line.productId}${variantQuery}`);
+  }
+};
+
+// Cocoon Winter Melon SP002126: 15ml 170.000đ, 50ml 354.000đ.
+const cocoon = (await customer.call('GET', '/products/SP002126')).data?.product;
+const v15 = (cocoon?.variants ?? []).find((v) => v.variant_title === '15ml');
+const v50 = (cocoon?.variants ?? []).find((v) => v.variant_title === '50ml');
+check(
+  'chi tiết sản phẩm: biến thể có giá riêng, biến thể mặc định, price_min / price_max',
+  v50?.sale_price === 354000 &&
+    v50?.original_price === 395000 &&
+    // Biến thể chọn sẵn = biến thể làm nguồn giá: còn hàng đầu tiên theo id (15ml), 15ml hết hàng thì 50ml.
+    cocoon?.default_variant_id === (v15?.available || !v50?.available ? v15?.variant_id : v50?.variant_id) &&
+    cocoon?.price_max === 354000 &&
+    cocoon?.price_min <= v15?.sale_price,
+  `15ml ${v15?.sale_price}, 50ml ${v50?.sale_price}, mặc định ${cocoon?.default_variant_id}, ${cocoon?.price_min}–${cocoon?.price_max}`,
+);
+check(
+  'flash của đợt đang chạy chỉ ở biến thể được gắn suất (50ml không có)',
+  v50?.flash_sale === null && (!cocoon?.flash_sale || cocoon.flash_sale.variant_id !== v50?.variant_id),
+  `flash sản phẩm → ${cocoon?.flash_sale?.variant_title ?? 'không'}`,
+);
+const cocoonList = await customer.call('GET', '/products?search=SP002126&limit=5');
+const cocoonCard = (cocoonList.data?.items ?? []).find((p) => p._id === 'SP002126');
+check(
+  'thẻ sản phẩm (danh sách) có price_min / price_max, không kèm mảng biến thể',
+  cocoonCard?.price_max === 354000 && !('variants' in (cocoonCard ?? {})),
+  `${cocoonCard?.price_min}–${cocoonCard?.price_max}`,
+);
+
+if (!v50 || Number(v50.stock_quantity) < 1) {
+  check('Cocoon 50ml còn hàng để thử', false, `${v50?.stock_quantity}`);
+} else {
+  await clearCart();
+  const noVariant = await customer.call('POST', '/cart/items', { productId: 'SP002126', quantity: 1 });
+  check(
+    'thêm giỏ sản phẩm nhiều biến thể mà thiếu variantId → 400 VARIANT_REQUIRED',
+    noVariant.status === 400 && noVariant.json?.data?.code === 'VARIANT_REQUIRED',
+    brief(noVariant),
+  );
+  const badVariant = await customer.call('POST', '/cart/items', { productId: 'SP002126', variantId: '1', quantity: 1 });
+  check(
+    'variantId không thuộc sản phẩm → 400 VARIANT_INVALID',
+    badVariant.status === 400 && badVariant.json?.data?.code === 'VARIANT_INVALID',
+    brief(badVariant),
+  );
+
+  const added = await customer.call('POST', '/cart/items', {
+    productId: 'SP002126',
+    variantId: v50.variant_id,
+    quantity: 1,
+  });
+  const line50 = cartLineOf(added.data?.cart, 'SP002126', v50.variant_id);
+  check(
+    'giỏ: dòng 50ml đúng giá 50ml, mang tên biến thể, không hưởng flash',
+    line50?.priceSnapshot === 354000 &&
+      line50?.selectedVariant?.variant_title === '50ml' &&
+      line50?.flash_sale === false,
+    `${brief(added)} ${line50?.priceSnapshot} ${line50?.selectedVariant?.variant_title}`,
+  );
+
+  const summary50 = await customer.call('GET', `/checkout/summary?province=${encodeURIComponent(address.province)}`);
+  const summaryLine = (summary50.data?.items ?? []).find((i) => i.productId === 'SP002126');
+  check(
+    'tóm tắt thanh toán: dòng 50ml 354.000đ kèm variant_id, variant_title',
+    summaryLine?.unitPrice === 354000 &&
+      summaryLine?.variant_id === v50.variant_id &&
+      summaryLine?.variant_title === '50ml',
+    `${brief(summary50)} ${summaryLine?.unitPrice} ${summaryLine?.variant_title}`,
+  );
+
+  // Tổng khách thấy khác tổng máy chủ tính lại (giá vừa đổi): 409 PRICE_CHANGED kèm tóm tắt mới, không tạo đơn.
+  const total50 = summary50.data?.total;
+  const stale = await customer.call('POST', '/orders', {
+    shippingAddress: address,
+    paymentMethod: 'COD',
+    note: 'Đơn biến thể thử E2E (tổng cũ)',
+    expectedTotal: total50 + 1000,
+  });
+  check(
+    'đặt đơn với tổng cũ → 409 PRICE_CHANGED kèm tóm tắt mới, không tạo đơn',
+    stale.status === 409 &&
+      stale.json?.data?.code === 'PRICE_CHANGED' &&
+      stale.json?.data?.details?.total === total50 &&
+      stale.json?.data?.details?.summary?.total === total50 &&
+      !stale.data?.order,
+    `${brief(stale)} ${stale.json?.data?.details?.expectedTotal} → ${stale.json?.data?.details?.total}`,
+  );
+  const afterStale = (await customer.call('GET', '/products/SP002126')).data?.product;
+  check(
+    'PRICE_CHANGED trước khi giữ hàng: kho 50ml không đổi',
+    Number(variantOf(afterStale, v50.variant_id)?.stock_quantity) === Number(v50.stock_quantity),
+    `${v50.stock_quantity} → ${variantOf(afterStale, v50.variant_id)?.stock_quantity}`,
+  );
+
+  const stock50Before = Number(v50.stock_quantity);
+  const order50 = await customer.call('POST', '/orders', {
+    shippingAddress: address,
+    paymentMethod: 'COD',
+    note: 'Đơn biến thể thử E2E',
+    expectedTotal: total50,
+  });
+  const order50Code = order50.data?.order?.orderCode;
+  const order50Line = (order50.data?.order?.items ?? []).find((i) => i.productId === 'SP002126');
+  check(
+    'đặt đơn: dòng đơn đúng giá 50ml, variant_id và variant_title "50ml"',
+    [200, 201].includes(order50.status) &&
+      order50Line?.priceSnapshot === 354000 &&
+      order50Line?.variant_id === v50.variant_id &&
+      order50Line?.variant_title === '50ml',
+    `${brief(order50)} ${order50Code} ${order50Line?.priceSnapshot} ${order50Line?.variant_title}`,
+  );
+  const staffView = await staff.call('GET', `/staff/orders/${order50Code}`);
+  const staffLine = (staffView.data?.order?.items ?? []).find((i) => i.productId === 'SP002126');
+  check('nhân viên thấy biến thể của dòng đơn', staffLine?.variant_title === '50ml', brief(staffView));
+
+  const afterOrder50 = (await customer.call('GET', '/products/SP002126')).data?.product;
+  check(
+    'kho: 50ml giảm đúng 1, 15ml giữ nguyên',
+    Number(variantOf(afterOrder50, v50.variant_id)?.stock_quantity) === stock50Before - 1 &&
+      Number(variantOf(afterOrder50, v15?.variant_id)?.stock_quantity) === Number(v15?.stock_quantity),
+    `50ml ${stock50Before} → ${variantOf(afterOrder50, v50.variant_id)?.stock_quantity}`,
+  );
+  const cancel50 = await customer.call('PATCH', `/orders/${order50Code}/cancel`, {
+    reason: 'Huỷ đơn biến thể thử E2E',
+  });
+  const afterCancel50 = await waitFor(
+    async () => {
+      const product = (await customer.call('GET', '/products/SP002126')).data?.product;
+      return Number(variantOf(product, v50.variant_id)?.stock_quantity) === stock50Before ? product : null;
+    },
+    { timeoutMs: 15_000 },
+  );
+  check('huỷ đơn → kho trả về đúng biến thể 50ml', cancel50.status === 200 && Boolean(afterCancel50), brief(cancel50));
+}
+
+// Phân loại "Không bán" (hàng tặng 1đ còn hàng trong kho, SP000702): hiện ở trang sản phẩm nhưng không mua được.
+const giftProduct = (await customer.call('GET', '/products/SP000702')).data?.product;
+const gift = (giftProduct?.variants ?? []).find((v) => v.is_sellable === false);
+check(
+  'chi tiết: phân loại hàng tặng có is_sellable false, available false; giá sản phẩm không lấy theo nó',
+  Boolean(gift) && gift.available === false && giftProduct.sale_price !== gift.sale_price,
+  `${gift?.variant_id} "${gift?.variant_title}" ${gift?.sale_price}đ tồn ${gift?.stock_quantity}; giá SP ${giftProduct?.sale_price}`,
+);
+if (gift) {
+  const giftAdd = await customer.call('POST', '/cart/items', {
+    productId: 'SP000702',
+    variantId: gift.variant_id,
+    quantity: 1,
+  });
+  check(
+    'thêm phân loại "Không bán" vào giỏ → 400 VARIANT_INVALID',
+    giftAdd.status === 400 && giftAdd.json?.data?.code === 'VARIANT_INVALID',
+    brief(giftAdd),
+  );
+}
+
+// Quản trị lưu form sản phẩm mở từ trước (tồn kho đã đổi vì có đơn / người khác sửa): ô tồn kho không sửa thì không
+// ghi đè; ô đã sửa thì 409 VARIANT_STOCK_CHANGED kèm số hiện tại. Dùng sản phẩm ngoài đợt flash, trả kho ở cuối.
+{
+  const busy = new Set((flashNow.data?.flash_sale?.items ?? []).map((p) => p._id));
+  const pool = await customer.call('GET', '/products?limit=30&inStock=true&sort=-soldCount');
+  const pick = (pool.data?.items ?? []).find((p) => !busy.has(p._id) && !p.flash_sale && p._id !== 'SP002126');
+  const form = pick ? (await admin.call('GET', `/admin/products/${pick._id}`)).data?.product : null;
+  const row = (form?.variants ?? []).find((v) => v.is_sellable !== false && Number(v.stock_quantity) >= 2);
+  if (!check('có sản phẩm để thử lưu form tồn kho cũ', Boolean(row), pick?._id ?? 'không có')) {
+    // bỏ qua
+  } else {
+    const loaded = Number(row.stock_quantity);
+    const formVariants = (stock) =>
+      form.variants.map((v) => ({
+        variantId: v.variant_id,
+        title: v.variant_title,
+        sku: v.sku,
+        salePrice: v.sale_price,
+        originalPrice: v.original_price,
+        stockQuantity: v.variant_id === row.variant_id ? stock : Number(v.stock_quantity),
+        expectedStockQuantity: Number(v.stock_quantity),
+        isSellable: v.is_sellable !== false,
+        imageUrl: v.image_url,
+      }));
+    let moved = false;
+    try {
+      const sold = await admin.call('PATCH', `/admin/products/${pick._id}/stock`, {
+        variantId: row.variant_id,
+        delta: -1,
+      });
+      moved = sold.status === 200;
+      const untouched = await admin.call('PUT', `/admin/products/${pick._id}`, { variants: formVariants(loaded) });
+      const afterUntouched = variantOf(untouched.data?.product, row.variant_id);
+      check(
+        'lưu form cũ, ô tồn kho không sửa → 200, giữ số kho mới (không ghi đè số lúc mở form)',
+        moved && untouched.status === 200 && Number(afterUntouched?.stock_quantity) === loaded - 1,
+        `${brief(untouched)} ${loaded} → ${afterUntouched?.stock_quantity}`,
+      );
+      const touched = await admin.call('PUT', `/admin/products/${pick._id}`, { variants: formVariants(loaded + 5) });
+      check(
+        'lưu form cũ, ô tồn kho đã sửa → 409 VARIANT_STOCK_CHANGED kèm số hiện tại',
+        touched.status === 409 &&
+          touched.json?.data?.code === 'VARIANT_STOCK_CHANGED' &&
+          String(touched.json?.data?.details?.variantId) === row.variant_id &&
+          touched.json?.data?.details?.current === loaded - 1,
+        `${brief(touched)} current ${touched.json?.data?.details?.current}`,
+      );
+    } finally {
+      if (moved)
+        await admin.call('PATCH', `/admin/products/${pick._id}/stock`, { variantId: row.variant_id, delta: 1 });
+    }
+  }
+}
+
+// Đợt flash thử: gắn một biến thể KHÔNG mặc định của sản phẩm nhiều biến thể (không thuộc đợt nào khác), kết thúc sau
+// đợt đang chạy để /flash-sales/current vẫn là đợt của cửa hàng; tự xoá ở cuối.
+let testSaleCode = null;
+let testOrderCode = null;
+try {
+  const busy = new Set((flashNow.data?.flash_sale?.items ?? []).map((p) => p._id));
+  const pool = await customer.call('GET', '/products?limit=60&inStock=true&sort=-soldCount');
+  let target = null;
+  for (const item of pool.data?.items ?? []) {
+    if (busy.has(item._id) || item.flash_sale || item._id === 'SP002126') continue;
+    const detail = (await customer.call('GET', `/products/${item._id}`)).data?.product;
+    const variants = detail?.variants ?? [];
+    const def = variantOf(detail, detail?.default_variant_id);
+    const bound = variants.find(
+      (v) =>
+        v.variant_id !== detail.default_variant_id &&
+        v.is_sellable !== false &&
+        Number(v.stock_quantity) >= 3 &&
+        v.sale_price >= 20000,
+    );
+    if (def && bound && def.is_sellable !== false && Number(def.stock_quantity) >= 1 && def.sale_price > 0) {
+      target = { detail, def, bound };
+      break;
+    }
+  }
+  if (!check('có sản phẩm nhiều biến thể để thử flash theo biến thể', Boolean(target))) throw new Error('skip');
+
+  const { detail, def, bound } = target;
+  const flashPrice = Math.max(1000, Math.floor((bound.sale_price * 0.7) / 1000) * 1000);
+  const currentEnd = Date.parse(flashNow.data?.flash_sale?.ends_at ?? '') || Date.now();
+  const created = await admin.call('POST', '/admin/flash-sales', {
+    name: `Flash thử biến thể E2E ${tag}`,
+    starts_at: new Date(Date.now() - 60_000).toISOString(),
+    ends_at: new Date(Math.max(currentEnd, Date.now()) + 2 * 3600_000).toISOString(),
+    items: [
+      { product_code: detail._id, variantId: bound.variant_id, flash_price: flashPrice, quota: 5, per_order_limit: 2 },
+    ],
+  });
+  testSaleCode = created.data?.code ?? null;
+  const createdItem = created.data?.items?.[0];
+  check(
+    'quản trị tạo đợt flash gắn biến thể (dòng trả variant_id, variant_title, giá thường của biến thể)',
+    [200, 201].includes(created.status) &&
+      createdItem?.variant_id === bound.variant_id &&
+      createdItem?.variant_title === bound.variant_title &&
+      createdItem?.regular_price === bound.sale_price,
+    `${brief(created)} ${testSaleCode} ${createdItem?.variant_title}`,
+  );
+
+  const flashDetail = (await customer.call('GET', `/products/${detail._id}`)).data?.product;
+  check(
+    'chi tiết: chỉ biến thể được gắn suất có flash_sale và giá flash; biến thể mặc định giữ giá thường',
+    variantOf(flashDetail, bound.variant_id)?.flash_sale?.variant_id === bound.variant_id &&
+      variantOf(flashDetail, bound.variant_id)?.sale_price === flashPrice &&
+      variantOf(flashDetail, def.variant_id)?.flash_sale === null &&
+      variantOf(flashDetail, def.variant_id)?.sale_price === def.sale_price &&
+      flashDetail?.flash_sale?.variant_id === bound.variant_id,
+    `${detail._id} ${bound.variant_title} ${variantOf(flashDetail, bound.variant_id)?.sale_price}, ` +
+      `${def.variant_title} ${variantOf(flashDetail, def.variant_id)?.sale_price}`,
+  );
+
+  // Giới hạn mỗi đơn của dòng flash (đợt thử: 2): mua 3 → 400 FLASH_SALE_LIMIT_EXCEEDED.
+  await clearCart();
+  await customer.call('POST', '/cart/items', { productId: detail._id, variantId: bound.variant_id, quantity: 3 });
+  const overLimit = await customer.call('GET', `/checkout/summary?province=${encodeURIComponent(address.province)}`);
+  check(
+    'quá giới hạn mỗi đơn của suất flash → 400 FLASH_SALE_LIMIT_EXCEEDED',
+    overLimit.status === 400 && overLimit.json?.data?.code === 'FLASH_SALE_LIMIT_EXCEEDED',
+    brief(overLimit),
+  );
+
+  await clearCart();
+  await customer.call('POST', '/cart/items', { productId: detail._id, variantId: def.variant_id, quantity: 1 });
+  const flashCart = await customer.call('POST', '/cart/items', {
+    productId: detail._id,
+    variantId: bound.variant_id,
+    quantity: 1,
+  });
+  const defLine = cartLineOf(flashCart.data?.cart, detail._id, def.variant_id);
+  const boundLine = cartLineOf(flashCart.data?.cart, detail._id, bound.variant_id);
+  check(
+    'giỏ: hai biến thể là hai dòng; chỉ dòng biến thể được gắn suất hưởng giá flash',
+    boundLine?.priceSnapshot === flashPrice &&
+      boundLine?.flash_sale === true &&
+      defLine?.priceSnapshot === def.sale_price &&
+      defLine?.flash_sale === false,
+    `${bound.variant_title} ${boundLine?.priceSnapshot}, ${def.variant_title} ${defLine?.priceSnapshot}`,
+  );
+
+  const flashOrder = await customer.call('POST', '/orders', {
+    shippingAddress: address,
+    paymentMethod: 'COD',
+    note: 'Đơn flash theo biến thể thử E2E',
+  });
+  testOrderCode = flashOrder.data?.order?.orderCode ?? null;
+  const lines = flashOrder.data?.order?.items ?? [];
+  const boundOrderLine = lines.find((i) => i.variant_id === bound.variant_id);
+  const defOrderLine = lines.find((i) => i.variant_id === def.variant_id);
+  check(
+    'đơn: dòng biến thể được gắn suất giá flash, dòng biến thể mặc định giá thường',
+    boundOrderLine?.priceSnapshot === flashPrice &&
+      boundOrderLine?.flash_sale === true &&
+      defOrderLine?.priceSnapshot === def.sale_price &&
+      !defOrderLine?.flash_sale,
+    `${brief(flashOrder)} ${testOrderCode}`,
+  );
+  const soldAfter = (await admin.call('GET', `/admin/flash-sales/${testSaleCode}`)).data?.items?.[0]?.sold;
+  check('suất của đợt thử trừ 1 (chỉ dòng biến thể được gắn suất)', soldAfter === 1, `sold ${soldAfter}`);
+
+  const cancelTest = await customer.call('PATCH', `/orders/${testOrderCode}/cancel`, {
+    reason: 'Huỷ đơn flash biến thể E2E',
+  });
+  const soldBack = await waitFor(
+    async () => {
+      const sold = (await admin.call('GET', `/admin/flash-sales/${testSaleCode}`)).data?.items?.[0]?.sold;
+      return sold === 0 ? true : null;
+    },
+    { timeoutMs: 15_000 },
+  );
+  check('huỷ đơn → suất của đợt thử được trả', cancelTest.status === 200 && Boolean(soldBack), brief(cancelTest));
+  if (cancelTest.status === 200) testOrderCode = null;
+} catch (error) {
+  if (error?.message !== 'skip') check('bước flash theo biến thể', false, error?.message ?? String(error));
+} finally {
+  if (testOrderCode) await customer.call('PATCH', `/orders/${testOrderCode}/cancel`, { reason: 'Dọn đơn thử E2E' });
+  if (testSaleCode) {
+    const removed = await admin.call('DELETE', `/admin/flash-sales/${testSaleCode}`);
+    if (removed.status !== 200) await admin.call('POST', `/admin/flash-sales/${testSaleCode}/stop`);
+    check('dọn đợt flash thử', [200, 201].includes(removed.status), `${brief(removed)} ${testSaleCode}`);
+  }
 }
 
 // ---------- 6. chatbot, thư, đồng bộ sang chatbot ----------

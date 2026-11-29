@@ -4,7 +4,7 @@
 
 **Goal:** Khách chọn biến thể (15ml / 50ml…) thì thấy đúng giá, đặt đúng giá, cửa hàng biết giao biến thể nào, kho trừ đúng biến thể; flash sale gắn với một biến thể; admin sửa giá/tồn kho từng biến thể.
 
-**Architecture:** Biến thể là đơn vị bán (SKU). Catalog: tồn kho thật nằm ở `product_variants.stock_quantity`; `products.stock_quantity` = tổng các biến thể (cập nhật trong cùng transaction); `products.sale_price/original_price` = biến thể mặc định (biến thể đầu tiên theo id). Mọi sản phẩm luôn có ≥ 1 biến thể (sản phẩm mới tạo kèm biến thể "Mặc định"). Order: dòng giỏ và dòng đơn mang `variantId` + tên biến thể; giá luôn tính lại từ catalog theo biến thể. Flash sale item có `variantId`.
+**Architecture:** Biến thể là đơn vị bán (SKU). Catalog: tồn kho thật nằm ở `product_variants.stock_quantity`; `products.stock_quantity` = tổng các biến thể (cập nhật trong cùng transaction); `products.sale_price/original_price` = giá của biến thể nguồn giá: biến thể đầu tiên theo id vừa bán được (`is_sellable`, giá > 0) vừa còn hàng; hết hàng cả thì biến thể bán được đầu tiên; không có thì biến thể đầu tiên (`PRICE_SOURCE_ORDER_SQL`). Giá này tính lại khi admin sửa biến thể và khi giữ / trả hàng, nên thẻ sản phẩm luôn hiện giá khách mua được; `default_variant_id` (biến thể chọn sẵn ở trang chi tiết) là biến thể đó. Dòng cũ không mang biến thể vẫn gắn biến thể id nhỏ nhất. Mọi sản phẩm luôn có ≥ 1 biến thể (sản phẩm mới tạo kèm biến thể "Mặc định"). Order: dòng giỏ và dòng đơn mang `variantId` + tên biến thể; giá luôn tính lại từ catalog theo biến thể. Flash sale item có `variantId`.
 
 **Tech Stack:** NestJS Nx (catalog, order, bff, ai-bridge; TCP + Kafka), TypeORM synchronize (cột mới phải nullable rồi backfill), Jest; Next.js 15 + React Query.
 
