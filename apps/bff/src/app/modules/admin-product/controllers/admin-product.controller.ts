@@ -1,5 +1,18 @@
-import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Inject, Param, Patch, Post, Query } from '@nestjs/common';
-import { ApiCreatedResponse, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Inject,
+  Param,
+  Patch,
+  Post,
+  Put,
+  Query,
+} from '@nestjs/common';
+import { ApiConflictResponse, ApiCreatedResponse, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { map } from 'rxjs';
 import { TCP_SERVICES } from '@common/configuration/tcp.config';
 import { HTTP_MESSAGE } from '@common/constants/enum/http-message.enum';
@@ -106,9 +119,30 @@ export class AdminProductController {
 
   @Patch(':id')
   @Permissions([PERMISSION.PRODUCT_UPDATE])
-  @ApiOperation({ summary: 'Sửa một phần sản phẩm; hiện lại sản phẩm đã ẩn bằng { "isActive": true }' })
+  @ApiOperation({
+    summary: 'Sửa một phần sản phẩm; hiện lại sản phẩm đã ẩn bằng { "isActive": true }',
+    description:
+      'Gửi `variants[]` để sửa cả bộ biến thể: có variantId = sửa, thiếu = tạo mới, biến thể không còn trong danh sách ' +
+      '= xoá (409 VARIANT_IN_USE khi đơn đang giữ hàng hoặc flash sale đang mở dùng nó); phải còn ít nhất một (400 ' +
+      'VARIANT_REQUIRED). expectedStockQuantity khác tồn kho hiện tại: 409 VARIANT_STOCK_CHANGED { variantId, current }.',
+  })
   @ApiOkResponse({ type: AdminProductResponseDto })
+  @ApiConflictResponse({ description: 'VARIANT_IN_USE, VARIANT_STOCK_CHANGED, PRODUCT_SLUG_EXISTS' })
   update(@Param('id') id: string, @Body() body: AdminProductUpdateDto, @ProcessId() processId: string) {
+    return this.sendUpdate(id, body, processId);
+  }
+
+  /** Cùng xử lý với PATCH (hợp đồng biến thể ghi `PUT /admin/products/:code`); thân vẫn là các trường cần đổi. */
+  @Put(':id')
+  @Permissions([PERMISSION.PRODUCT_UPDATE])
+  @ApiOperation({ summary: 'Như PATCH /admin/products/:id (bí danh, dùng cho form sửa cả bộ biến thể)' })
+  @ApiOkResponse({ type: AdminProductResponseDto })
+  @ApiConflictResponse({ description: 'VARIANT_IN_USE, VARIANT_STOCK_CHANGED, PRODUCT_SLUG_EXISTS' })
+  replace(@Param('id') id: string, @Body() body: AdminProductUpdateDto, @ProcessId() processId: string) {
+    return this.sendUpdate(id, body, processId);
+  }
+
+  private sendUpdate(id: string, body: AdminProductUpdateDto, processId: string) {
     return this.catalogClient
       .send<AdminProductTcpResponse, AdminProductUpdateTcpRequest>(TCP_REQUEST_MESSAGE.CATALOG.ADMIN_PRODUCT_UPDATE, {
         data: { code: id, payload: body },
@@ -119,13 +153,16 @@ export class AdminProductController {
 
   @Patch(':id/stock')
   @Permissions([PERMISSION.PRODUCT_UPDATE])
-  @ApiOperation({ summary: 'Chỉnh tồn kho: đặt giá trị mới (stock) hoặc cộng/trừ (delta)' })
+  @ApiOperation({
+    summary: 'Chỉnh tồn kho của một biến thể: đặt giá trị mới (stock) hoặc cộng/trừ (delta)',
+    description: 'Sản phẩm nhiều biến thể phải gửi variantId (400 VARIANT_REQUIRED); tổng tồn kho sản phẩm tính lại.',
+  })
   @ApiOkResponse({ type: AdminProductResponseDto })
   updateStock(@Param('id') id: string, @Body() body: AdminProductStockDto, @ProcessId() processId: string) {
     return this.catalogClient
       .send<AdminProductTcpResponse, AdminProductUpdateStockTcpRequest>(
         TCP_REQUEST_MESSAGE.CATALOG.ADMIN_PRODUCT_UPDATE_STOCK,
-        { data: { code: id, stock: body.stock, delta: body.delta }, processId },
+        { data: { code: id, variantId: body.variantId, stock: body.stock, delta: body.delta }, processId },
       )
       .pipe(map((response) => new ResponseDto<AdminProductResponseDto>({ data: response.data })));
   }

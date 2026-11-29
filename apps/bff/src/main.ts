@@ -1,5 +1,7 @@
 import { Logger, ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
+import type { NestExpressApplication } from '@nestjs/platform-express';
+import { parseTrustProxy } from '@common/configuration/proxy.util';
 import { AppModule } from './app/app.module';
 import { aiBodyPassthrough } from './app/modules/ai/middlewares/ai-body-passthrough.middleware';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
@@ -8,7 +10,12 @@ import cookieParser from 'cookie-parser';
 async function bootstrap() {
   try {
     // rawBody: giữ nguyên các byte của thân request để kiểm chữ ký webhook SePay.
-    const app = await NestFactory.create(AppModule, { rawBody: true });
+    const app = await NestFactory.create<NestExpressApplication>(AppModule, { rawBody: true });
+    // Địa chỉ người dùng (req.ip, giới hạn tần suất) khi BFF chạy sau proxy / Cloudflare Tunnel. Mặc định tắt: req.ip là
+    // địa chỉ kết nối. Giá trị: số bước proxy (1), hoặc tên mạng / địa chỉ được tin ("loopback, uniquelocal"). Xem .env.example.
+    const trustProxy = parseTrustProxy(process.env['TRUST_PROXY']);
+    app.set('trust proxy', trustProxy);
+    if (trustProxy !== false) Logger.log(`trust proxy = ${JSON.stringify(trustProxy)}`);
     // BFF xác thực bằng cookie httpOnly (access_token, refresh_token, cart_token).
     app.use(cookieParser());
     const globalPrefix = AppModule.CONFIGURATION.GLOBAL_PREFIX;

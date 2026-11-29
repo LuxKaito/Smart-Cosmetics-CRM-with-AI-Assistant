@@ -1,6 +1,7 @@
 import { Body, Controller, HttpCode, HttpStatus, Post, Req, Res, UseGuards } from '@nestjs/common';
 import type { RawBodyRequest } from '@nestjs/common';
 import { ApiExcludeController } from '@nestjs/swagger';
+import { SkipThrottle } from '@nestjs/throttler';
 import type { Request, Response } from 'express';
 import { firstValueFrom } from 'rxjs';
 import { TCP_REQUEST_MESSAGE } from '@common/constants/enum/tcp-request-message.enum';
@@ -27,10 +28,13 @@ const rawPayload = (request: RawBodyRequest<Request>, fallback: SepayWebhookDto)
  * Mọi kết cục nghiệp vụ (trùng, chưa khớp, bỏ qua, đã ghi nhận) đều trả đúng `{ "success": true }` mã 200, không bọc
  * khuôn, vì SePay coi phản hồi khác là lỗi và gửi lại. Sai chữ ký, sai dạng: 401/400. Dịch vụ order không trả lời: 503,
  * để SePay gửi lại sau (ghi nhận là idempotent theo sepay_id nên gửi lại không gây ghi hai lần).
+ * Không tính vào giới hạn `default` theo IP: mọi webhook đến từ vài địa chỉ của SePay, một đợt chuyển khoản dồn dập sẽ bị
+ * 429 và SePay phải gửi lại; route đã được xác thực bằng chữ ký HMAC (SepaySignatureGuard).
  */
 @ApiExcludeController()
 @Controller('webhooks')
 @Authorization({ secured: false })
+@SkipThrottle()
 export class SepayWebhookController {
   constructor(private readonly orderClient: OrderClient) {}
 

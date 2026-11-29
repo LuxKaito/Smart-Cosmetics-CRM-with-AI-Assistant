@@ -9,10 +9,11 @@ import {
   Param,
   Patch,
   Post,
+  Query,
   Req,
   Res,
 } from '@nestjs/common';
-import { ApiCreatedResponse, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ApiBadRequestResponse, ApiCreatedResponse, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { Request, Response } from 'express';
 import { firstValueFrom, map, Observable, of } from 'rxjs';
 import { TCP_REQUEST_MESSAGE } from '@common/constants/enum/tcp-request-message.enum';
@@ -20,7 +21,12 @@ import { Authorization } from '@common/decorators/authorizer.decorator';
 import { ProcessId } from '@common/decorators/process-id.decorator';
 import { OptionalUserData, UserData } from '@common/decorators/user-data.decorator';
 import { AuthorizedUser } from '@common/interfaces/common/authorized-user.interface';
-import { AddCartItemDto, CartResponseDto, UpdateCartItemDto } from '@common/interfaces/gateway/cart/cart.dto';
+import {
+  AddCartItemDto,
+  CartItemVariantQueryDto,
+  CartResponseDto,
+  UpdateCartItemDto,
+} from '@common/interfaces/gateway/cart/cart.dto';
 import { ResponseDto } from '@common/interfaces/gateway/response.interface';
 import {
   CartAddItemTcpRequest,
@@ -67,8 +73,15 @@ export class CartController {
   }
 
   @Post('items')
-  @ApiOperation({ summary: 'Thêm sản phẩm vào giỏ; đã có thì cộng dồn số lượng' })
+  @ApiOperation({
+    summary: 'Thêm một biến thể vào giỏ; đã có thì cộng dồn số lượng',
+    description:
+      'Biến thể là đơn vị bán: hai biến thể của cùng sản phẩm là hai dòng. Sản phẩm có hơn một biến thể phải gửi ' +
+      'variantId (thiếu: 400 VARIANT_REQUIRED); variantId không thuộc sản phẩm: 400 VARIANT_INVALID; vượt tồn kho của ' +
+      'biến thể: 400 QUANTITY_EXCEEDS_STOCK { productId, variantId, available }.',
+  })
   @ApiCreatedResponse({ type: CartResponseDto })
+  @ApiBadRequestResponse({ description: 'VARIANT_REQUIRED, VARIANT_INVALID, QUANTITY_EXCEEDS_STOCK, PRODUCT_INACTIVE' })
   addItem(
     @Body() body: AddCartItemDto,
     @Req() request: Request,
@@ -80,7 +93,12 @@ export class CartController {
     return this.orderClient
       .send<CartTcpResponse, CartAddItemTcpRequest>(
         TCP_REQUEST_MESSAGE.CART.ADD_ITEM,
-        { owner: owner ?? {}, productCode: body.productId.toUpperCase(), quantity: body.quantity },
+        {
+          owner: owner ?? {},
+          productCode: body.productId.toUpperCase(),
+          variantId: body.variantId ?? null,
+          quantity: body.quantity,
+        },
         processId,
       )
       .pipe(
@@ -95,10 +113,14 @@ export class CartController {
   }
 
   @Patch('items/:productId')
-  @ApiOperation({ summary: 'Đặt lại số lượng của một sản phẩm trong giỏ' })
+  @ApiOperation({
+    summary: 'Đặt lại số lượng của một dòng giỏ (sản phẩm + biến thể)',
+    description: '?variantId= là selectedVariant.variant_id của dòng; bỏ trống = biến thể mặc định (tương thích cũ).',
+  })
   @ApiOkResponse({ type: CartResponseDto })
   updateItem(
     @Param('productId') productId: string,
+    @Query() query: CartItemVariantQueryDto,
     @Body() body: UpdateCartItemDto,
     @Req() request: Request,
     @Res({ passthrough: true }) response: Response,
@@ -109,17 +131,26 @@ export class CartController {
     return this.orderClient
       .send<CartTcpResponse, CartUpdateItemTcpRequest>(
         TCP_REQUEST_MESSAGE.CART.UPDATE_ITEM,
-        { owner: owner ?? {}, productCode: productId.toUpperCase(), quantity: body.quantity },
+        {
+          owner: owner ?? {},
+          productCode: productId.toUpperCase(),
+          variantId: query.variantId ?? null,
+          quantity: body.quantity,
+        },
         processId,
       )
       .pipe(map((data) => new ResponseDto<CartResponseDto>({ data })));
   }
 
   @Delete('items/:productId')
-  @ApiOperation({ summary: 'Bỏ một sản phẩm khỏi giỏ' })
+  @ApiOperation({
+    summary: 'Bỏ một dòng giỏ (sản phẩm + biến thể)',
+    description: '?variantId= là selectedVariant.variant_id của dòng; bỏ trống = biến thể mặc định (tương thích cũ).',
+  })
   @ApiOkResponse({ type: CartResponseDto })
   removeItem(
     @Param('productId') productId: string,
+    @Query() query: CartItemVariantQueryDto,
     @Req() request: Request,
     @Res({ passthrough: true }) response: Response,
     @OptionalUserData() user: AuthorizedUser | null,
@@ -129,7 +160,7 @@ export class CartController {
     return this.orderClient
       .send<CartTcpResponse, CartRemoveItemTcpRequest>(
         TCP_REQUEST_MESSAGE.CART.REMOVE_ITEM,
-        { owner: owner ?? {}, productCode: productId.toUpperCase() },
+        { owner: owner ?? {}, productCode: productId.toUpperCase(), variantId: query.variantId ?? null },
         processId,
       )
       .pipe(map((data) => new ResponseDto<CartResponseDto>({ data })));

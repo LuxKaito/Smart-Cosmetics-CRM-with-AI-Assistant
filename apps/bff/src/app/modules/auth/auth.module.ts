@@ -6,6 +6,7 @@ import { GuardsModule } from '@common/guards/guards.module';
 import { authConfig } from './auth.config';
 import { AuthController } from './controllers/auth.controller';
 import { ForgotPasswordLimiter } from './services/forgot-password-limiter.service';
+import { LoginFailureLimiter } from './services/login-failure-limiter.service';
 
 @Module({
   imports: [
@@ -21,6 +22,6 @@ import { ForgotPasswordLimiter } from './services/forgot-password-limiter.servic
   ],
   controllers: [AuthController],
   // ThrottlerStorage (Redis) đến từ ThrottlerModule toàn cục mà GuardsModule đăng ký.
-  providers: [ForgotPasswordLimiter],
+  providers: [ForgotPasswordLimiter, LoginFailureLimiter],
 })
 export class AuthModule {}
