@@ -14,7 +14,7 @@
 // - Kết nối: biến môi trường CATALOG_DB_HOST/PORT/NAME/USERNAME/PASSWORD; thiếu thì đọc .env.production rồi .env ở gốc
 //   repo. Trên máy chủ chạy trong container bff (đã có biến và thư viện `pg`), từ thư mục gốc của repo backend; mount
 //   thêm tools/seed vì script nạp catalog-content.js (tìm ở ../seed rồi ../seed-tools):
-//     docker compose -f docker-compose.prod.yaml --env-file .env.production run --rm --no-deps -T \
+//     docker compose -f docker-compose.prod.yaml --env-file .env.production run --rm --no-deps -T -e CATALOG_DB_HOST=cosmetics-postgres \
 //       -v "$PWD/tools/deploy:/app/deploy-tools:ro" -v "$PWD/tools/seed:/app/seed-tools:ro" \
 //       bff node deploy-tools/upsert-policy.mjs chinh-sach-bao-mat seed-tools/data/policy-bao-mat.md --dry-run
 //   (đường dẫn file Markdown tính từ /app trong container; bỏ --dry-run để ghi thật)

@@ -98,9 +98,9 @@ if [ "$HAS_BACKEND" = 1 ]; then
     old_bff_url="${OLD_BFF_URL:-http://localhost:3300}"
     old_frontend_url="${OLD_FRONTEND_URL:-http://localhost:3000}"
     log "đổi gốc URL trong dữ liệu: $old_bff_url → $bff_url, $old_frontend_url → $frontend_url"
-    dc run --rm --no-deps -T -v "$BACKEND_DIR/tools/deploy:/app/deploy-tools:ro" bff \
+    dc run --rm --no-deps -T "${DB_HOST_ENV[@]}" -v "$BACKEND_DIR/tools/deploy:/app/deploy-tools:ro" bff \
       node deploy-tools/rewrite-media-urls.mjs --from "$old_bff_url" --to "$bff_url" || FAILED=$((FAILED + 1))
-    dc run --rm --no-deps -T -v "$BACKEND_DIR/tools/deploy:/app/deploy-tools:ro" bff \
+    dc run --rm --no-deps -T "${DB_HOST_ENV[@]}" -v "$BACKEND_DIR/tools/deploy:/app/deploy-tools:ro" bff \
       node deploy-tools/rewrite-media-urls.mjs --from "$old_frontend_url" --to "$frontend_url" || FAILED=$((FAILED + 1))
   fi
 fi

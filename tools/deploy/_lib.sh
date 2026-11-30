@@ -29,6 +29,10 @@ CHATBOT_PG_CONTAINER=cosmetics-chatbot-postgres
 NEO4J_CONTAINER=cosmetics-chatbot-neo4j
 BACKEND_APPS=(user-access catalog order media pdf-generator mail ai-bridge booking authorizer bff)
 
+# Chạy script trong container bff (tham gia cả mạng của chatbot): tên "postgres" ở đó trỏ nhầm sang PostgreSQL của chatbot,
+# nên luôn chỉ thẳng PostgreSQL của backend bằng tên container.
+DB_HOST_ENV=(-e "CATALOG_DB_HOST=$PG_CONTAINER" -e "ORDER_DB_HOST=$PG_CONTAINER" -e "USER_ACCESS_DB_HOST=$PG_CONTAINER" -e "BOOKING_DB_HOST=$PG_CONTAINER")
+
 log() { printf '\n▶ %s\n' "$*"; }
 ok() { printf '✔ %s\n' "$*"; }
 warn() { printf '⚠ %s\n' "$*" >&2; }
