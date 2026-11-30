@@ -1,3 +1,4 @@
+import { isVariantLabel, VARIANT_LABELS } from '@common/constants/variant-label.constant';
 import { PRODUCT_CODE_PATTERN } from './catalog-slug.util';
 
 /** Dữ liệu sản phẩm sau khi chuẩn hoá. Trường `undefined` nghĩa là payload không gửi, giữ nguyên giá trị đang có. */
@@ -19,6 +20,8 @@ export interface NormalizedProductInput {
   replaceImages?: boolean;
   skinTypes?: string[];
   volume?: string | null;
+  /** Nhãn phân loại ("Dung tích", "Màu sắc / Dung tích"); `null` = tự động (khách thấy "Phân loại"). */
+  variantLabel?: string | null;
   origin?: string | null;
   benefits?: string | null;
   shortDescription?: string | null;
@@ -126,6 +129,19 @@ export const normalizeProductInput = (payload: unknown, options: { partial: bool
   optionalText('description', ['description', 'detailDescription'], MAX_LONG_TEXT, cleanBlock);
   optionalText('ingredients', ['ingredients'], MAX_LONG_TEXT, cleanBlock);
   optionalText('usageInstructions', ['usage_instructions', 'usageInstructions'], MAX_LONG_TEXT, cleanBlock);
+
+  // --- Nhãn phân loại: null / chuỗi rỗng = tự động ("Phân loại"); còn lại phải đúng danh sách (gộp khoảng trắng).
+  if (sent('variantLabel', 'variant_label')) {
+    const raw = input['variantLabel'] !== undefined ? input['variantLabel'] : input['variant_label'];
+    const label = typeof raw === 'string' ? cleanLine(raw).replace(/\s*\/\s*/g, ' / ') : raw;
+    if (label === null || label === '') value.variantLabel = null;
+    else if (isVariantLabel(label)) value.variantLabel = label;
+    else {
+      errors.push(
+        `variantLabel: phải là một trong ${VARIANT_LABELS.join(', ')} (hoặc hai nhãn khác nhau ghép " / "), hoặc null`,
+      );
+    }
+  }
 
   // --- Slug tự đặt; để trống thì hệ thống sinh từ tên (xem catalog-slug.util và AdminProductService.resolveSlug).
   const rawSlug = first('slug');

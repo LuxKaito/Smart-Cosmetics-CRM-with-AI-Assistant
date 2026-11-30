@@ -99,6 +99,7 @@ describe('CheckoutService.calculate với flash sale', () => {
       productId: 'SP000001',
       variantId: null,
       variantTitle: null,
+      variantLabel: null,
       name: 'Kem',
       image: null,
       quantity: 1,
@@ -135,6 +136,7 @@ describe('CheckoutService.calculate theo biến thể', () => {
     originalPrice: 210_000,
     stockQuantity: 72,
     isActive: true,
+    variantLabel: 'Dung tích',
     flashSale: null,
     defaultVariantId: '15131',
     variants: [
@@ -182,6 +184,27 @@ describe('CheckoutService.calculate theo biến thể', () => {
       context.voucherService as never,
     );
   };
+
+  it('dòng mang nhãn phân loại của sản phẩm (chụp vào đơn), tóm tắt trả variant_label', async () => {
+    const service = withCart([{ variantId: '15132', quantity: 1 }]);
+
+    const result = await service.calculate('KH0001', {});
+
+    expect(result.priced.items[0]).toMatchObject({ variantTitle: '50ml', variantLabel: 'Dung tích' });
+    const summary = toSummaryItem(result.priced.items[0]);
+    expect(summary).toMatchObject({ variant_title: '50ml', variant_label: 'Dung tích' });
+    expect(summary).not.toHaveProperty('variantLabel');
+  });
+
+  it('sản phẩm chưa chọn nhãn (catalog cũ không gửi variantLabel): null', async () => {
+    const legacy = cocoon();
+    delete legacy.variantLabel;
+    const service = withCart([{ variantId: '15132', quantity: 1 }], legacy);
+
+    const result = await service.calculate('KH0001', {});
+
+    expect(result.priced.items[0].variantLabel).toBeNull();
+  });
 
   it('dòng 50ml tính đúng giá 50ml, mang variantId và tên biến thể; dòng cũ không có biến thể = 15ml', async () => {
     const service = withCart([

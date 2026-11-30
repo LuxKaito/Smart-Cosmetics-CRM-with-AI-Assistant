@@ -27,6 +27,21 @@ const variant = (overrides: Record<string, unknown> = {}) => ({
   ...overrides,
 });
 
+describe('AdminProductUpdateDto.variantLabel', () => {
+  it('nhận một nhãn của danh sách, hai nhãn ghép " / ", và null (tự động)', async () => {
+    for (const variantLabel of ['Dung tích', 'Màu sắc', 'Phân loại', 'Màu sắc / Dung tích', null]) {
+      expect((await check(AdminProductUpdateDto, { variantLabel })).fields).toEqual([]);
+    }
+    expect((await check(AdminProductUpdateDto, {})).fields).toEqual([]);
+  });
+
+  it('từ chối nhãn ngoài danh sách, nhãn lặp, quá hai nhãn, không phải chuỗi', async () => {
+    for (const variantLabel of ['Màu', 'dung tích', 'Màu sắc / Màu sắc', 'Màu sắc / Dung tích / Mùi hương', 5, '']) {
+      expect((await check(AdminProductUpdateDto, { variantLabel })).fields).toEqual(['variantLabel']);
+    }
+  });
+});
+
 describe('AdminProductUpdateDto.variants', () => {
   it('nhận cả bộ biến thể (camelCase), biến thể mới không có variantId', async () => {
     const { dto, fields } = await check(AdminProductUpdateDto, {

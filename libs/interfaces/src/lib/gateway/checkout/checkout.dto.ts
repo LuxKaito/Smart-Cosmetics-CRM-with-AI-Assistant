@@ -28,6 +28,13 @@ export class CheckoutSummaryItemDto {
   @ApiPropertyOptional({ nullable: true, example: '50ml' })
   variant_title: string | null;
 
+  @ApiPropertyOptional({
+    nullable: true,
+    description: 'Nhãn phân loại của sản phẩm ("Dung tích: 50ml"); null = "Phân loại"',
+    example: 'Dung tích',
+  })
+  variant_label: string | null;
+
   @ApiProperty()
   name: string;
 

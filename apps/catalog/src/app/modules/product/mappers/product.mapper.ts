@@ -113,6 +113,7 @@ export const toProductResponse = (
     usageInstructions: product.usageInstructions,
     skin_type: skinTypes.length > 0 ? skinTypes.join(', ') : null,
     volume: product.volume,
+    variant_label: product.variantLabel ?? null,
     origin: product.origin,
     rating: product.ratingAvg,
     review_count: product.reviewCount,

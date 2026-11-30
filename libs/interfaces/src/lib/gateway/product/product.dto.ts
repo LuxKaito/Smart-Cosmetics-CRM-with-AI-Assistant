@@ -370,6 +370,17 @@ export class ProductResponseDto {
   @ApiPropertyOptional({ nullable: true })
   volume: string | null;
 
+  @ApiPropertyOptional({
+    nullable: true,
+    maxLength: 40,
+    description:
+      'Nhãn phân loại: chữ đứng trước tên biến thể ở trang sản phẩm, thẻ flash sale, giỏ, đơn ("Dung tích: 15ml", ' +
+      '"Màu sắc: Brick Red"). Một trong Dung tích, Khối lượng, Màu sắc, Mùi hương, Kích thước, Phân loại, hoặc hai nhãn ' +
+      'ghép " / " ("Màu sắc / Dung tích"); null = hiện "Phân loại"',
+    example: 'Dung tích',
+  })
+  variant_label: string | null;
+
   @ApiPropertyOptional({ nullable: true })
   origin: string | null;
 

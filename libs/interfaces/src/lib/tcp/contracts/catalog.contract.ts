@@ -35,6 +35,11 @@ export interface ProductSnapshotTcpResponse {
   stockQuantity: number;
   isActive: boolean;
   /**
+   * Nhãn phân loại của sản phẩm ("Dung tích", "Màu sắc / Dung tích"…); null = "Phân loại". Order chụp vào dòng đơn lúc
+   * đặt. Catalog luôn gửi; khai không bắt buộc để dữ liệu mẫu cũ trong test không phải đổi.
+   */
+  variantLabel?: string | null;
+  /**
    * Flash sale đang chạy của BIẾN THỂ MẶC ĐỊNH; null khi không có. `salePrice` vẫn là giá bán thường. Catalog luôn gửi
    * trường này; khai không bắt buộc để các bên chỉ đọc giá thường (và dữ liệu mẫu trong test) không phải đổi. Giá theo
    * biến thể (kể cả flash của biến thể khác) nằm ở `variants[]`.

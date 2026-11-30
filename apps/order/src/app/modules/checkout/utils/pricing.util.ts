@@ -18,6 +18,8 @@ export interface PricingLineInput {
   /** Biến thể của dòng; null khi sản phẩm không có biến thể (dữ liệu cũ). Thiếu = null. */
   variantId?: string | null;
   variantTitle?: string | null;
+  /** Nhãn phân loại của sản phẩm ("Dung tích"); null = "Phân loại". Thiếu = null. */
+  variantLabel?: string | null;
   name: string;
   image: string | null;
   quantity: number;
@@ -35,6 +37,7 @@ export interface PricedLine {
   productId: string;
   variantId: string | null;
   variantTitle: string | null;
+  variantLabel: string | null;
   name: string;
   image: string | null;
   quantity: number;
@@ -138,6 +141,7 @@ export const priceLines = (lines: PricingLineInput[]): PricedCart => {
       productId: line.productCode,
       variantId: line.variantId ?? null,
       variantTitle: line.variantTitle ?? null,
+      variantLabel: line.variantLabel ?? null,
       name: line.name,
       image: line.image,
       quantity: line.quantity,

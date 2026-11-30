@@ -1,12 +1,13 @@
 import { render } from 'ejs';
 import { PAYMENT_METHOD, PAYMENT_METHOD_LABELS, PAYMENT_STATUS } from '@common/constants/enum/order.enum';
+import { variantCaption } from '@common/constants/variant-label.constant';
 import { OrderInvoicePdfTcpRequest } from '@common/interfaces/tcp/pdf';
 import { InvoiceShopInfo } from '@common/interfaces/tcp/settings';
 
 export interface InvoiceItemView {
   index: number;
   name: string;
-  /** "Phân loại: 50ml"; rỗng với đơn cũ không mang biến thể. */
+  /** "Dung tích: 50ml" (nhãn lúc đặt; đơn cũ: "Phân loại: 50ml"); rỗng với đơn cũ không mang biến thể. */
   variant: string;
   quantity: number;
   unitPrice: string;
@@ -131,7 +132,7 @@ export const buildInvoiceViewModel = (request: OrderInvoicePdfTcpRequest): Invoi
     items: request.items.map((item, index) => ({
       index: index + 1,
       name: item.name,
-      variant: item.variantTitle?.trim() ? `Phân loại: ${item.variantTitle.trim()}` : '',
+      variant: item.variantTitle?.trim() ? variantCaption(item.variantTitle.trim(), item.variantLabel) : '',
       quantity: item.quantity,
       unitPrice: formatVnd(item.unitPrice),
       lineTotal: formatVnd(item.lineTotal),

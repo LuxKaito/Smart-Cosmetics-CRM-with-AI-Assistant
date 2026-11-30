@@ -153,6 +153,13 @@
         "command": "node tools/seed/variants-sellable.js",
         "cwd": "{workspaceRoot}"
       }
+    },
+    "seed-variant-labels": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "node tools/seed/variant-labels.js",
+        "cwd": "{workspaceRoot}"
+      }
     }
   }
 }

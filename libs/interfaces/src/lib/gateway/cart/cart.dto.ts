@@ -99,6 +99,15 @@ export class CartSelectedVariantDto {
 
   @ApiProperty({ example: '50ml' })
   variant_title: string;
+
+  @ApiPropertyOptional({
+    nullable: true,
+    description:
+      'Nhãn phân loại của sản phẩm (hiện "{variant_label}: {variant_title}", VD "Dung tích: 50ml"); null = "Phân loại" ' +
+      '(sản phẩm chưa chọn nhãn, hoặc catalog không trả lời)',
+    example: 'Dung tích',
+  })
+  variant_label?: string | null;
 }
 
 export class CartItemResponseDto {

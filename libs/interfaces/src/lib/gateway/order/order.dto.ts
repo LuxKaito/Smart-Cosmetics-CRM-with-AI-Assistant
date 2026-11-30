@@ -141,10 +141,17 @@ export class OrderLineDto {
 
   @ApiPropertyOptional({
     nullable: true,
-    description: 'Tên biến thể lúc đặt (hiện "Phân loại: …"); null với đơn cũ',
+    description: 'Tên biến thể lúc đặt (hiện "{variant_label}: …"); null với đơn cũ',
     example: '50ml',
   })
   variant_title: string | null;
+
+  @ApiPropertyOptional({
+    nullable: true,
+    description: 'Nhãn phân loại lúc đặt ("Dung tích", "Màu sắc"…); null với đơn cũ = hiện "Phân loại"',
+    example: 'Dung tích',
+  })
+  variant_label: string | null;
 
   @ApiProperty()
   productNameSnapshot: string;

@@ -99,6 +99,8 @@ export interface OrderEventItem {
   /** Biến thể đã đặt; thiếu hoặc null với đơn cũ. */
   variantId?: string | null;
   variantTitle?: string | null;
+  /** Nhãn phân loại lúc đặt ("Dung tích"); thiếu hoặc null (đơn cũ) = "Phân loại". */
+  variantLabel?: string | null;
   name: string;
   quantity: number;
   unitPrice: number;

@@ -1,4 +1,5 @@
 import { Column, Entity, Index, JoinColumn, JoinTable, ManyToMany, ManyToOne, OneToMany } from 'typeorm';
+import { VARIANT_LABEL_MAX_LENGTH } from '@common/constants/variant-label.constant';
 import { BaseEntity } from '@common/utils/base.entity';
 import { Brand } from './brand.entity';
 import { Category } from './category.entity';
@@ -87,6 +88,14 @@ export class Product extends BaseEntity {
 
   @Column({ type: 'varchar', length: 120, nullable: true })
   volume: string | null;
+
+  /**
+   * Nhãn phân loại hiện trước tên biến thể ("Dung tích: 15ml", "Màu sắc: Brick Red"): một nhãn của VARIANT_LABELS hoặc
+   * hai nhãn ghép " / ". null = khách thấy "Phân loại". Quản trị chọn ở form sản phẩm; dữ liệu có sẵn điền bằng
+   * `tools/seed/variant-labels.js`.
+   */
+  @Column({ type: 'varchar', length: VARIANT_LABEL_MAX_LENGTH, nullable: true })
+  variantLabel: string | null;
 
   @Column({ type: 'varchar', length: 120, nullable: true })
   origin: string | null;

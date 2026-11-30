@@ -166,6 +166,7 @@ describe('toCartDto', () => {
         code: 'SP002126',
         salePrice: 170_000,
         originalPrice: 210_000,
+        variantLabel: 'Dung tích',
         defaultVariantId: '15131',
         variants: variants(flash50),
       });
@@ -187,8 +188,8 @@ describe('toCartDto', () => {
           line.productId.original_price,
         ]),
       ).toEqual([
-        [{ variant_id: '15132', variant_title: '50ml' }, 354_000, 68, 395_000],
-        [{ variant_id: '15131', variant_title: '15ml' }, 170_000, 4, 210_000],
+        [{ variant_id: '15132', variant_title: '50ml', variant_label: 'Dung tích' }, 354_000, 68, 395_000],
+        [{ variant_id: '15131', variant_title: '15ml', variant_label: 'Dung tích' }, 170_000, 4, 210_000],
       ]);
       expect(dto.items[0].productId.image_url).toBe('v50.jpg');
     });
@@ -229,6 +230,19 @@ describe('toCartDto', () => {
       expect(dto.items[0]).toMatchObject({
         selectedVariant: { variant_id: '999', variant_title: '100ml' },
         productId: { stock: 0, isActive: false },
+      });
+    });
+
+    it('catalog không trả lời: dòng vẫn có tên biến thể đã chụp, nhãn phân loại null (hiện "Phân loại")', () => {
+      const dto = toCartDto(
+        cart([item({ productCode: 'SP002126', variantId: '15132', variantTitleSnapshot: '50ml' })]),
+        null,
+      );
+
+      expect(dto.items[0].selectedVariant).toEqual({
+        variant_id: '15132',
+        variant_title: '50ml',
+        variant_label: null,
       });
     });
   });

@@ -5,6 +5,7 @@ const line = (overrides: Partial<PricedLine> = {}): PricedLine => ({
   productId: 'SP002126',
   variantId: '15132',
   variantTitle: '50ml',
+  variantLabel: 'Dung tích',
   name: 'Sữa chống nắng bí đao',
   image: 'v50.jpg',
   quantity: 2,
@@ -19,15 +20,19 @@ const line = (overrides: Partial<PricedLine> = {}): PricedLine => ({
 });
 
 describe('toOrderItemRows', () => {
-  it('dòng đơn mang variant_id và tên biến thể lúc đặt, giá của biến thể', () => {
+  it('dòng đơn mang variant_id, tên biến thể và nhãn phân loại lúc đặt, giá của biến thể', () => {
     expect(
-      toOrderItemRows('41', [line(), line({ variantId: null, variantTitle: null, flashSaleItemId: '30' })]),
+      toOrderItemRows('41', [
+        line(),
+        line({ variantId: null, variantTitle: null, variantLabel: null, flashSaleItemId: '30' }),
+      ]),
     ).toEqual([
       {
         orderId: '41',
         productCode: 'SP002126',
         variantId: '15132',
         variantTitle: '50ml',
+        variantLabel: 'Dung tích',
         nameSnapshot: 'Sữa chống nắng bí đao',
         imageSnapshot: 'v50.jpg',
         quantity: 2,
@@ -36,7 +41,7 @@ describe('toOrderItemRows', () => {
         lineTotal: 708_000,
         flashSaleItemId: null,
       },
-      expect.objectContaining({ variantId: null, variantTitle: null, flashSaleItemId: '30' }),
+      expect.objectContaining({ variantId: null, variantTitle: null, variantLabel: null, flashSaleItemId: '30' }),
     ]);
   });
 });
