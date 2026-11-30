@@ -116,6 +116,9 @@ services:
   redis:
     image: redis:8
     container_name: cosmetics-redis
+    ports:
+      # Chỉ loopback của máy chủ: xem dữ liệu qua SSH tunnel (docs/deploy-production.md). Không mở ra ngoài.
+      - '127.0.0.1:6379:6379'
     restart: unless-stopped
     # appendonly: hàng đợi gửi lại thư, bộ đếm giới hạn tần suất và danh sách token bị thu hồi còn sau khi khởi động lại.
     command:
