@@ -32,7 +32,7 @@ for arg in "$@"; do
   case "$arg" in
     --no-neo4j) WITH_NEO4J=0 ;;
     -h | --help)
-      sed -n '2,17p' "${BASH_SOURCE[0]}"
+      awk 'NR > 1 && /^#/ { print; next } NR > 1 { exit }' "${BASH_SOURCE[0]}"
       exit 0
       ;;
     -*) die "Tham số không hợp lệ: $arg" ;;
@@ -83,7 +83,7 @@ cat << EOF
 
 Xong: $OUT_DIR
 Chép lên máy chủ (ví dụ):
-  scp -r "$OUT_DIR" deploy@<VM>:/opt/luxberry/deploy-export
+  scp -r "$OUT_DIR" luxberry:/opt/luxberry/deploy-export
 Trên máy chủ:
   bash /opt/luxberry/backend/tools/deploy/import-data.sh /opt/luxberry/deploy-export
 Media không cần chép: tệp nằm trên Cloudflare R2.

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Sao lưu hằng đêm trên MÁY CHỦ: mọi database PostgreSQL của backend và chatbot + knowledge graph Neo4j, giữ 7 ngày.
+# Sao lưu trên MÁY CHỦ: mọi database PostgreSQL của backend và chatbot + knowledge graph Neo4j, giữ 7 ngày.
 #
 #   tools/deploy/backup.sh                 -> /opt/luxberry/backups/<năm-tháng-ngày_giờ-phút>/
 #
@@ -9,8 +9,8 @@
 #   BACKUP_NEO4J=0                         bỏ Neo4j (bản Community chỉ dump được khi database tắt: Neo4j dừng khoảng 30
 #                                          giây, trong lúc đó chatbot không tìm được sản phẩm)
 #
-# Cron của người dùng deploy (crontab -e), 03:15 mỗi đêm theo giờ máy chủ (timedatectl set-timezone Asia/Ho_Chi_Minh):
-#   15 3 * * * bash /opt/luxberry/backend/tools/deploy/backup.sh >> /opt/luxberry/backups/backup.log 2>&1
+# Cron của người dùng deploy (crontab -e), 12:30 mỗi ngày theo giờ máy chủ (Asia/Ho_Chi_Minh), bỏ Neo4j để không dừng chatbot:
+#   30 12 * * * BACKUP_NEO4J=0 bash /opt/luxberry/backend/tools/deploy/backup.sh >> /opt/luxberry/backups/backup.log 2>&1
 #
 # Tên tệp giống tools/deploy/export-local-data.sh nên nạp lại bằng: tools/deploy/import-data.sh <thư mục> --no-fix-urls
 # KHÔNG sao lưu media: ảnh và hoá đơn PDF nằm trên Cloudflare R2, không ở máy chủ. Redis (bộ đệm, hàng đợi gửi lại thư)

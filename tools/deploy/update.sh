@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Cập nhật bản chạy thật trên MÁY CHỦ từ mã đang có trong /opt/luxberry/{backend,frontend,chatbot}.
-# Mã được đưa lên bằng tools/deploy/deploy.sh (chạy ở máy local) hoặc `git pull`; script này chỉ build và bật lại.
+# Mã được đưa lên bằng tools/deploy/deploy.sh (chạy ở máy local); script này chỉ build và bật lại.
 #
 #   tools/deploy/update.sh                      cả ba phần
 #   tools/deploy/update.sh backend              chỉ backend (10 ứng dụng, bật lại từng cái một)
@@ -21,7 +21,7 @@ for arg in "$@"; do
     backend | frontend | chatbot) STAGES+=("$arg") ;;
     all) STAGES=(backend chatbot frontend) ;;
     -h | --help)
-      sed -n '2,12p' "${BASH_SOURCE[0]}"
+      awk 'NR > 1 && /^#/ { print; next } NR > 1 { exit }' "${BASH_SOURCE[0]}"
       exit 0
       ;;
     *) die "Tham số không hợp lệ: $arg (backend | frontend | chatbot | all | --no-backup)" ;;

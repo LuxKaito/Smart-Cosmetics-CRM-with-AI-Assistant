@@ -7,8 +7,8 @@ name: luxberry-backend
 #   docker compose -f docker-compose.prod.yaml --env-file .env.production up -d --build
 # Nên dùng tools/deploy/up.sh (tạo mạng, bật đúng thứ tự cả ba repo). Hướng dẫn: docs/deploy-production.md.
 #
-# - Không cổng nào mở ra Internet: đường vào duy nhất là cloudflared (Public Hostname cấu hình trên Cloudflare).
-#   Hai cổng 127.0.0.1 (PostgreSQL 5434, Keycloak 8180) chỉ để quản trị qua SSH tunnel.
+# - Không cổng nào mở ra Internet: đường vào duy nhất là cloudflared (route của tunnel cấu hình trên Cloudflare).
+#   Ba cổng 127.0.0.1 (PostgreSQL 5434, Keycloak 8180, Redis 6379) chỉ để quản trị, xem dữ liệu qua SSH tunnel.
 # - Hai mạng dùng lại tên của bản local (cosmetics-net, cosmetics-chatbot-link) nên tên DNS giữa ba repo không đổi:
 #   frontend, bff, keycloak, chatbot-api, chatbot-postgres. Cả hai là mạng external: tools/deploy/up.sh tạo trước.
 # - Giới hạn bộ nhớ tính cho máy 16 GB dùng chung với chatbot (Neo4j + model embedding, trần khoảng 8 GB) và frontend.
@@ -191,7 +191,7 @@ services:
       postgres:
         condition: service_healthy
     ports:
-      # Chỉ loopback: trang quản trị mở qua SSH tunnel (ssh -L 8180:127.0.0.1:8180), xem KC_HOSTNAME_ADMIN bên dưới.
+      # Chỉ loopback: trang quản trị mở qua SSH tunnel (ssh -L 18180:127.0.0.1:8180, hoặc tools/deploy/tunnel.sh), xem KC_HOSTNAME_ADMIN bên dưới.
       - '127.0.0.1:8180:8080'
     environment:
       # Chỉ có tác dụng khi Keycloak chưa có tài khoản quản trị nào (database keycloak_db trống). Sau khi nạp keycloak_db
@@ -209,7 +209,7 @@ services:
       KC_HOSTNAME: ${KEYCLOAK_PUBLIC_URL:?Thiếu KEYCLOAK_PUBLIC_URL trong .env.production}
       KC_HOSTNAME_BACKCHANNEL_DYNAMIC: 'true'
       # Trang quản trị dùng địa chỉ riêng (cổng loopback ở trên) để không phải mở /admin ra Internet.
-      KC_HOSTNAME_ADMIN: ${KEYCLOAK_ADMIN_URL:-http://localhost:8180}
+      KC_HOSTNAME_ADMIN: ${KEYCLOAK_ADMIN_URL:-http://localhost:18180}
       KC_HTTP_ENABLED: 'true'
       KC_PROXY_HEADERS: xforwarded
       # Các giá trị dưới được thay vào file realm khi import LẦN ĐẦU (realm chưa có); xem docker/keycloak/import.
@@ -391,7 +391,8 @@ services:
         condition: service_started
 
   # ------------------------------------------------------------------ Đường vào duy nhất từ Internet
-  # Tunnel quản lý từ xa (remotely-managed): Public Hostname khai trên Cloudflare Zero Trust, container chỉ cần token.
+  # Tunnel quản lý từ xa (remotely-managed): route khai trên Cloudflare dashboard (Networking → Tunnels → tab Routes),
+  # container chỉ cần token.
   #   luxberry.id.vn       path ^/api/v1/  -> http://bff:3300
   #   luxberry.id.vn       (còn lại)       -> http://frontend:3000   (frontend chạy bằng compose riêng, cùng mạng)
   #   auth.luxberry.id.vn  path ^/(realms|resources)/ -> http://keycloak:8080

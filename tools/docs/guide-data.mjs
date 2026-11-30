@@ -20,7 +20,7 @@ export const OVERVIEW = {
       { lane: 'customer', title: 'Khách hàng', text: 'Mua hàng, thanh toán, đặt lịch tư vấn, chat với trợ lý' },
       { lane: 'staff', title: 'Nhân viên, Admin', text: 'Xử lý đơn, lịch hẹn, đối soát, sản phẩm, nội dung, cài đặt' },
     ] },
-    { name: 'Giao diện', boxes: [{ lane: 'web', title: 'Smart-Cosmetics-Frontend', text: 'Next.js 15 · cửa hàng, tài khoản, quản trị, nhân viên, trợ lý · không có số liệu viết cứng' }] },
+    { name: 'Giao diện', boxes: [{ lane: 'web', title: 'Smart-Cosmetics-Frontend', text: 'Next.js 16 · cửa hàng, tài khoản, quản trị, nhân viên, trợ lý · không có số liệu viết cứng' }] },
     { name: 'Cổng API', boxes: [{ lane: 'bff', title: 'BFF (NestJS)', text: 'Cổng REST duy nhất · kiểm tra đăng nhập và quyền · chuyển tiếp chatbot · nhận webhook SePay' }] },
     { name: 'Dịch vụ', boxes: [
       { lane: 'service', title: 'user-access · authorizer', text: 'Tài khoản, vai trò, quyền, đăng nhập' },

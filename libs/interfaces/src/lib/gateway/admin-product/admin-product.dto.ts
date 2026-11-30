@@ -353,8 +353,8 @@ export class AdminProductPayloadDto {
     type: [AdminProductVariantInputDto],
     description:
       'Cả bộ biến thể của sản phẩm (ít nhất 1). Có trường này thì sale_price, original_price, stock ở cấp sản phẩm bị ' +
-      'bỏ qua: tồn kho sản phẩm = tổng tồn kho biến thể, giá sản phẩm = giá biến thể mặc định (biến thể đầu tiên theo ' +
-      'id). Thêm sản phẩm mà không gửi: tạo một biến thể "Mặc định" từ sale_price, original_price, stock.',
+      'bỏ qua: tồn kho sản phẩm = tổng tồn kho biến thể, giá sản phẩm = giá biến thể bán được và còn hàng đầu tiên ' +
+      'theo id. Thêm sản phẩm mà không gửi: tạo một biến thể "Mặc định" từ sale_price, original_price, stock.',
   })
   // Không đặt ArrayMinSize: mảng rỗng đi tới catalog để trả đúng mã 400 VARIANT_REQUIRED của hợp đồng.
   @IsOptional()

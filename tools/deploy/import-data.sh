@@ -32,7 +32,7 @@ for arg in "$@"; do
     --no-neo4j) WITH_NEO4J=0 ;;
     --no-fix-urls) FIX_URLS=0 ;;
     -h | --help)
-      sed -n '2,20p' "${BASH_SOURCE[0]}"
+      awk 'NR > 1 && /^#/ { print; next } NR > 1 { exit }' "${BASH_SOURCE[0]}"
       exit 0
       ;;
     -*) die "Tham số không hợp lệ: $arg" ;;

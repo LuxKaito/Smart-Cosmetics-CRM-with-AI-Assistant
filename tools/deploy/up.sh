@@ -20,7 +20,7 @@ for arg in "$@"; do
     --build) BUILD=(--build) ;;
     infra | backend | chatbot | frontend | tunnel) STAGES+=("$arg") ;;
     -h | --help)
-      sed -n '2,11p' "${BASH_SOURCE[0]}"
+      awk 'NR > 1 && /^#/ { print; next } NR > 1 { exit }' "${BASH_SOURCE[0]}"
       exit 0
       ;;
     *) die "Tham số không hợp lệ: $arg (infra | backend | chatbot | frontend | tunnel | --build)" ;;

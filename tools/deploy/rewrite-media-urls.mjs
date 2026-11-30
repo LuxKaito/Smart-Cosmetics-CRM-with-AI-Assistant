@@ -20,8 +20,11 @@
 // - Mỗi database một transaction; cột lỗi (không đủ quyền, vượt độ dài varchar) được bỏ qua bằng SAVEPOINT và in ra,
 //   khi đó database đó KHÔNG được commit (mã thoát 1).
 // - Kết nối: biến môi trường <PREFIX>_DB_HOST/PORT/NAME/USERNAME/PASSWORD; thiếu thì đọc .env.production rồi .env ở gốc
-//   repo. Trên máy chủ chạy trong container (đã có biến và thư viện `pg`):
+//   repo. Trên máy chủ chạy trong container bff (đã có biến và thư viện `pg`); ở đó tên `postgres` trỏ sang PostgreSQL
+//   của chatbot nên chỉ thẳng PostgreSQL của backend bằng tên container (như DB_HOST_ENV trong tools/deploy/_lib.sh):
 //     docker compose -f docker-compose.prod.yaml --env-file .env.production run --rm --no-deps -T \
+//       -e CATALOG_DB_HOST=cosmetics-postgres -e ORDER_DB_HOST=cosmetics-postgres \
+//       -e USER_ACCESS_DB_HOST=cosmetics-postgres -e BOOKING_DB_HOST=cosmetics-postgres \
 //       -v "$PWD/tools/deploy:/app/deploy-tools:ro" bff node deploy-tools/rewrite-media-urls.mjs --from ... --to ...
 // Không in mật khẩu. Sau khi chạy thật: bộ đệm Redis của catalog tự hết hạn sau REDIS_TTL_SECONDS (300 giây).
 import { existsSync, readFileSync } from 'node:fs';

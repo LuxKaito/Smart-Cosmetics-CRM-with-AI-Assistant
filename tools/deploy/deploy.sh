@@ -10,8 +10,8 @@
 # Đưa lên đúng commit đang ở HEAD của từng repo (backend / frontend: nhánh develop/v2 hoặc main; chatbot: main). Thay đổi
 # CHƯA commit không được đưa lên: script báo và dừng. Mã đi thẳng qua SSH tới máy chủ (không qua GitHub).
 #
-# Máy chủ lấy từ "Host luxberry" trong ~/.ssh/config (tools/deploy/server.sh start / ip ghi IP hiện tại vào đó).
-# Đổi máy chủ hoặc khoá: DEPLOY_HOST=deploy@<IP>  DEPLOY_KEY=~/.ssh/<khoá>
+# Máy chủ lấy từ "Host luxberry" trong ~/.ssh/config (máy đang tắt thì bật bằng tools/deploy/server.sh start).
+# Đổi máy chủ hoặc khoá: DEPLOY_HOST=deploy@<máy chủ>  DEPLOY_KEY=~/.ssh/<khoá>
 set -euo pipefail
 # shellcheck source=tools/deploy/_lib.sh
 source "$(dirname "${BASH_SOURCE[0]}")/_lib.sh"
@@ -28,7 +28,7 @@ for arg in "$@"; do
     backend | frontend | chatbot) STAGES+=("$arg") ;;
     all) STAGES=(backend chatbot frontend) ;;
     -h | --help)
-      sed -n '2,13p' "${BASH_SOURCE[0]}"
+      awk 'NR > 1 && /^#/ { print; next } NR > 1 { exit }' "${BASH_SOURCE[0]}"
       exit 0
       ;;
     *) die "Tham số không hợp lệ: $arg (backend | frontend | chatbot | all | --no-backup)" ;;

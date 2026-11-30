@@ -158,7 +158,7 @@ services:
     environment: *app-env
     depends_on: [catalog]
 
-  # Đường HTTPS công khai tới BFF để SePay gọi webhook khi chưa deploy (Cloudflare quick tunnel, không cần tài khoản).
+  # Đường HTTPS công khai tới BFF để thử webhook SePay trên máy local (Cloudflare quick tunnel, không cần tài khoản).
   # Chỉ chạy khi bật profile:  npm run docker:tunnel   rồi xem địa chỉ:  npm run docker:tunnel:url
   # Địa chỉ *.trycloudflare.com đổi mỗi lần container khởi động lại: khi đó sửa lại URL webhook trên my.sepay.vn.
   tunnel:
