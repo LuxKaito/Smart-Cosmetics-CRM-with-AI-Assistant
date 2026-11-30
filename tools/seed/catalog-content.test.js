@@ -1,13 +1,17 @@
 // Chạy: node --test tools/seed
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
 const {
   BANNERS,
+  POLICIES,
   POLICY_FALLBACK,
   bannerRows,
   fallbackPolicyMarkdown,
   markdownToHtml,
   parseVietnameseDate,
+  readPolicy,
   toPolicyRow,
   toPostRow,
 } = require('./catalog-content');
@@ -126,4 +130,55 @@ test('toPolicyRow: nội dung rỗng thì null; nội dung dự phòng có đủ
   assert.equal(fallback.title, POLICY_FALLBACK.title);
   assert.equal((fallback.content.match(/<h2>/g) ?? []).length, POLICY_FALLBACK.sections.length);
   assert.ok(fallback.content.includes('<p>Sản phẩm còn nguyên tem, nhãn, bao bì và chưa qua sử dụng.</p>'));
+});
+
+test('POLICIES: bài đổi trả đứng đầu (mặc định của toPolicyRow), bài bảo mật không có nội dung dự phòng', () => {
+  assert.deepEqual(
+    POLICIES.map((policy) => [policy.slug, policy.file, Boolean(policy.fallback)]),
+    [
+      ['chinh-sach-doi-tra', 'policy-doi-tra.md', true],
+      ['chinh-sach-bao-mat', 'policy-bao-mat.md', false],
+    ],
+  );
+});
+
+test('toPolicyRow với bài bảo mật: slug chinh-sach-bao-mat, tiêu đề từ dòng #, thiếu dòng # thì dùng tiêu đề của bài', () => {
+  const privacy = POLICIES.find((policy) => policy.slug === 'chinh-sach-bao-mat');
+  const row = toPolicyRow('# Quyền riêng tư\n\n## 1. Phạm vi\n\nÁp dụng cho website.\n', privacy);
+
+  assert.deepEqual(row, {
+    type: 'POLICY',
+    title: 'Quyền riêng tư',
+    slug: 'chinh-sach-bao-mat',
+    excerpt: 'Áp dụng cho website.',
+    content: '<h2>1. Phạm vi</h2>\n<p>Áp dụng cho website.</p>',
+    contentFormat: 'HTML',
+  });
+  assert.equal(toPolicyRow('## 1. Phạm vi\n\nÁp dụng.', privacy).title, 'Chính sách bảo mật');
+  assert.equal(toPolicyRow('  \n', privacy), null);
+});
+
+test('readPolicy: policy-bao-mat.md thành bài POLICY, mỗi dòng ## một <h2>; thiếu file thì bỏ qua, bài đổi trả dùng dự phòng', () => {
+  const dataDir = path.join(__dirname, 'data');
+  const privacy = POLICIES.find((policy) => policy.slug === 'chinh-sach-bao-mat');
+  const markdown = fs.readFileSync(path.join(dataDir, privacy.file), 'utf8');
+  const sections = markdown.split(/\r?\n/).filter((line) => line.startsWith('## ')).length;
+
+  const { row } = readPolicy(dataDir, privacy);
+  assert.equal(row.type, 'POLICY');
+  assert.equal(row.slug, 'chinh-sach-bao-mat');
+  assert.equal(row.title, 'Chính sách bảo mật');
+  assert.equal(row.contentFormat, 'HTML');
+  assert.equal(sections, 10);
+  assert.equal((row.content.match(/<h2>/g) ?? []).length, sections);
+  assert.ok(!row.content.includes('<h3>'));
+  // Bộ chuyển chỉ hiểu #, ##, đoạn văn, dòng "- ": không để lọt cú pháp Markdown khác vào nội dung.
+  assert.ok(!/\*\*|\]\(|`/.test(row.content));
+  assert.ok(row.excerpt.includes('luxberry.id.vn'));
+
+  const emptyDir = path.join(__dirname, 'khong-co-thu-muc-nay');
+  assert.equal(readPolicy(emptyDir, privacy).row, null);
+  const returns = readPolicy(emptyDir);
+  assert.equal(returns.row.slug, 'chinh-sach-doi-tra');
+  assert.equal((returns.row.content.match(/<h2>/g) ?? []).length, POLICY_FALLBACK.sections.length);
 });

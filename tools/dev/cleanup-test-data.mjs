@@ -37,6 +37,12 @@ const readEnv = (file) => {
 };
 const env = { ...readEnv(resolve(ROOT, '.env')), ...process.env };
 const botEnv = readEnv(resolve(CHATBOT_DIR, '.env'));
+// Dọn trên máy chủ (qua đường hầm SSH): CLEANUP_BOT_POSTGRES_URI / CLEANUP_BOT_LANGGRAPH_URI thay URI trong .env của chatbot,
+// CLEANUP_SSH_HOST chạy forget_customer trong container trên máy chủ, CLEANUP_ONLY_EMAIL chỉ dọn đúng một tài khoản thử.
+if (process.env.CLEANUP_BOT_POSTGRES_URI) botEnv.POSTGRES_URI = process.env.CLEANUP_BOT_POSTGRES_URI;
+if (process.env.CLEANUP_BOT_LANGGRAPH_URI) botEnv.LANGGRAPH_PG_URI = process.env.CLEANUP_BOT_LANGGRAPH_URI;
+const ONLY_EMAIL = (process.env.CLEANUP_ONLY_EMAIL ?? '').trim().toLowerCase();
+const SSH_HOST = (process.env.CLEANUP_SSH_HOST ?? '').trim();
 
 const shopDb = (prefix) =>
   new pg.Client({
@@ -93,7 +99,10 @@ const main = async () => {
         ORDER BY u.customer_code NULLS LAST`,
       [SEED_CODE_MAX],
     )
-  ).rows.filter((user) => !seeded.has(user.customer_code));
+  ).rows
+    .filter((user) => !seeded.has(user.customer_code))
+    .filter((user) => !ONLY_EMAIL || user.email.toLowerCase() === ONLY_EMAIL);
+  if (ONLY_EMAIL) log(`Chỉ dọn tài khoản ${ONLY_EMAIL}`);
   const codes = candidates.map((user) => user.customer_code).filter(Boolean);
   log(`Tài khoản thử: ${candidates.length} (${codes[0] ?? '-'} … ${codes.at(-1) ?? '-'})`);
   if (!candidates.length) {
@@ -171,11 +180,17 @@ const main = async () => {
       'from chatbot.memory.writer import forget_customer',
       'print(sum(forget_customer(c) for c in json.loads(sys.argv[1])))',
     ].join('\n');
-    const result = spawnSync(
-      'docker',
-      ['exec', 'cosmetics-chatbot-api', 'python', '-c', script, JSON.stringify(codes)],
-      { encoding: 'utf8' },
-    );
+    // Mã khách chỉ gồm chữ và số (KH0468) nên bọc nháy đơn là đủ cho shell bên máy chủ.
+    const quote = (value) => `'${value.replace(/'/g, `'\''`)}'`;
+    const result = SSH_HOST
+      ? spawnSync(
+          'ssh',
+          [SSH_HOST, `docker exec cosmetics-chatbot-api python -c ${quote(script)} ${quote(JSON.stringify(codes))}`],
+          { encoding: 'utf8' },
+        )
+      : spawnSync('docker', ['exec', 'cosmetics-chatbot-api', 'python', '-c', script, JSON.stringify(codes)], {
+          encoding: 'utf8',
+        });
     log(
       result.status === 0
         ? `  trí nhớ Neo4j: đã quên ${result.stdout.trim()} mục`

@@ -40,9 +40,9 @@ export interface ProductSnapshotTcpResponse {
    */
   variantLabel?: string | null;
   /**
-   * Flash sale đang chạy của BIẾN THỂ MẶC ĐỊNH; null khi không có. `salePrice` vẫn là giá bán thường. Catalog luôn gửi
-   * trường này; khai không bắt buộc để các bên chỉ đọc giá thường (và dữ liệu mẫu trong test) không phải đổi. Giá theo
-   * biến thể (kể cả flash của biến thể khác) nằm ở `variants[]`.
+   * Flash sale đang chạy của biến thể làm nguồn giá cấp sản phẩm; null khi không có. `salePrice` vẫn là giá bán thường.
+   * Catalog luôn gửi trường này; khai không bắt buộc để các bên chỉ đọc giá thường (và dữ liệu mẫu trong test) không
+   * phải đổi. Giá theo biến thể (kể cả flash của biến thể khác) nằm ở `variants[]`.
    */
   flashSale?: FlashSaleSnapshot | null;
   /** Biến thể mặc định (biến thể đầu tiên theo id): dòng giỏ, đơn cũ không mang biến thể thì hiểu là biến thể này. */

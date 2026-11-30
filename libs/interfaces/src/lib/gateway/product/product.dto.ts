@@ -401,7 +401,7 @@ export class ProductResponseDto {
 
   @ApiPropertyOptional({
     type: [ProductVariantResponseDto],
-    description: 'Chỉ có ở API chi tiết sản phẩm (công khai và quản trị), theo id tăng dần; biến thể đầu là mặc định',
+    description: 'Chỉ có ở API chi tiết sản phẩm (công khai và quản trị), theo id tăng dần',
   })
   variants?: ProductVariantResponseDto[];
 
@@ -410,8 +410,8 @@ export class ProductResponseDto {
     nullable: true,
     description:
       'Chỉ có ở API công khai (GET /products, GET /products/:id, GET /flash-sales/current): suất flash sale đang chạy ' +
-      'của sản phẩm (kèm variant_id, variant_title của biến thể được gắn suất), null khi không có. Ưu tiên suất của ' +
-      'biến thể mặc định. Chỉ khi suất gắn với biến thể mặc định và còn suất thì sale_price = flash_price, ' +
+      'của sản phẩm (kèm variant_id, variant_title của biến thể được gắn suất), null khi không có. Chỉ khi ' +
+      'suất gắn với biến thể làm nguồn giá (default_variant_id) và còn suất thì sale_price = flash_price, ' +
       'original_price = giá gốc (hoặc giá thường), discount_percent tính lại; hết suất thì giữ giá thường, remaining = 0.',
   })
   flash_sale?: FlashInfoDto | null;

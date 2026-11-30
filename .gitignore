@@ -1,6 +1,9 @@
 # See https://docs.github.com/en/get-started/getting-started-with-git/ignoring-files for more about ignoring files.
 
 .env
+# Bản chạy thật (mẫu: .env.production.example) và dữ liệu xuất để chuyển lên máy chủ (tools/deploy/export-local-data.sh)
+.env.production
+deploy-export/
 # compiled output
 dist
 tmp
