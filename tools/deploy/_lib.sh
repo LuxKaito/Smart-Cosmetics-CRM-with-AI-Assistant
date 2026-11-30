@@ -10,7 +10,8 @@ BASE_DIR="$(dirname "$BACKEND_DIR")"
 pick_dir() {
   local candidate
   for candidate in "$@"; do
-    if [ -d "$candidate" ]; then
+    # Phải là repo của dự án (có file compose bản chạy thật): trên Windows "chatbot" còn khớp nhầm thư mục "Chatbot" khác.
+    if [ -f "$candidate/docker-compose.prod.yml" ]; then
       (cd "$candidate" && pwd)
       return 0
     fi
