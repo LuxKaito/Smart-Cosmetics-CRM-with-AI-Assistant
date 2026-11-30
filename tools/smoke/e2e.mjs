@@ -11,7 +11,7 @@
 //  5. quản trị viên xem tổng quan, sản phẩm, khoản tiền chưa khớp; nhân viên không xác nhận được đơn chờ thanh toán;
 //     bài viết HTML được làm sạch, gỡ xuất bản thì 404; ghim bài có ở ?pinned=true; banner BRAND và bộ lọc sản phẩm
 //     có ở API công khai; banner BESTSELLER hẹn giờ tương lai chưa hiện cho khách;
-//     `category` chỉ nhận NEWS|REVIEW|POLICY; trang /news, /reviews, /stores, /policies/returns của frontend (FRONTEND_URL)
+//     `category` chỉ nhận NEWS|REVIEW|POLICY; trang /news, /reviews, /stores, /policies/returns, /policies/privacy của frontend (FRONTEND_URL)
 //     trả 200, route tiếng Việt cũ chuyển hướng 308
 //  5b. flash sale: giá flash ở máy chủ, quá giới hạn mỗi đơn bị chặn, đặt đơn trừ suất, huỷ đơn trả suất
 //  5c. biến thể là đơn vị bán: Cocoon SP002126 50ml (354.000đ) vào giỏ, đơn đúng giá và tên biến thể, kho biến thể giảm
@@ -550,6 +550,7 @@ for (const [path, slug] of [
   ['/reviews', firstSlug.REVIEW],
   ['/stores', null],
   ['/policies/returns', null],
+  ['/policies/privacy', null],
 ]) {
   const listing = slug !== null;
   const page = await openPage(path);

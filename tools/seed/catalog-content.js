@@ -6,9 +6,12 @@
  * hoặc:  node tools/seed/catalog-content.js [thư mục chứa luxberryBlogs.json và luxberryReviews.json] [--force]
  *
  * Nguồn bài viết: `tools/seed/data/luxberryBlogs.json` (tin tức) và `luxberryReviews.json` (bài review).
- * Bài chính sách đổi trả (loại POLICY, slug `chinh-sach-doi-tra`, nội dung HTML): `policy-doi-tra.md` trong cùng thư mục
- * (Markdown đơn giản: `#` tiêu đề bài, `##` mục, đoạn văn, dòng `- `). Thiếu file thì dùng POLICY_FALLBACK, chép từ
- * `policySections` của trang `/chinh-sach-doi-tra` cũ ở frontend. Frontend đọc bài ở `GET /content/posts/chinh-sach-doi-tra`.
+ * Bài chính sách (loại POLICY, nội dung HTML), danh sách ở hằng POLICIES; mỗi bài một file Markdown đơn giản trong cùng
+ * thư mục (`#` tiêu đề bài, `##` mục, đoạn văn, dòng `- `), frontend đọc ở `GET /content/posts/<slug>`:
+ *   - `chinh-sach-doi-tra` ← `policy-doi-tra.md`. Thiếu file thì dùng POLICY_FALLBACK, chép từ `policySections` của trang
+ *     `/chinh-sach-doi-tra` cũ ở frontend.
+ *   - `chinh-sach-bao-mat` ← `policy-bao-mat.md`. Thiếu file thì bỏ qua bài này (không có nội dung dự phòng).
+ * Ghi đè MỘT bài chính sách trên máy chủ: tools/deploy/upsert-policy.mjs.
  * Nguồn banner: `smart-cosmetics-frontend/src/components/ui/HeroBanners.tsx` và `brandShowcase` trong `src/data/homeData.ts`
  * (hai file đó là mã TypeScript nên danh sách được chép vào hằng BANNERS bên dưới).
  *
@@ -64,6 +67,15 @@ const BANNERS = {
 /** Bài chính sách đổi trả. */
 const POLICY_SLUG = 'chinh-sach-doi-tra';
 const POLICY_FILE = 'policy-doi-tra.md';
+
+/**
+ * Các bài chính sách được nạp: slug, file Markdown trong thư mục dữ liệu, tiêu đề dùng khi file không có dòng `# `.
+ * `fallback: true`: thiếu file thì dùng POLICY_FALLBACK; không có thì thiếu file là bỏ qua bài đó.
+ */
+const POLICIES = [
+  { slug: POLICY_SLUG, file: POLICY_FILE, title: 'Chính sách đổi trả', fallback: true },
+  { slug: 'chinh-sach-bao-mat', file: 'policy-bao-mat.md', title: 'Chính sách bảo mật' },
+];
 
 /** Nội dung trang chính sách đổi trả cũ (`policySections` của frontend), dùng khi chưa có POLICY_FILE. */
 const POLICY_FALLBACK = {
@@ -199,14 +211,14 @@ const fallbackPolicyMarkdown = () =>
     ...POLICY_FALLBACK.sections.map((section) => `## ${section.title}\n\n${section.text}`),
   ].join('\n\n');
 
-/** Dòng posts của bài chính sách đổi trả từ Markdown; null khi không có nội dung. */
-const toPolicyRow = (markdown) => {
+/** Dòng posts của một bài chính sách (mặc định: bài đổi trả) từ Markdown; null khi không có nội dung. */
+const toPolicyRow = (markdown, policy = POLICIES[0]) => {
   const { title, html, excerpt } = markdownToHtml(markdown);
   if (!html) return null;
   return {
     type: 'POLICY',
-    title: title || POLICY_FALLBACK.title,
-    slug: POLICY_SLUG,
+    title: title || policy.title,
+    slug: policy.slug,
     excerpt: excerpt || null,
     content: html,
     contentFormat: 'HTML',
@@ -259,12 +271,18 @@ const seedPosts = async (client, posts, force) => {
   return written;
 };
 
-/** Bài chính sách: file trong thư mục dữ liệu nếu có, không thì nội dung cũ của frontend. */
-const readPolicy = (contentDir) => {
-  const file = path.join(contentDir, POLICY_FILE);
-  const fromFile = fs.existsSync(file);
-  const row = toPolicyRow(fromFile ? fs.readFileSync(file, 'utf8') : fallbackPolicyMarkdown());
-  return { row, source: fromFile ? file : 'POLICY_FALLBACK (policySections cũ của frontend)' };
+/**
+ * Một bài chính sách: file trong thư mục dữ liệu nếu có; không có thì nội dung cũ của frontend (bài có `fallback`)
+ * hoặc bỏ qua (`row` null).
+ */
+const readPolicy = (contentDir, policy = POLICIES[0]) => {
+  const file = path.join(contentDir, policy.file);
+  if (fs.existsSync(file)) return { row: toPolicyRow(fs.readFileSync(file, 'utf8'), policy), source: file };
+  if (!policy.fallback) return { row: null, source: `không thấy ${file}` };
+  return {
+    row: toPolicyRow(fallbackPolicyMarkdown(), policy),
+    source: 'POLICY_FALLBACK (policySections cũ của frontend)',
+  };
 };
 
 /** Bài chính sách: mặc định không ghi đè bài đã có (admin có thể đã sửa ở trang quản trị nội dung). */
@@ -327,9 +345,13 @@ const main = async () => {
     ...readArticles(path.join(contentDir, 'luxberryReviews.json'), 'REVIEW'),
   ];
   const banners = bannerRows();
-  const policy = readPolicy(contentDir);
+  const policies = POLICIES.map((policy) => ({ slug: policy.slug, ...readPolicy(contentDir, policy) }));
+  const policyRows = policies.map((policy) => policy.row).filter(Boolean);
   console.log(`Đọc được ${posts.length} bài viết từ ${contentDir}; ${banners.length} banner mẫu.`);
-  console.log(`Bài chính sách đổi trả: ${policy.row ? policy.source : 'không có nội dung, bỏ qua'}.`);
+  for (const policy of policies) {
+    const note = policy.row ? policy.source : `${policy.source}, bỏ qua`;
+    console.log(`Bài chính sách ${policy.slug}: ${note}.`);
+  }
 
   const client = new Client({
     host: process.env.CATALOG_DB_HOST || 'localhost',
@@ -344,13 +366,14 @@ const main = async () => {
     await client.query('BEGIN');
     const writtenPosts = await seedPosts(client, posts, force);
     const writtenBanners = await seedBanners(client, banners, force);
-    const writtenPolicy = await seedPolicy(client, policy.row, force);
+    let writtenPolicies = 0;
+    for (const row of policyRows) writtenPolicies += await seedPolicy(client, row, force);
     await client.query('COMMIT');
 
     const verb = force ? 'thêm hoặc ghi đè' : 'thêm mới';
     console.log(
       `Xong: ${verb} ${writtenPosts}/${posts.length} bài viết, ${writtenBanners}/${banners.length} banner, ` +
-        `${writtenPolicy}/${policy.row ? 1 : 0} bài chính sách` +
+        `${writtenPolicies}/${policyRows.length} bài chính sách` +
         (force ? '.' : ' (dòng đã có được giữ nguyên; dùng --force để ghi đè).'),
     );
   } catch (error) {
@@ -370,12 +393,16 @@ if (require.main === module) {
 
 module.exports = {
   BANNERS,
+  POLICIES,
   POLICY_FALLBACK,
+  POLICY_FILE,
   POLICY_SLUG,
   bannerRows,
   fallbackPolicyMarkdown,
   markdownToHtml,
   parseVietnameseDate,
+  readPolicy,
+  seedPolicy,
   toPolicyRow,
   toPostRow,
 };
