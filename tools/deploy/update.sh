@@ -36,6 +36,14 @@ has_stage() {
 }
 
 require_env_file "$BACKEND_DIR/.env.production"
+
+# Một lúc chỉ một lần cập nhật: lần gọi sau chờ lần trước xong (hai lần build chồng nhau làm máy 4 CPU quá tải).
+exec 9> "$BASE_DIR/.update.lock"
+flock -n 9 || {
+  log "đang có một lần cập nhật khác chạy: chờ nó xong"
+  flock 9
+}
+
 ensure_networks
 
 if [ "$BACKUP" = 1 ]; then

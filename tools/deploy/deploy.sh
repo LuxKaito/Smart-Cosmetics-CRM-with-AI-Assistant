@@ -10,13 +10,14 @@
 # Đưa lên đúng commit đang ở HEAD của từng repo (backend / frontend: nhánh develop/v2 hoặc main; chatbot: main). Thay đổi
 # CHƯA commit không được đưa lên: script báo và dừng. Mã đi thẳng qua SSH tới máy chủ (không qua GitHub).
 #
+# Máy chủ lấy từ "Host luxberry" trong ~/.ssh/config (tools/deploy/server.sh start / ip ghi IP hiện tại vào đó).
 # Đổi máy chủ hoặc khoá: DEPLOY_HOST=deploy@<IP>  DEPLOY_KEY=~/.ssh/<khoá>
 set -euo pipefail
 # shellcheck source=tools/deploy/_lib.sh
 source "$(dirname "${BASH_SOURCE[0]}")/_lib.sh"
 
-DEPLOY_HOST="${DEPLOY_HOST:-deploy@136.85.26.190}"
-DEPLOY_KEY="${DEPLOY_KEY:-$HOME/.ssh/luxberry_gcp}"
+DEPLOY_HOST="${DEPLOY_HOST:-luxberry}"
+DEPLOY_KEY="${DEPLOY_KEY:-}"
 REMOTE_ROOT=/opt/luxberry
 
 UPDATE_ARGS=()
@@ -35,9 +36,14 @@ for arg in "$@"; do
 done
 [ "${#STAGES[@]}" -gt 0 ] || STAGES=(backend chatbot frontend)
 
-[ -f "$DEPLOY_KEY" ] || die "Không thấy khoá SSH $DEPLOY_KEY."
-export GIT_SSH_COMMAND="ssh -i $DEPLOY_KEY -o StrictHostKeyChecking=accept-new"
-remote() { ssh -i "$DEPLOY_KEY" -o StrictHostKeyChecking=accept-new -o ServerAliveInterval=30 "$DEPLOY_HOST" "$@"; }
+SSH_OPTS=(-o StrictHostKeyChecking=accept-new -o ServerAliveInterval=30)
+if [ -n "$DEPLOY_KEY" ]; then
+  [ -f "$DEPLOY_KEY" ] || die "Không thấy khoá SSH $DEPLOY_KEY."
+  SSH_OPTS+=(-i "$DEPLOY_KEY")
+fi
+export GIT_SSH_COMMAND="ssh ${SSH_OPTS[*]}"
+remote() { ssh "${SSH_OPTS[@]}" "$DEPLOY_HOST" "$@"; }
+remote true 2> /dev/null || die "Không SSH được tới $DEPLOY_HOST. Máy chủ đã bật chưa? (bash tools/deploy/server.sh start)"
 
 repo_dir() {
   case "$1" in
