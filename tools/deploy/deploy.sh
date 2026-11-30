@@ -76,6 +76,11 @@ for stage in "${STAGES[@]}"; do
     die "$stage còn thay đổi chưa commit ($dir). Commit (hoặc bỏ) rồi chạy lại."
   fi
   log "$stage: đưa $(git -C "$dir" log -1 --format='%h %s' | cut -c1-70) lên máy chủ"
+  if [ "$stage" = chatbot ]; then
+    # Tệp model (Git LFS) trên máy chủ là tệp thật, còn git chỉ giữ con trỏ: đánh dấu skip-worktree để git không coi là
+    # "đã sửa" và từ chối nhận mã mới (receive.denyCurrentBranch=updateInstead cần cây làm việc sạch).
+    remote "cd $REMOTE_ROOT/chatbot && git ls-files ':(attr:filter=lfs)' | xargs -r git update-index --skip-worktree"
+  fi
   # --no-verify: bỏ hook pre-push của Git LFS (máy chủ không phải máy chủ LFS).
   git -C "$dir" push --quiet --force --no-verify "$DEPLOY_HOST:$REMOTE_ROOT/$stage" HEAD:deploy
   if [ "$stage" = chatbot ]; then push_lfs_files "$dir"; fi
