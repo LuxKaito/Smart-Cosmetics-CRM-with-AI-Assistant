@@ -1,5 +1,5 @@
 /**
- * Ảnh trang trí giao diện của frontend (linh vật, ảnh banner mặc định...) không còn nằm trong `public/` của frontend:
+ * Ảnh trang trí giao diện của frontend (linh vật...) không còn nằm trong `public/` của frontend:
  * script này tải chúng từ tools/seed/data/ui-images lên kho ảnh (R2, qua POST /media/upload) rồi ghi bảng tra
  * `src/lib/media/uiImages.json` vào frontend. Bảng tra ánh xạ đường dẫn cũ trong public (`/mascots/flash-sale-cat.png`)
  * sang mã tệp trên kho ảnh (`content/ui-flash-sale-cat-<chuỗi>.png`, tính từ route /files của BFF), không ghi địa chỉ
@@ -49,13 +49,6 @@ const UI_IMAGES = [
     publicPath: '/category-mascots/beauty-tools.png',
     source: '/category-mascots/beauty-tools.webp',
     folder: 'content',
-  },
-  // Ảnh mặc định của khu "Top sản phẩm bán chạy" khi admin chưa đặt banner vị trí BESTSELLER: rộng tối đa 390px,
-  // nguồn rộng 780px.
-  {
-    publicPath: '/banner/top-selling-luxberry.png',
-    source: '/banner/top-selling-luxberry.webp',
-    folder: 'banners',
   },
 ];
 

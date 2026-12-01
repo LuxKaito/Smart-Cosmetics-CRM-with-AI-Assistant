@@ -24,7 +24,11 @@ export const CATALOG_ERRORS = {
   BANNER_SLOT_FULL:
     'Ô này đã đủ số ảnh tối đa trong khoảng thời gian đã chọn. Hãy tắt hoặc hẹn giờ ảnh khác, hoặc đổi thời gian hiển thị.',
   BANNER_SCHEDULE_INVALID: 'Thời gian hiển thị không hợp lệ: giờ kết thúc phải sau giờ bắt đầu.',
-  BANNER_LINK_INVALID: 'Ảnh ô "Có gì HOT?" phải liên kết tới một danh mục sản phẩm có thật (/collections/...).',
+  BANNER_LINK_INVALID:
+    'Liên kết của ảnh không hợp lệ: ô "Có gì HOT?" cần một danh mục (/collections/...) hoặc thương hiệu ' +
+    '(/collections/all?brands=...) có thật; ô "Top bán chạy" cần một tab (/collections/<danh mục>?sort=-soldCount).',
+  BANNER_TAB_TAKEN:
+    'Tab này của "Top bán chạy" đã có ảnh hiện trong khoảng thời gian đã chọn. Hãy tắt hoặc hẹn giờ ảnh kia trước.',
   POST_PINS_INVALID: 'Chỉ ghim được tối đa 8 bài đã đăng, không trùng nhau và không phải trang chính sách.',
 
   // --- Flash sale

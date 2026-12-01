@@ -191,8 +191,8 @@ export class AdminContentController {
   @ApiOperation({
     summary:
       'Thêm banner; ảnh tải lên trước qua POST /media/upload rồi gửi imageUrl và publicId. Ô đã đủ ảnh trong khoảng ' +
-      'thời gian này thì BANNER_SLOT_FULL (409), endsAt <= startsAt thì BANNER_SCHEDULE_INVALID, ô HOT sai liên kết ' +
-      'danh mục thì BANNER_LINK_INVALID',
+      'thời gian này thì BANNER_SLOT_FULL (409), endsAt <= startsAt thì BANNER_SCHEDULE_INVALID, ô HOT / BESTSELLER ' +
+      'sai liên kết thì BANNER_LINK_INVALID, tab "Top bán chạy" đã có ảnh hiện cùng lúc thì BANNER_TAB_TAKEN (409)',
   })
   @ApiCreatedResponse({ type: BannerDetailResponseDto })
   createBanner(@Body() body: BannerPayloadDto, @ProcessId() processId: string) {

@@ -341,7 +341,12 @@ bash /opt/luxberry/backend/tools/deploy/update.sh [backend|frontend|chatbot] [--
 ```
 
 - Bản cập nhật **đổi entity** (thêm cột / bảng) của catalog, order, user-access, booking: sao lưu, đặt
-  `<PREFIX>_SYNCHRONIZE=true` cho dịch vụ đó, `up -d` lại, kiểm tra, đặt lại `false`.
+  `<PREFIX>_SYNCHRONIZE=true` cho dịch vụ đó, `up -d` lại, kiểm tra, đặt lại `false`. Ngoại lệ: cột
+  `banners.mobile_image_url` (ảnh điện thoại của banner) được catalog tự thêm lúc khởi động
+  (`ADD COLUMN IF NOT EXISTS`, BannerService), không cần bật synchronize. Sau khi cập nhật bản có cột này, nạp ảnh hai
+  khu "Có gì HOT?" / "Top bán chạy" một lần: `node tools/seed/home-banners.js --url <BFF_PUBLIC_URL> --dry-run`, xem
+  lại rồi chạy không kèm `--dry-run`. Script đăng nhập bằng `SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD` (biến môi trường,
+  không có thì đọc `.env` của backend): đặt đúng tài khoản admin của production trước khi chạy.
 - Đổi `.env.production`: `bash tools/deploy/up.sh` (compose tự tạo lại container có cấu hình đổi). Đổi `NEXT_PUBLIC_*`: build lại frontend.
 
 ## 9. Sao lưu và khôi phục

@@ -10,7 +10,7 @@
 //  4. nhân viên xác nhận đơn COD (hoá đơn PDF tải lên media) → đang giao → đã giao → khách đánh giá sản phẩm
 //  5. quản trị viên xem tổng quan, sản phẩm, khoản tiền chưa khớp; nhân viên không xác nhận được đơn chờ thanh toán;
 //     bài viết HTML được làm sạch, gỡ xuất bản thì 404; ghim bài có ở ?pinned=true; banner BRAND và bộ lọc sản phẩm
-//     có ở API công khai; banner BESTSELLER hẹn giờ tương lai chưa hiện cho khách;
+//     có ở API công khai; banner HERO hẹn giờ tương lai chưa hiện cho khách;
 //     `category` chỉ nhận NEWS|REVIEW|POLICY; trang /news, /reviews, /stores, /policies/returns, /policies/privacy của frontend (FRONTEND_URL)
 //     trả 200, route tiếng Việt cũ chuyển hướng 308
 //  5b. flash sale: giá flash ở máy chủ, quá giới hạn mỗi đơn bị chặn, đặt đơn trừ suất, huỷ đơn trả suất
@@ -479,34 +479,34 @@ check(
   `${(brands.data?.items ?? []).length} banner`,
 );
 
-// Banner hẹn giờ: ô Bán chạy (1 ảnh) nhận ảnh lên lịch ở tương lai xa; khách chưa thấy ảnh đó. Nếu đã có ảnh
-// BESTSELLER đang bật không hết hạn (chiếm ô mọi lúc) thì ô phải báo đầy (409) thay vì nhận thêm.
+// Banner hẹn giờ: băng chuyền HERO (6 ảnh) nhận ảnh lên lịch ở tương lai xa; khách chưa thấy ảnh đó. Nếu đã có 6 ảnh
+// HERO đang bật không hết hạn (chiếm ô mọi lúc) thì ô phải báo đầy (409) thay vì nhận thêm.
 const scheduledStart = new Date(Date.now() + 365 * 24 * 3600 * 1000);
 const scheduledBanner = await admin.call('POST', '/admin/content/banners', {
   title: `Banner hẹn giờ E2E ${tag}`,
   imageUrl: '/images/e2e-scheduled.png',
-  position: 'BESTSELLER',
+  position: 'HERO',
   startsAt: scheduledStart.toISOString(),
   endsAt: new Date(scheduledStart.getTime() + 24 * 3600 * 1000).toISOString(),
 });
 const scheduledId = scheduledBanner.data?.banner?._id;
 if (scheduledBanner.status === 409) {
   check(
-    'ô Bán chạy đã có ảnh không hết hạn → báo BANNER_SLOT_FULL',
-    scheduledBanner.json?.data?.code === 'BANNER_SLOT_FULL' && scheduledBanner.json?.data?.details?.limit === 1,
+    'băng chuyền đã đủ ảnh không hết hạn → báo BANNER_SLOT_FULL',
+    scheduledBanner.json?.data?.code === 'BANNER_SLOT_FULL' && scheduledBanner.json?.data?.details?.limit === 6,
     brief(scheduledBanner),
   );
 } else {
   check(
-    'tạo banner BESTSELLER hẹn giờ tương lai',
+    'tạo banner HERO hẹn giờ tương lai',
     [200, 201].includes(scheduledBanner.status) && scheduledBanner.data?.banner?.displayStatus === 'SCHEDULED',
     brief(scheduledBanner),
   );
-  const publicBestsellers = await new Session().call('GET', '/content/banners?position=BESTSELLER');
+  const publicHeroes = await new Session().call('GET', '/content/banners?position=HERO');
   check(
     'banner chưa tới giờ không có ở /content/banners',
-    publicBestsellers.status === 200 && !(publicBestsellers.data?.items ?? []).some((b) => b._id === scheduledId),
-    `${(publicBestsellers.data?.items ?? []).length} banner`,
+    publicHeroes.status === 200 && !(publicHeroes.data?.items ?? []).some((b) => b._id === scheduledId),
+    `${(publicHeroes.data?.items ?? []).length} banner`,
   );
 }
 if (scheduledId) {

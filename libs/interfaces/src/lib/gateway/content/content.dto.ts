@@ -35,7 +35,7 @@ export const BANNER_POSITION_VALUES = ['HERO', 'PROMO', 'HOT', 'BESTSELLER', 'BR
 /** Trạng thái tính ra của banner (không lưu): đang hiện, chưa tới giờ, đã hết giờ, đang tắt. */
 export const BANNER_DISPLAY_STATUS_VALUES = ['LIVE', 'SCHEDULED', 'EXPIRED', 'DISABLED'] as const;
 /** Ô trống thì: ảnh mặc định, lấy tự động, ẩn, giữ cách hiển thị hiện có. */
-export const BANNER_SLOT_FALLBACK_VALUES = ['DEFAULT_IMAGE', 'AUTO', 'HIDDEN', 'KEEP'] as const;
+export const BANNER_SLOT_FALLBACK_VALUES = ['AUTO', 'HIDDEN', 'KEEP'] as const;
 
 /** Chuỗi 'true'/'false' của query string -> boolean; giá trị khác giữ nguyên để IsBoolean báo lỗi. */
 const toBoolean = ({ value }: { value: unknown }) =>
@@ -294,6 +294,9 @@ export class BannerResponseDto {
   @ApiPropertyOptional({ nullable: true, description: 'Mã tệp do dịch vụ media trả về khi tải ảnh lên' })
   publicId: string | null;
 
+  @ApiProperty({ nullable: true, description: 'Ảnh cho điện thoại (màn ≤ 720px, ô BESTSELLER); null: dùng imageUrl' })
+  mobileImageUrl: string | null;
+
   @ApiProperty({ description: 'Liên kết khi bấm vào banner; chuỗi rỗng khi không có' })
   linkUrl: string;
 
@@ -356,7 +359,20 @@ export class BannerPayloadDto {
   publicId?: string | null;
 
   @ApiPropertyOptional({
-    description: 'Ô HOT: bắt buộc /collections/{slug} của danh mục có thật, sai thì BANNER_LINK_INVALID',
+    nullable: true,
+    maxLength: 1000,
+    description: 'Ảnh cho điện thoại (màn ≤ 720px, ô BESTSELLER); null hoặc bỏ trống: dùng imageUrl',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000)
+  mobileImageUrl?: string | null;
+
+  @ApiPropertyOptional({
+    description:
+      'Ô HOT: bắt buộc /collections/{slug} của danh mục có thật hoặc /collections/all?brands=<tên> của thương hiệu ' +
+      'có thật. Ô BESTSELLER: bắt buộc /collections/{slug}?sort=-soldCount (slug là all hoặc danh mục có thật) = tab ' +
+      'của ảnh. Sai thì BANNER_LINK_INVALID; tab đã có ảnh hiện cùng lúc thì BANNER_TAB_TAKEN (409)',
   })
   @IsOptional()
   @IsString()
@@ -429,6 +445,14 @@ export class BannerSlotSizeDto {
   height: number;
 }
 
+export class BannerSlotMobileImageDto {
+  @ApiProperty({ description: 'Rộng / cao, ví dụ 1.5385 = 20:13' })
+  aspectRatio: number;
+
+  @ApiProperty({ type: BannerSlotSizeDto })
+  recommendedSize: BannerSlotSizeDto;
+}
+
 export class BannerSlotDto {
   @ApiProperty({ enum: BANNER_POSITION_VALUES })
   position: string;
@@ -439,7 +463,7 @@ export class BannerSlotDto {
   @ApiProperty({ description: 'Số ảnh tối đa cùng hiện tại một thời điểm' })
   limit: number;
 
-  @ApiProperty({ description: 'Rộng / cao, ví dụ 0.4 = 2:5' })
+  @ApiProperty({ description: 'Rộng / cao, ví dụ 0.432 ≈ 1106:2560' })
   aspectRatio: number;
 
   @ApiProperty({ type: BannerSlotSizeDto, description: 'Gấp đôi kích thước hiển thị lớn nhất' })
@@ -448,8 +472,23 @@ export class BannerSlotDto {
   @ApiProperty({ enum: BANNER_SLOT_FALLBACK_VALUES, description: 'Ô không có ảnh đang hiện thì trang chủ làm gì' })
   fallback: string;
 
-  @ApiProperty({ description: 'true: liên kết phải là /collections/{slug} (ô HOT)' })
+  @ApiProperty({
+    description: 'true: liên kết phải là /collections/{slug} hoặc /collections/all?brands=<tên> có thật (ô HOT)',
+  })
   requiresCollectionLink: boolean;
+
+  @ApiProperty({
+    description:
+      'true: liên kết là tab "Top bán chạy" /collections/{slug}?sort=-soldCount, mỗi tab một ảnh (BESTSELLER)',
+  })
+  requiresTabLink: boolean;
+
+  @ApiProperty({
+    type: BannerSlotMobileImageDto,
+    nullable: true,
+    description: 'Ảnh cho điện thoại (không bắt buộc) của ô; null: ô không dùng ảnh điện thoại',
+  })
+  mobileImage: BannerSlotMobileImageDto | null;
 
   @ApiProperty({ description: 'Số ảnh đang hiện lúc này' })
   liveCount: number;

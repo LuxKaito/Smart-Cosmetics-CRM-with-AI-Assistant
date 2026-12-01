@@ -43,10 +43,11 @@ npx nx run order:seed             # 1429 đơn lịch sử DH000001…DH001429
 npx nx run catalog:seed-sales     # số đã bán (trước khi lên web + đơn) và điểm đánh giá
 npx nx run catalog:seed-content   # bài viết, banner
 npx nx run catalog:seed-content-images # chuyển ảnh banner, ảnh bìa bài viết (tệp ở tools/seed/data/content-images) lên kho ảnh (R2) qua API quản trị
-npx nx run catalog:seed-ui-images # ảnh trang trí giao diện (linh vật, banner mặc định; tools/seed/data/ui-images) lên kho ảnh, ghi bảng tra src/lib/media/uiImages.json vào frontend (--dry-run, --force)
+npx nx run catalog:seed-ui-images # ảnh trang trí giao diện (linh vật; tools/seed/data/ui-images) lên kho ảnh, ghi bảng tra src/lib/media/uiImages.json vào frontend (--dry-run, --force)
 npx nx run catalog:seed-flash-sale # đợt flash sale mẫu FS-DEMO: 12 sản phẩm, từ đầu giờ hiện tại tới +3 ngày (cần catalog đã chạy một lần để có bảng)
 npx nx run catalog:seed-slugs         # slug ngắn cho sản phẩm và danh mục (/products/{tên}, /collections/{danh-mục}); chạy một lần
 npx nx run catalog:seed-featured-categories # 8 ô "Danh mục nổi bật": tải icon lên kho ảnh rồi lưu vào Cài đặt (cần BFF, media đang chạy)
+npx nx run catalog:seed-home-banners # ảnh "LuxBerry có gì HOT?" (7 thẻ thương hiệu) và "Top bán chạy" (mỗi tab một ảnh, kèm ảnh điện thoại) thành banner quản trị qua API; ảnh đã có trên kho ảnh, chạy lại bỏ qua thẻ / tab đã có (-- --dry-run, -- --url <BFF>)
 npx nx run catalog:seed-description-html # mô tả đầy đủ dạng HTML (chữ xen ảnh, ảnh giữ link cdn hstatic.net) từ trang nguồn vào cột description_html; cache JSON ở tools/seed/.cache (--dry-run, --only=SP…, --limit=N, --refresh)
 npx nx run order:seed-order-image-backfill # một lần: bù ảnh cho dòng đơn cũ chưa có ảnh (ảnh của biến thể đã mua, không có thì ảnh đại diện); dòng đã có ảnh giữ nguyên; --dry-run in số dòng sẽ đổi. Trên máy chủ: xem đầu file tools/seed/order-image-backfill.js
 npx nx run catalog:seed-rebrand   # một lần cho database đã nạp trước đây: đổi "Lam Thảo Cosmetics" thành "LuxBerry Beauty" và bỏ hotline, địa chỉ chi nhánh, lời mời fanpage của cửa hàng nguồn trong chữ của sản phẩm (--dry-run); catalog:seed đã tự làm khi nạp. Mã đã đổi gộp vào tools/seed/.cache/rebranded-codes.txt, đồng bộ sang chatbot: docker exec -e AI_BRIDGE_ONLY_CODES="$(cat tools/seed/.cache/rebranded-codes.txt)" cosmetics-ai-bridge node main.js resync-products
