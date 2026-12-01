@@ -3,18 +3,49 @@ import { LoyaltyTiersGateway } from '../services/loyalty-tiers.gateway';
 import { ChatbotOrderRow, ChatbotProductRow } from '../utils/chatbot-mapping.util';
 import { ChatbotRepository } from './chatbot.repository';
 
-/** Kết nối giả: ghi lại mọi câu lệnh, trả kết quả tối thiểu theo từng loại câu lệnh của upsertOrder. */
+/** Kết nối giả: ghi lại mọi câu lệnh, trả kết quả tối thiểu theo từng loại câu lệnh của upsertOrder / replaceOrder. */
 class FakeClient {
   readonly queries: { sql: string; params: unknown[] }[] = [];
   current: { status: string; customer_id: string } | null = null;
   paymentRowsChanged = 1;
   variantRows: Record<string, unknown>[] = [];
+  /** Sản phẩm đã có bên chatbot. */
+  knownProducts: string[] = [];
+  /** Kết quả câu ghi đè đơn của replaceOrder: null = không khác gì (không ghi). */
+  orderWrite: { inserted: boolean } | null = { inserted: false };
+  itemsDeleted = 0;
+  itemRowsChanged = 0;
+  customerRowsChanged = 1;
+
+  reset() {
+    this.queries.length = 0;
+    this.current = null;
+    this.paymentRowsChanged = 1;
+    this.knownProducts = [];
+    this.orderWrite = { inserted: false };
+    this.itemsDeleted = 0;
+    this.itemRowsChanged = 0;
+    this.customerRowsChanged = 1;
+  }
 
   async query(sql: string, params: unknown[] = []) {
     this.queries.push({ sql, params });
     if (sql.startsWith('SELECT status, customer_id FROM orders')) return { rows: this.current ? [this.current] : [] };
+    if (sql.startsWith('SELECT customer_id FROM orders')) return { rows: this.current ? [this.current] : [] };
     if (sql.includes('UPDATE orders SET payment_status')) return { rows: [], rowCount: this.paymentRowsChanged };
-    if (sql.startsWith('SELECT product_id FROM products')) return { rows: [] };
+    if (sql.startsWith('SELECT product_id FROM products'))
+      return {
+        rows: this.knownProducts
+          .filter((id) => (params[0] as string[]).includes(id))
+          .map((product_id) => ({ product_id })),
+      };
+    if (sql.startsWith('INSERT INTO orders AS o'))
+      return { rows: this.orderWrite ? [this.orderWrite] : [], rowCount: this.orderWrite ? 1 : 0 };
+    if (sql.startsWith('DELETE FROM order_items')) return { rows: [], rowCount: this.itemsDeleted };
+    if (sql.startsWith('INSERT INTO order_items AS i')) return { rows: [], rowCount: this.itemRowsChanged };
+    if (sql.startsWith('SELECT COALESCE(SUM(total)'))
+      return { rows: [{ spent: '5200000', orders: 3, last: '2026-11-27' }] };
+    if (sql.trimStart().startsWith('UPDATE customers')) return { rows: [], rowCount: this.customerRowsChanged };
     if (sql.startsWith('SELECT variant_id, variant_title')) return { rows: this.variantRows };
     return { rows: [], rowCount: 1 };
   }
@@ -61,9 +92,7 @@ describe('ChatbotRepository.upsertOrder — cột thanh toán', () => {
   let repository: ChatbotRepository;
 
   beforeEach(() => {
-    mockClient.queries.length = 0;
-    mockClient.current = null;
-    mockClient.paymentRowsChanged = 1;
+    mockClient.reset();
     const config = { get: () => undefined } as unknown as ConfigService;
     const loyalty = { tiers: async () => null } as unknown as LoyaltyTiersGateway;
     repository = new ChatbotRepository(config, loyalty);
@@ -103,6 +132,126 @@ describe('ChatbotRepository.upsertOrder — cột thanh toán', () => {
     const result = await repository.upsertOrder(row({ status: 'Chờ xác nhận', payment_status: null }));
     expect(result.outcome).toBe('stale');
     expect(mockClient.writes()).toEqual([]);
+  });
+});
+
+describe('ChatbotRepository.replaceOrder — ghi đè đơn theo order_db (resync-orders)', () => {
+  let repository: ChatbotRepository;
+  const tiers = [
+    { name: 'Thành viên', minSpent: 0 },
+    { name: 'Bạc', minSpent: 2_000_000 },
+    { name: 'Vàng', minSpent: 5_000_000 },
+  ];
+
+  const item = (product_id: string, quantity = 1) => ({
+    product_id,
+    product_name: `Sản phẩm ${product_id}`,
+    quantity,
+    unit_price: 100000,
+    line_total: 100000 * quantity,
+  });
+
+  beforeEach(() => {
+    mockClient.reset();
+    const config = { get: () => undefined } as unknown as ConfigService;
+    const loyalty = { tiers: async () => tiers } as unknown as LoyaltyTiersGateway;
+    repository = new ChatbotRepository(config, loyalty);
+  });
+
+  const sqlOf = (prefix: string) => mockClient.queries.filter(({ sql }) => sql.trimStart().startsWith(prefix));
+
+  it('đơn đã có: ghi đè ngày, trạng thái (kể cả lùi: Đã trả hàng -> Đã huỷ), cách thanh toán, tiền; giữ kênh bán', async () => {
+    mockClient.current = { status: 'Đã trả hàng', customer_id: 'KH0401' };
+    const result = await repository.replaceOrder(
+      row({
+        status: 'Đã huỷ',
+        order_date: '2026-12-01',
+        payment_method: 'COD',
+        payment_status: null,
+        channel: 'Website',
+      }),
+    );
+
+    expect(result.outcome).toBe('updated');
+    const [write] = sqlOf('INSERT INTO orders AS o');
+    expect(write.sql).toContain('order_date = EXCLUDED.order_date');
+    expect(write.sql).toContain('status = EXCLUDED.status');
+    expect(write.sql).toContain('payment_method = EXCLUDED.payment_method');
+    expect(write.sql).toContain('IS DISTINCT FROM');
+    // Đơn của cửa hàng không có kênh bán: không ghi đè kênh của dữ liệu gốc chatbot.
+    expect(write.sql).not.toContain('channel = EXCLUDED.channel');
+    expect(write.params.slice(2, 6)).toEqual(['2026-12-01', 'Đã huỷ', 'Website', 'COD']);
+    // Đơn đã có thì khách đã có: không tạo dòng khách.
+    expect(sqlOf('INSERT INTO customers')).toEqual([]);
+    expect(sqlOf('COMMIT')).toHaveLength(1);
+  });
+
+  it('dòng hàng thành đúng dòng của đơn: xoá dòng không còn, ghi dòng có sản phẩm bên chatbot, bỏ sản phẩm chưa có', async () => {
+    mockClient.current = { status: 'Hoàn thành', customer_id: 'KH0401' };
+    mockClient.knownProducts = ['SP000001', 'SP000002'];
+    mockClient.orderWrite = null;
+    mockClient.itemsDeleted = 1;
+    const result = await repository.replaceOrder(
+      row({ status: 'Hoàn thành', items: [item('SP000001', 2), item('SP000002'), item('SP009999')] }),
+    );
+
+    const [remove] = sqlOf('DELETE FROM order_items');
+    expect(remove.params).toEqual(['DH001430', ['SP000001', 'SP000002']]);
+    expect(sqlOf('INSERT INTO order_items AS i').map((q) => q.params[1])).toEqual(['SP000001', 'SP000002']);
+    expect(result.missingProducts).toEqual(['SP009999']);
+    // Cột của đơn không khác, nhưng dòng hàng đổi: vẫn là "updated".
+    expect(result.outcome).toBe('updated');
+  });
+
+  it('đơn không có dòng hàng nào có bên chatbot: xoá hết dòng cũ của đơn', async () => {
+    mockClient.current = { status: 'Hoàn thành', customer_id: 'KH0401' };
+    await repository.replaceOrder(row({ items: [item('SP009999')] }));
+    expect(sqlOf('DELETE FROM order_items')[0].params).toEqual(['DH001430', []]);
+    expect(sqlOf('INSERT INTO order_items')).toEqual([]);
+  });
+
+  it('tính lại tổng chi, số đơn, ngày mua gần nhất và hạng bằng cùng hàm với upsertOrder', async () => {
+    mockClient.current = { status: 'Hoàn thành', customer_id: 'KH0401' };
+    mockClient.orderWrite = null;
+    const result = await repository.replaceOrder(row({ status: 'Hoàn thành' }));
+
+    // Kể cả khi đơn không đổi: tổng chi có thể đã lệch từ trước, câu ghi chỉ đổi khi khác.
+    const [totals] = sqlOf('SELECT COALESCE(SUM(total)');
+    expect(totals.params).toEqual(['KH0401', 'Hoàn thành']);
+    const [customer] = sqlOf('UPDATE customers');
+    expect(customer.params).toEqual(['KH0401', '5200000', 3, '2026-11-27', 'Vàng', true]);
+    expect(result).toMatchObject({ outcome: 'unchanged', aggregatesUpdated: true });
+  });
+
+  it('đơn chưa có: tạo dòng khách tối thiểu nếu thiếu (hạng 0đ), rồi thêm đơn', async () => {
+    mockClient.orderWrite = { inserted: true };
+    const result = await repository.replaceOrder(row());
+    const [customer] = sqlOf('INSERT INTO customers');
+    expect(customer.sql).toContain('ON CONFLICT (customer_id) DO NOTHING');
+    expect(customer.params).toEqual(['KH0401', 'Trần Thị Ánh Nguyệt', 'Thành viên']);
+    expect(result.outcome).toBe('inserted');
+  });
+
+  it('mã đơn đã thuộc về khách khác bên chatbot: không ghi gì', async () => {
+    mockClient.current = { status: 'Hoàn thành', customer_id: 'KH0999' };
+    const result = await repository.replaceOrder(row());
+    expect(result.outcome).toBe('mismatch');
+    expect(mockClient.writes()).toEqual([]);
+    expect(sqlOf('DELETE')).toEqual([]);
+    expect(sqlOf('ROLLBACK')).toHaveLength(1);
+  });
+
+  it('lỗi giữa chừng thì ROLLBACK, không ghi nửa đơn', async () => {
+    mockClient.current = { status: 'Hoàn thành', customer_id: 'KH0401' };
+    const query = mockClient.query.bind(mockClient);
+    const spy = jest.spyOn(mockClient, 'query').mockImplementation(async (sql: string, params?: unknown[]) => {
+      if (sql.startsWith('DELETE FROM order_items')) throw new Error('boom');
+      return query(sql, params);
+    });
+    await expect(repository.replaceOrder(row())).rejects.toThrow('boom');
+    expect(sqlOf('ROLLBACK')).toHaveLength(1);
+    expect(sqlOf('COMMIT')).toEqual([]);
+    spy.mockRestore();
   });
 });
 

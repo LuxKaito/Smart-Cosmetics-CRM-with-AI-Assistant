@@ -27,6 +27,8 @@ export enum ORDER {
   GET_STATUS_COUNTS = 'order.get_status_counts',
   /** Khách đã có đơn ĐÃ GIAO chứa sản phẩm này chưa. */
   HAS_PURCHASED_PRODUCT = 'order.has_purchased_product',
+  /** Một trang đơn (dạng sự kiện đơn hàng, kèm dòng hàng) cho ai-bridge ghi lại toàn bộ sang chatbot (resync-orders). */
+  GET_SYNC_PAGE = 'order.get_sync_page',
 }
 
 export enum CART {

@@ -99,6 +99,23 @@
         }
       }
     },
+    "resync-orders": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "metadata": {
+        "description": "Ghi đè bản sao đơn hàng của chatbot (orders, order_items, tổng chi và hạng của khách) theo order_db, dùng sau khi sửa lịch sử đơn hàng loạt. Đơn chỉ có bên chatbot để nguyên (chỉ đếm); không đụng đồ thị."
+      },
+      "defaultConfiguration": "docker",
+      "options": {
+        "command": "docker exec cosmetics-ai-bridge node main.js resync-orders"
+      },
+      "configurations": {
+        "docker": {},
+        "local": {
+          "command": "node dist/apps/ai-bridge/main.js resync-orders"
+        }
+      }
+    },
     "replay-dead": {
       "executor": "nx:run-commands",
       "cache": false,

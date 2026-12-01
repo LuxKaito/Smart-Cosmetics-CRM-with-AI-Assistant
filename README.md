@@ -89,7 +89,7 @@ Cửa hàng là nguồn gốc của khách, sản phẩm, đơn; chatbot giữ b
 - Không mất sự kiện: ghi sang chatbot lỗi (chatbot tắt, mạng chập chờn) thì sự kiện vào topic `ai-bridge.retry` và được ghi lại sau 1, 5, 15, 60 phút; quá 24 giờ hoặc dữ liệu sai thì vào `ai-bridge.dead`. Sửa xong nguyên nhân thì phát lại: `npx nx run ai-bridge:replay-dead`.
 - Sản phẩm admin thêm, sửa giá, đổi tồn kho: vài giây sau đồ thị và vector của chatbot được cập nhật theo (ai-bridge gọi `POST /api/v1/internal/kg/products` của chatbot bằng token dịch vụ `role: service`). Link sản phẩm bên chatbot là `${FRONTEND_URL}/products/{slug}`.
 - Chạy bù hằng đêm (giờ Việt Nam): đơn đổi trong 25 giờ lúc 02:15, khách đổi trong 25 giờ lúc 02:30, đối chiếu toàn bộ khách lúc 02:45.
-- Lệnh tay: `npx nx run ai-bridge:replay-customers` (đối chiếu toàn bộ khách), `npx nx run ai-bridge:resync-products` (ghi lại toàn bộ sản phẩm và đẩy sang đồ thị). Mặc định chạy bên trong container `cosmetics-ai-bridge`; khi chạy bằng `nx serve` thêm `--configuration=local`.
+- Lệnh tay: `npx nx run ai-bridge:replay-customers` (đối chiếu toàn bộ khách), `npx nx run ai-bridge:resync-products` (ghi lại toàn bộ sản phẩm và đẩy sang đồ thị), `npx nx run ai-bridge:resync-orders` (ghi đè bản sao đơn hàng của chatbot theo order_db: ngày, trạng thái, tiền, cách thanh toán, dòng hàng, tổng chi và hạng của khách; dùng sau khi sửa lịch sử đơn hàng loạt). Mặc định chạy bên trong container `cosmetics-ai-bridge`; khi chạy bằng `nx serve` thêm `--configuration=local`.
 - Khi deploy: nếu đặt `CHATBOT_JWT_ISSUER` / `CHATBOT_JWT_AUDIENCE` ở cửa hàng thì phải đặt cùng giá trị `JWT_ISSUER` / `JWT_AUDIENCE` trong `.env` của chatbot, nếu không mọi token bị từ chối.
 
 ## Lịch hẹn tư vấn (dịch vụ `booking`)
