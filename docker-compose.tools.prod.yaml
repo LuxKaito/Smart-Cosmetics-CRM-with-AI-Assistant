@@ -1,0 +1,73 @@
+name: luxberry-demo-tools
+
+# Công cụ xem luồng chạy ngầm khi demo trên MÁY CHỦ: Kafka UI (chỉ đọc) và RedisInsight (khai sẵn Redis của backend và
+# của chatbot). Chỉ bật khi demo, không tự bật lại (restart: "no"). Chỉ nghe 127.0.0.1 của máy chủ, KHÔNG mở ra Internet:
+# xem từ máy local qua SSH tunnel (tools/deploy/tunnel.sh: 18080 → Kafka UI, 15540 → RedisInsight).
+#   bash tools/deploy/demo-tools.sh start      (stop | status; từ máy local, chạy qua SSH)
+# Script lấy REDIS_PASSWORD của backend qua --env-file .env.production và đọc REDIS_PASSWORD của chatbot
+# (chatbot/.env.production) vào CHATBOT_REDIS_PASSWORD; không in giá trị nào. Bản local: docker-compose.tools.yaml.
+#
+# Địa chỉ dùng TÊN CONTAINER: tên dịch vụ redis / postgres trùng giữa hai stack. Kafka quảng bá kafka:19092, tên này
+# phân giải được trên cosmetics-net. Redis của chatbot nằm trên mạng mặc định của stack chatbot (project
+# luxberry-chatbot → luxberry-chatbot_default), không nằm trên cosmetics-chatbot-link.
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: '3'
+
+services:
+  kafka-ui:
+    image: kafbat/kafka-ui:v1.5.1
+    container_name: cosmetics-kafka-ui
+    restart: 'no'
+    ports:
+      - '127.0.0.1:8080:8080'
+    environment:
+      KAFKA_CLUSTERS_0_NAME: luxberry
+      KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: cosmetics-kafka:19092
+      # Chỉ xem: không tạo / xoá topic, không gửi tin, không đổi offset.
+      KAFKA_CLUSTERS_0_READONLY: 'true'
+      DYNAMIC_CONFIG_ENABLED: 'false'
+      JAVA_OPTS: '-Xms128m -Xmx320m'
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+    logging: *logging
+    networks: [cosmetics]
+
+  redisinsight:
+    image: redis/redisinsight:3.10.2
+    container_name: cosmetics-redisinsight
+    restart: 'no'
+    ports:
+      - '127.0.0.1:5540:5540'
+    environment:
+      RI_ACCEPT_TERMS_AND_CONDITIONS: 'true'
+      RI_REDIS_HOST: cosmetics-redis
+      RI_REDIS_PORT: '6379'
+      RI_REDIS_ALIAS: Redis backend
+      RI_REDIS_PASSWORD: ${REDIS_PASSWORD:?Thiếu REDIS_PASSWORD trong .env.production}
+      RI_REDIS_HOST1: cosmetics-chatbot-redis
+      RI_REDIS_PORT1: '6379'
+      RI_REDIS_ALIAS1: Redis chatbot
+      RI_REDIS_PASSWORD1: ${CHATBOT_REDIS_PASSWORD:?Chạy qua tools/deploy/demo-tools.sh (điền CHATBOT_REDIS_PASSWORD)}
+    # Cấu hình của RedisInsight chỉ nằm trong RAM: mỗi lần bật đọc lại hai kết nối ở trên, không để lại volume.
+    tmpfs:
+      - /data:mode=1777
+    deploy:
+      resources:
+        limits:
+          memory: 384M
+    logging: *logging
+    networks: [cosmetics, chatbot]
+
+networks:
+  cosmetics:
+    name: cosmetics-net
+    external: true
+  chatbot:
+    name: luxberry-chatbot_default
+    external: true

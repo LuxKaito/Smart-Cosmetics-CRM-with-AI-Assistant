@@ -24,6 +24,10 @@
  *     cũng là `default_variant_id` trang chi tiết chọn sẵn). Giá lọc, sắp xếp, % giảm của thẻ đọc cột này. Không đổi
  *     tồn kho sản phẩm (chỉ in số sản phẩm lệch).
  *
+ * `--prices-only`: chỉ bước 5 (không đụng cột, cờ "không bán", biến thể trùng, chỉ mục). Dùng sau khi tồn kho biến thể đổi
+ * ngoài catalog, vd. dọn dữ liệu thử trả hàng về kho (tools/dev/cleanup-test-data.mjs, tools/deploy/cleanup-prod.sh):
+ * biến thể hết hàng có hàng lại thì nguồn giá có thể đổi. Chạy lại bao nhiêu lần cũng được (chỉ ghi sản phẩm lệch giá).
+ *
  * Script ghi thẳng database, không phát sự kiện sản phẩm: chạy xong thì `npx nx run ai-bridge:resync-products` để
  * chatbot nhận "còn bán" mới của các biến thể.
  */
@@ -278,24 +282,32 @@ const connect = async (prefix) => {
 
 const main = async () => {
   const dryRun = process.argv.includes('--dry-run');
+  const pricesOnly = process.argv.includes('--prices-only');
   if (!process.env.CATALOG_DB_PASSWORD && fs.existsSync(path.join(ROOT, '.env'))) {
     process.loadEnvFile(path.join(ROOT, '.env'));
   }
   const log = (line) => console.log(line);
-  log(dryRun ? 'Chạy thử (--dry-run): không ghi gì.' : 'Dọn dữ liệu biến thể (không bán, trùng tên, giá sản phẩm).');
+  if (dryRun) log('Chạy thử (--dry-run): không ghi gì.');
+  log(
+    pricesOnly
+      ? 'Tính lại giá sản phẩm theo biến thể (--prices-only).'
+      : 'Dọn dữ liệu biến thể (không bán, trùng tên, giá sản phẩm).',
+  );
 
   const catalog = await connect('CATALOG');
   const order = await connect('ORDER');
   try {
     await catalog.query('BEGIN');
     try {
-      const counts = {
-        columnAdded: await ensureColumn(catalog, log),
-        flaggedNotSellable: await markPlaceholders(catalog, log, process.argv.includes('--force')),
-        ...(await mergeDuplicates(catalog, order, log)),
-        indexCreated: await ensureTitleIndex(catalog, log),
-        ...(await resyncPrices(catalog, log)),
-      };
+      const counts = pricesOnly
+        ? await resyncPrices(catalog, log)
+        : {
+            columnAdded: await ensureColumn(catalog, log),
+            flaggedNotSellable: await markPlaceholders(catalog, log, process.argv.includes('--force')),
+            ...(await mergeDuplicates(catalog, order, log)),
+            indexCreated: await ensureTitleIndex(catalog, log),
+            ...(await resyncPrices(catalog, log)),
+          };
       await catalog.query(dryRun ? 'ROLLBACK' : 'COMMIT');
       log(`${dryRun ? 'Sẽ đổi' : 'Đã đổi'}: ${JSON.stringify(counts)}`);
       if (!dryRun) log('Tiếp theo: npx nx run ai-bridge:resync-products (chatbot nhận trạng thái "còn bán" mới).');

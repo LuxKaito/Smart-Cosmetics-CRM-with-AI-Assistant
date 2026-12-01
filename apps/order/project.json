@@ -73,6 +73,13 @@
         "command": "node tools/seed/orders.js",
         "cwd": "{workspaceRoot}"
       }
+    },
+    "seed-order-image-backfill": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "node tools/seed/order-image-backfill.js",
+        "cwd": "{workspaceRoot}"
+      }
     }
   }
 }

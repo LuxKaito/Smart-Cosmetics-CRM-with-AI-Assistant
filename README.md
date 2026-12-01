@@ -48,9 +48,10 @@ npx nx run catalog:seed-flash-sale # đợt flash sale mẫu FS-DEMO: 12 sản p
 npx nx run catalog:seed-slugs         # slug ngắn cho sản phẩm và danh mục (/products/{tên}, /collections/{danh-mục}); chạy một lần
 npx nx run catalog:seed-featured-categories # 8 ô "Danh mục nổi bật": tải icon lên kho ảnh rồi lưu vào Cài đặt (cần BFF, media đang chạy)
 npx nx run catalog:seed-description-html # mô tả đầy đủ dạng HTML (chữ xen ảnh, ảnh giữ link cdn hstatic.net) từ trang nguồn vào cột description_html; cache JSON ở tools/seed/.cache (--dry-run, --only=SP…, --limit=N, --refresh)
+npx nx run order:seed-order-image-backfill # một lần: bù ảnh cho dòng đơn cũ chưa có ảnh (ảnh của biến thể đã mua, không có thì ảnh đại diện); dòng đã có ảnh giữ nguyên; --dry-run in số dòng sẽ đổi. Trên máy chủ: xem đầu file tools/seed/order-image-backfill.js
 npx nx run catalog:seed-rebrand   # một lần cho database đã nạp trước đây: đổi "Lam Thảo Cosmetics" thành "LuxBerry Beauty" và bỏ hotline, địa chỉ chi nhánh, lời mời fanpage của cửa hàng nguồn trong chữ của sản phẩm (--dry-run); catalog:seed đã tự làm khi nạp. Mã đã đổi gộp vào tools/seed/.cache/rebranded-codes.txt, đồng bộ sang chatbot: docker exec -e AI_BRIDGE_ONLY_CODES="$(cat tools/seed/.cache/rebranded-codes.txt)" cosmetics-ai-bridge node main.js resync-products
 npx nx run catalog:seed-variants-backfill # một lần sau khi catalog, order bản bán theo biến thể đã khởi động: dòng flash sale, bản ghi giữ hàng, dòng giỏ cũ gắn biến thể mặc định; sản phẩm lệch tồn kho đưa tổng biến thể về đúng tồn kho sản phẩm (--dry-run)
-npx nx run catalog:seed-variants-sellable # một lần, TRƯỚC khi khởi động lại catalog: cột is_sellable + đánh dấu "không bán" (hàng tặng, tester, mã chưa giá, giá < 1.000đ; chỉ chạy một lần), gộp biến thể trùng tên, tạo chỉ mục UQ_product_variants_product_title, giá sản phẩm = biến thể bán được đầu tiên (--dry-run); xong thì npx nx run ai-bridge:resync-products
+npx nx run catalog:seed-variants-sellable # một lần, TRƯỚC khi khởi động lại catalog: cột is_sellable + đánh dấu "không bán" (hàng tặng, tester, mã chưa giá, giá < 1.000đ; chỉ chạy một lần), gộp biến thể trùng tên, tạo chỉ mục UQ_product_variants_product_title, giá sản phẩm = biến thể bán được đầu tiên (--dry-run; --prices-only chỉ tính lại giá, chạy lại bao nhiêu lần cũng được); xong thì npx nx run ai-bridge:resync-products
 npx nx run catalog:seed-variant-labels # nhãn phân loại của sản phẩm (products.variant_label: "Dung tích", "Màu sắc", "Mùi hương"…) suy từ JSON nguồn trong tools/seed/.cache và tên biến thể; chỉ điền sản phẩm còn trống, chạy lại không đổi gì (--dry-run in số theo nhãn kèm ví dụ, --force tính lại cả nhãn quản trị đã chọn)
 ```
 
@@ -131,7 +132,16 @@ Trang `/forgot-password` → BFF `POST /api/v1/auth/forgot-password {email}` →
 
 ## Dọn dữ liệu thử
 
-`npm run data:cleanup-test` (chạy thử, chỉ in số lượng) rồi `npm run data:cleanup-test -- --apply`: xoá tài khoản thử (`@example.test`, mã > KH0400, chỉ role CUSTOMER) và mọi dấu vết của chúng ở cửa hàng, chatbot, R2; trả lại tồn kho của đơn thử. Không đụng khách mẫu KH0001–KH0400, tài khoản ADMIN/STAFF.
+`npm run data:cleanup-test` (chạy thử, in mã khách và số dòng) rồi `npm run data:cleanup-test -- --apply`: xoá tài khoản thử (`@example.test`, mã > KH0400, chỉ role CUSTOMER) và mọi dấu vết của chúng ở cửa hàng, chatbot, R2; trả lại tồn kho của đơn thử. Không đụng khách mẫu KH0001–KH0400, tài khoản ADMIN/STAFF.
+
+- Đúng một tài khoản (kể cả email thật, vd. khách demo): `npm run data:cleanup-test -- --email <địa chỉ>` (chạy thử) rồi thêm `--confirm` để xoá; vẫn từ chối (mã thoát 2) ADMIN/STAFF và khách mẫu.
+- Xoá thật xong thì tính lại giá sản phẩm (trả hàng về kho có thể đổi biến thể làm nguồn giá) và đồng bộ sang chatbot: `node tools/seed/variants-sellable.js --prices-only` rồi `npx nx run ai-bridge:resync-products`.
+- Trên máy chủ: `bash tools/deploy/cleanup-prod.sh` với cùng tham số (tự mở đường hầm SSH và tự chạy hai bước trên), xem `docs/deploy-production.md`.
+
+## Công cụ và dữ liệu demo
+
+- Kafka UI (chỉ đọc) + RedisInsight (khai sẵn Redis backend và chatbot): `bash tools/deploy/demo-tools.sh start --local` → http://localhost:8080, http://localhost:5540; xong thì `stop --local`. Bản trên máy chủ: bỏ `--local`, xem qua `tools/deploy/tunnel.sh`.
+- Khách demo đầy đủ dữ liệu (địa chỉ, yêu thích, voucher, 4 đơn ở các trạng thái, đánh giá, lịch tư vấn, chatbot) tạo qua API thật: `node tools/demo/seed-demo-customer.mjs prepare | register | fill`, xem `tools/demo/README.md`.
 
 ## Thử nhanh
 
