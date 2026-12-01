@@ -1,4 +1,3 @@
-import { SETTINGS_THRESHOLD_TOKEN } from '@common/interfaces/gateway/settings/settings.dto';
 import { buildMapsUrl, SettingsValues } from './settings-input.util';
 
 const SHOP_NAME = 'LuxBerry Beauty';
@@ -26,7 +25,7 @@ export const DEFAULT_SETTINGS: SettingsValues = {
     mapsUrl: buildMapsUrl(SHOP_NAME, SHOP_ADDRESS),
     openingHours: '08:00 - 22:00 hằng ngày',
     highlights: [
-      { icon: 'truck', title: 'Giao hàng miễn phí', subtitle: `Đơn từ ${SETTINGS_THRESHOLD_TOKEN}` },
+      { icon: 'truck', title: 'Giao hàng miễn phí', subtitle: 'Đơn từ 500.000đ' },
       { icon: 'gift', title: 'Gói quà miễn phí', subtitle: 'Theo yêu cầu khi đặt hàng' },
       { icon: 'receipt', title: 'Xuất hoá đơn VAT', subtitle: 'Theo yêu cầu khi đặt hàng' },
       { icon: 'lipstick', title: 'Khắc son miễn phí', subtitle: 'Cá nhân hoá món quà của bạn' },
@@ -34,7 +33,7 @@ export const DEFAULT_SETTINGS: SettingsValues = {
     ],
     socials: { facebook: null, instagram: null, tiktok: null, youtube: null, zalo: null },
     announcements: [
-      `Miễn phí giao hàng cho đơn từ ${SETTINGS_THRESHOLD_TOKEN}`,
+      'Miễn phí giao hàng cho đơn từ 500.000đ',
       'Cam kết 100% hàng chính hãng, nguồn gốc rõ ràng',
       'Ưu đãi mới cập nhật mỗi tuần, xem ngay mục Khuyến mãi',
     ],

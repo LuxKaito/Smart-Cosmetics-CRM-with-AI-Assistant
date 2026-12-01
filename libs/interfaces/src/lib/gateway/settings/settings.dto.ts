@@ -33,12 +33,6 @@ export const SETTINGS_SLOT_MINUTES = [15, 30, 45, 60] as const;
 export const SETTINGS_TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
 const TIME_MESSAGE = 'Giờ phải có dạng HH:mm (ví dụ 09:00)';
 
-/**
- * Chuỗi giữ chỗ cho ngưỡng miễn phí giao hàng trong `shop.highlights[].title|subtitle` và `shop.announcements[]`:
- * frontend thay bằng `shipping.freeShippingThreshold` đã định dạng tiền (ví dụ "500.000đ").
- */
-export const SETTINGS_THRESHOLD_TOKEN = '{ngưỡng}';
-
 /** Icon chọn được cho dải cam kết dịch vụ ở footer; frontend tự vẽ (lucide-react / SVG), không nhận ảnh. */
 export const SHOP_HIGHLIGHT_ICONS = [
   'truck',
@@ -115,10 +109,10 @@ export class ShopHighlightDto {
   @ApiProperty({ enum: SHOP_HIGHLIGHT_ICONS, example: 'truck' })
   icon: ShopHighlightIcon;
 
-  @ApiProperty({ example: 'Giao hàng miễn phí', description: `Được có ${SETTINGS_THRESHOLD_TOKEN}` })
+  @ApiProperty({ example: 'Giao hàng miễn phí' })
   title: string;
 
-  @ApiProperty({ example: `Đơn từ ${SETTINGS_THRESHOLD_TOKEN}`, description: 'Dòng phụ; có thể rỗng' })
+  @ApiProperty({ example: 'Đơn từ 500.000đ', description: 'Dòng phụ; có thể rỗng' })
   subtitle: string;
 }
 
@@ -190,7 +184,7 @@ export class ShopInfoDto {
   @ApiProperty({
     type: [String],
     maxItems: SHOP_ANNOUNCEMENTS_MAX,
-    description: `Dòng chữ chạy đầu trang; được có ${SETTINGS_THRESHOLD_TOKEN} (frontend thay bằng ngưỡng miễn phí giao)`,
+    description: 'Dòng chữ chạy đầu trang, hiện đúng như đã gõ',
     example: ['Cam kết 100% hàng chính hãng, nguồn gốc rõ ràng'],
   })
   announcements: string[];

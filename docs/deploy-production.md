@@ -276,6 +276,24 @@ export DEMO_PASSWORD_FILE=~/.luxberry-deploy/demo-password   # một dòng, chmo
 node tools/demo/seed-demo-customer.mjs prepare --url https://luxberry.id.vn
 node tools/demo/seed-demo-customer.mjs fill --email ten+khach@gmail.com --url https://luxberry.id.vn --dry-run
 node tools/demo/seed-demo-customer.mjs fill --email ten+khach@gmail.com --url https://luxberry.id.vn
+bash tools/deploy/demo-data.sh history --email ten+khach@gmail.com            # chạy thử: in 11 đơn sẽ thêm
+bash tools/deploy/demo-data.sh history --email ten+khach@gmail.com --apply    # thêm lịch sử đơn 3 tháng
+```
+
+Trước mỗi buổi demo, kéo 1.429 đơn mẫu tới sát hiện tại để biểu đồ "7 ngày qua" của trang Tổng quan có số liệu (đơn mới
+nhất luôn cách hiện tại hơn 26 giờ, ngoài cửa sổ phát lại sự kiện; chatbot giữ ngày gốc của các đơn này):
+
+```bash
+bash tools/deploy/demo-data.sh shift-dates            # in số ngày sẽ dời, số đơn theo tháng trước / sau
+bash tools/deploy/demo-data.sh shift-dates --apply
+```
+
+Tồn kho nguồn có gần một nửa phân loại tồn 0; đặt lại một lần cho giống cửa hàng đang bán (tự resync sang chatbot), và
+đặt ngưỡng "Bán chạy" ở Cài đặt → Khách hàng & kho là 3.000:
+
+```bash
+bash tools/deploy/demo-data.sh restock            # in số phân loại hết / sắp hết / đủ hàng trước và sau
+bash tools/deploy/demo-data.sh restock --apply
 ```
 
 ## 7. Dừng / bật VM

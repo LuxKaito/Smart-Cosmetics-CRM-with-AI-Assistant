@@ -10,7 +10,7 @@ import { bffMediaConfig } from './media.config';
 @Module({
   imports: [
     ClientsModule.registerAsync([TcpProvider(TCP_SERVICES.MEDIA_SERVICE)]),
-    // Không khai `dest` hay `storage`: multer giữ tệp trong bộ nhớ, đủ cho ảnh tối đa 5 MB và không để lại tệp tạm.
+    // Không khai `dest` hay `storage`: multer giữ tệp trong bộ nhớ, đủ cho ảnh tối đa 10 MB và không để lại tệp tạm.
     MulterModule.registerAsync({
       imports: [ConfigModule.forFeature(bffMediaConfig)],
       inject: [bffMediaConfig.KEY],

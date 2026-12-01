@@ -80,6 +80,13 @@
         "command": "node tools/seed/order-image-backfill.js",
         "cwd": "{workspaceRoot}"
       }
+    },
+    "seed-order-dates-shift": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "node tools/seed/order-dates-shift.js",
+        "cwd": "{workspaceRoot}"
+      }
     }
   }
 }

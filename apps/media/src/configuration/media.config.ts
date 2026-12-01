@@ -1,7 +1,7 @@
 import { IsNotEmpty, IsNumber, IsString, Min } from 'class-validator';
 
 /** Bằng giới hạn ảnh ở REST của BFF (`MEDIA_UPLOAD_MAX_BYTES`), để hai tầng báo cùng một con số. */
-const DEFAULT_MAX_FILE_BYTES = 5 * 1024 * 1024;
+const DEFAULT_MAX_FILE_BYTES = 10 * 1024 * 1024;
 
 const REQUIRED_R2 = (name: string) => ({
   message: `Thiếu ${name} trong .env: media lưu mọi tệp trên Cloudflare R2 (bucket luxberry, API token "Object Read & Write").`,
@@ -38,7 +38,7 @@ export class MediaConfiguration {
   BFF_PUBLIC_URL: string;
 
   /**
-   * Kích thước tối đa của một tệp (byte) ở tầng dịch vụ, mặc định 5 MB như REST của BFF. Áp cho cả hoá đơn PDF mà
+   * Kích thước tối đa của một tệp (byte) ở tầng dịch vụ, mặc định 10 MB như REST của BFF. Áp cho cả hoá đơn PDF mà
    * order gửi qua TCP (mỗi hoá đơn chỉ vài trăm KB).
    */
   @IsNumber()

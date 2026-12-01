@@ -18,7 +18,7 @@ describe('DEFAULT_SETTINGS (giá trị khởi tạo)', () => {
           encodeURIComponent('LuxBerry Beauty, 225 Đường Phạm Văn Chiêu, An Hội Tây, Hồ Chí Minh, Vietnam'),
         openingHours: '08:00 - 22:00 hằng ngày',
         highlights: [
-          { icon: 'truck', title: 'Giao hàng miễn phí', subtitle: 'Đơn từ {ngưỡng}' },
+          { icon: 'truck', title: 'Giao hàng miễn phí', subtitle: 'Đơn từ 500.000đ' },
           { icon: 'gift', title: 'Gói quà miễn phí', subtitle: 'Theo yêu cầu khi đặt hàng' },
           { icon: 'receipt', title: 'Xuất hoá đơn VAT', subtitle: 'Theo yêu cầu khi đặt hàng' },
           { icon: 'lipstick', title: 'Khắc son miễn phí', subtitle: 'Cá nhân hoá món quà của bạn' },
@@ -26,7 +26,7 @@ describe('DEFAULT_SETTINGS (giá trị khởi tạo)', () => {
         ],
         socials: { facebook: null, instagram: null, tiktok: null, youtube: null, zalo: null },
         announcements: [
-          'Miễn phí giao hàng cho đơn từ {ngưỡng}',
+          'Miễn phí giao hàng cho đơn từ 500.000đ',
           'Cam kết 100% hàng chính hãng, nguồn gốc rõ ràng',
           'Ưu đãi mới cập nhật mỗi tuần, xem ngay mục Khuyến mãi',
         ],
@@ -327,11 +327,11 @@ describe('normalizeSettingsInput: thông tin cửa hàng mở rộng', () => {
 
   it('dải cam kết: thay cả danh sách, tối đa 6 mục, icon trong bộ có sẵn, subtitle được rỗng', () => {
     const { value, errors } = normalizeSettingsInput(current(), {
-      shop: { highlights: [{ icon: 'truck', title: '  Freeship  ', subtitle: 'Đơn từ {ngưỡng}' }, { ...highlight }] },
+      shop: { highlights: [{ icon: 'truck', title: '  Freeship  ', subtitle: 'Đơn từ 500.000đ' }, { ...highlight }] },
     });
     expect(errors).toEqual([]);
     expect(value.shop.highlights).toEqual([
-      { icon: 'truck', title: 'Freeship', subtitle: 'Đơn từ {ngưỡng}' },
+      { icon: 'truck', title: 'Freeship', subtitle: 'Đơn từ 500.000đ' },
       { icon: 'heart', title: 'Tư vấn tận tâm', subtitle: '' },
     ]);
     expect(

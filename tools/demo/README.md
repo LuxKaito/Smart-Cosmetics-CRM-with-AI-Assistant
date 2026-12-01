@@ -17,13 +17,31 @@ Mật khẩu của khách đọc từ `DEMO_PASSWORD` hoặc tệp `DEMO_PASSWOR
 phẩm thì dừng để không mua lẫn). Mã thoát: 2 chưa xác thực email, 3 sai mật khẩu / email đã có tài khoản, 4 tài khoản bị
 từ chối.
 
+## Lịch sử đơn 3 tháng và số liệu Tổng quan
+
+- `demo-order-history.js --email <địa chỉ> [--apply]` (sau `fill`): thêm 11 đơn lịch sử cho khách demo, 2 đơn tháng cách
+  đây 3 tháng, 3 đơn tháng kế, 6 đơn tháng trước (COD và chuyển khoản xen kẽ, một đơn COD khách huỷ, còn lại đã giao, đủ
+  lịch sử trạng thái), lùi ngày tạo tài khoản về trước đơn đầu tiên. Ghi thẳng order_db như đơn mẫu: không gửi thư, không
+  trừ kho, không đẩy sang chatbot. Đơn ghi chú `Dữ liệu demo · lịch sử N`; đã có thì không làm gì.
+- `tools/seed/order-dates-shift.js [--apply]` (`npx nx run order:seed-order-dates-shift`): dời 1.429 đơn mẫu cùng một số
+  ngày để đơn mới nhất cách hiện tại hơn 26 giờ (ngoài cửa sổ phát lại sự kiện ban đêm). Chạy lại trước mỗi buổi demo.
+- `tools/seed/stock-restock.js [--apply]` (một lần, `--force` chạy lại): đặt lại tồn kho phân loại đang bán như cửa hàng
+  đang hoạt động (khoảng 4% hết, 8% sắp hết; phân loại đang đủ hàng giữ nguyên), tính lại tổng tồn và giá sản phẩm. Dữ
+  liệu nguồn có gần một nửa phân loại tồn 0. Chạy xong: `resync-products` của ai-bridge.
+- Ngưỡng "Bán chạy" (Cài đặt → Khách hàng & kho) đặt theo số đã bán nhập từ dữ liệu nguồn: 3.000 (khoảng 260 sản phẩm,
+  11%); ngưỡng 10 mặc định làm gần như mọi sản phẩm thành bán chạy.
+- Máy chủ: `bash tools/deploy/demo-data.sh shift-dates [--apply]`, `bash tools/deploy/demo-data.sh restock [--apply]` và
+  `bash tools/deploy/demo-data.sh history --email <gmail> [--apply]` (chạy trong container bff qua SSH).
+- Không có `--apply` thì chỉ in kế hoạch.
+
 ## Tài khoản của người dùng (Gmail thật)
 
 1. Người dùng tự đăng ký trên web và bấm link xác thực trong Gmail. Tài khoản tạo bằng "Đăng nhập bằng Google" chưa có mật
    khẩu: vào Đăng nhập → "Quên mật khẩu" để đặt.
 2. Ghi mật khẩu vào `~/.luxberry-deploy/demo-password` (`chmod 600`).
 3. Máy chủ: lấy khoá ký webhook của máy chủ (`docs/deploy-production.md`, mục "Khách demo"), rồi
-   `prepare --url https://luxberry.id.vn` và `fill --email <gmail> --url https://luxberry.id.vn`.
+   `prepare --url https://luxberry.id.vn` và `fill --email <gmail> --url https://luxberry.id.vn`, rồi
+   `bash tools/deploy/demo-data.sh history --email <gmail> --apply`.
 4. Dọn sau buổi demo: `bash tools/deploy/cleanup-prod.sh --email <gmail> --confirm` (local:
    `node tools/dev/cleanup-test-data.mjs --email <địa chỉ> --confirm`, rồi tính lại giá như README).
 

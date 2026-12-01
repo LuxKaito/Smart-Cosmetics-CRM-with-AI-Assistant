@@ -61,7 +61,7 @@ export class KgRefreshService implements OnModuleDestroy {
     this.baseUrl = configService.get<string>('CHATBOT_API.URL') as string;
     this.flushSize = configService.get<number>('CHATBOT_API.KG_FLUSH_SIZE') ?? 100;
     this.intervalMs = configService.get<number>('CHATBOT_API.KG_FLUSH_INTERVAL_MS') ?? 30_000;
-    this.httpTimeoutMs = configService.get<number>('CHATBOT_API.HTTP_TIMEOUT_MS') ?? 30_000;
+    this.httpTimeoutMs = configService.get<number>('CHATBOT_API.HTTP_TIMEOUT_MS') ?? 120_000;
   }
 
   /** Bật gửi định kỳ. Chỉ gọi ở chế độ chạy dịch vụ (main.ts), không gọi khi chạy lệnh một lần. */
@@ -99,10 +99,10 @@ export class KgRefreshService implements OnModuleDestroy {
   }
 
   /**
-   * Gửi một danh sách mã (lệnh resync-products) theo lô `batchSize`, chờ xong mới trả. Dừng ở lô đầu tiên bị từ chối:
+   * Gửi một danh sách mã (lệnh resync-products) theo lô `batchSize` (mặc định KG_FLUSH_SIZE, như gửi định kỳ), chờ xong mới trả. Dừng ở lô đầu tiên bị từ chối:
    * các mã còn lại trả về trong notPushed để bên gọi báo cáo, không đưa vào hàng chờ (tiến trình lệnh sắp thoát).
    */
-  async pushCodes(codes: string[], batchSize: number): Promise<KgPushSummary> {
+  async pushCodes(codes: string[], batchSize = this.flushSize): Promise<KgPushSummary> {
     const summary: KgPushSummary = {
       pushed: 0,
       updated: 0,
