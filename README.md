@@ -43,10 +43,11 @@ npx nx run order:seed             # 1429 đơn lịch sử DH000001…DH001429
 npx nx run catalog:seed-sales     # số đã bán (trước khi lên web + đơn) và điểm đánh giá
 npx nx run catalog:seed-content   # bài viết, banner
 npx nx run catalog:seed-content-images # chuyển ảnh banner, ảnh bìa bài viết (tệp ở tools/seed/data/content-images) lên kho ảnh (R2) qua API quản trị
-npx nx run catalog:seed-ui-images # ảnh trang trí giao diện (linh vật, banner mặc định; tools/seed/data/ui-images) lên kho ảnh, ghi bảng tra src/lib/media/uiImages.json vào frontend (--dry-run, --force)
+npx nx run catalog:seed-ui-images # ảnh trang trí giao diện (linh vật; tools/seed/data/ui-images) lên kho ảnh, ghi bảng tra src/lib/media/uiImages.json vào frontend (--dry-run, --force)
 npx nx run catalog:seed-flash-sale # đợt flash sale mẫu FS-DEMO: 12 sản phẩm, từ đầu giờ hiện tại tới +3 ngày (cần catalog đã chạy một lần để có bảng)
 npx nx run catalog:seed-slugs         # slug ngắn cho sản phẩm và danh mục (/products/{tên}, /collections/{danh-mục}); chạy một lần
 npx nx run catalog:seed-featured-categories # 8 ô "Danh mục nổi bật": tải icon lên kho ảnh rồi lưu vào Cài đặt (cần BFF, media đang chạy)
+npx nx run catalog:seed-home-banners # ảnh "LuxBerry có gì HOT?" (7 thẻ thương hiệu) và "Top bán chạy" (mỗi tab một ảnh, kèm ảnh điện thoại) thành banner quản trị qua API; ảnh đã có trên kho ảnh, chạy lại bỏ qua thẻ / tab đã có (-- --dry-run, -- --url <BFF>)
 npx nx run catalog:seed-description-html # mô tả đầy đủ dạng HTML (chữ xen ảnh, ảnh giữ link cdn hstatic.net) từ trang nguồn vào cột description_html; cache JSON ở tools/seed/.cache (--dry-run, --only=SP…, --limit=N, --refresh)
 npx nx run order:seed-order-image-backfill # một lần: bù ảnh cho dòng đơn cũ chưa có ảnh (ảnh của biến thể đã mua, không có thì ảnh đại diện); dòng đã có ảnh giữ nguyên; --dry-run in số dòng sẽ đổi. Trên máy chủ: xem đầu file tools/seed/order-image-backfill.js
 npx nx run catalog:seed-rebrand   # một lần cho database đã nạp trước đây: đổi "Lam Thảo Cosmetics" thành "LuxBerry Beauty" và bỏ hotline, địa chỉ chi nhánh, lời mời fanpage của cửa hàng nguồn trong chữ của sản phẩm (--dry-run); catalog:seed đã tự làm khi nạp. Mã đã đổi gộp vào tools/seed/.cache/rebranded-codes.txt, đồng bộ sang chatbot: docker exec -e AI_BRIDGE_ONLY_CODES="$(cat tools/seed/.cache/rebranded-codes.txt)" cosmetics-ai-bridge node main.js resync-products
@@ -89,7 +90,7 @@ Cửa hàng là nguồn gốc của khách, sản phẩm, đơn; chatbot giữ b
 - Không mất sự kiện: ghi sang chatbot lỗi (chatbot tắt, mạng chập chờn) thì sự kiện vào topic `ai-bridge.retry` và được ghi lại sau 1, 5, 15, 60 phút; quá 24 giờ hoặc dữ liệu sai thì vào `ai-bridge.dead`. Sửa xong nguyên nhân thì phát lại: `npx nx run ai-bridge:replay-dead`.
 - Sản phẩm admin thêm, sửa giá, đổi tồn kho: vài giây sau đồ thị và vector của chatbot được cập nhật theo (ai-bridge gọi `POST /api/v1/internal/kg/products` của chatbot bằng token dịch vụ `role: service`). Link sản phẩm bên chatbot là `${FRONTEND_URL}/products/{slug}`.
 - Chạy bù hằng đêm (giờ Việt Nam): đơn đổi trong 25 giờ lúc 02:15, khách đổi trong 25 giờ lúc 02:30, đối chiếu toàn bộ khách lúc 02:45.
-- Lệnh tay: `npx nx run ai-bridge:replay-customers` (đối chiếu toàn bộ khách), `npx nx run ai-bridge:resync-products` (ghi lại toàn bộ sản phẩm và đẩy sang đồ thị). Mặc định chạy bên trong container `cosmetics-ai-bridge`; khi chạy bằng `nx serve` thêm `--configuration=local`.
+- Lệnh tay: `npx nx run ai-bridge:replay-customers` (đối chiếu toàn bộ khách), `npx nx run ai-bridge:resync-products` (ghi lại toàn bộ sản phẩm và đẩy sang đồ thị), `npx nx run ai-bridge:resync-orders` (ghi đè bản sao đơn hàng của chatbot theo order_db: ngày, trạng thái, tiền, cách thanh toán, dòng hàng, tổng chi và hạng của khách; dùng sau khi sửa lịch sử đơn hàng loạt). Mặc định chạy bên trong container `cosmetics-ai-bridge`; khi chạy bằng `nx serve` thêm `--configuration=local`.
 - Khi deploy: nếu đặt `CHATBOT_JWT_ISSUER` / `CHATBOT_JWT_AUDIENCE` ở cửa hàng thì phải đặt cùng giá trị `JWT_ISSUER` / `JWT_AUDIENCE` trong `.env` của chatbot, nếu không mọi token bị từ chối.
 
 ## Lịch hẹn tư vấn (dịch vụ `booking`)

@@ -13,6 +13,7 @@ import {
   ProductSyncPageTcpRequest,
   ProductSyncPageTcpResponse,
 } from '@common/interfaces/tcp/contracts/catalog.contract';
+import { OrderSyncPageTcpRequest, OrderSyncPageTcpResponse } from '@common/interfaces/tcp/contracts/order.contract';
 import {
   CustomerSyncItem,
   CustomerSyncPageTcpRequest,
@@ -30,9 +31,9 @@ export class StoreUnavailableError extends Error {
 }
 
 /**
- * Mọi lời gọi TCP của ai-bridge tới các dịch vụ của cửa hàng (nguồn gốc dữ liệu): user-access, catalog, authorizer.
- * Dùng cho chạy bù khách (3.2), đồng bộ lại sản phẩm (3.3), đọc lại dữ liệu mới nhất trước khi ghi lại một sự kiện
- * đã lỗi (3.1), và xin token dịch vụ để gọi chatbot (3.4).
+ * Mọi lời gọi TCP của ai-bridge tới các dịch vụ của cửa hàng (nguồn gốc dữ liệu): user-access, catalog, order, authorizer.
+ * Dùng cho chạy bù khách (3.2), đồng bộ lại sản phẩm (3.3), ghi lại toàn bộ đơn (resync-orders), đọc lại dữ liệu mới
+ * nhất trước khi ghi lại một sự kiện đã lỗi (3.1), và xin token dịch vụ để gọi chatbot (3.4).
  */
 @Injectable()
 export class StoreGateway {
@@ -41,6 +42,7 @@ export class StoreGateway {
   constructor(
     @Inject(TCP_SERVICES.USER_ACCESS_SERVICE) private readonly userAccess: TcpClient,
     @Inject(TCP_SERVICES.CATALOG_SERVICE) private readonly catalog: TcpClient,
+    @Inject(TCP_SERVICES.ORDER_SERVICE) private readonly order: TcpClient,
     @Inject(TCP_SERVICES.AUTHORIZER_SERVICE) private readonly authorizer: TcpClient,
     configService: ConfigService,
   ) {
@@ -71,6 +73,11 @@ export class StoreGateway {
 
   getProductSyncPage(request: ProductSyncPageTcpRequest): Promise<ProductSyncPageTcpResponse> {
     return this.call('catalog', this.catalog, TCP_REQUEST_MESSAGE.CATALOG.PRODUCT_GET_SYNC_PAGE, request);
+  }
+
+  /** Một trang đơn (dạng sự kiện đơn hàng, kèm dòng hàng) theo khoá orders.id. */
+  getOrderSyncPage(request: OrderSyncPageTcpRequest): Promise<OrderSyncPageTcpResponse> {
+    return this.call('order', this.order, TCP_REQUEST_MESSAGE.ORDER.GET_SYNC_PAGE, request);
   }
 
   /** Sản phẩm hiện tại (dạng sự kiện product-upserted) theo mã; null nếu không có. */

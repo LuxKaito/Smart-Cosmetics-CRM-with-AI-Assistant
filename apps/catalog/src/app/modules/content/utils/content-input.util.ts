@@ -54,6 +54,8 @@ export interface NormalizedBannerInput {
   title?: string;
   imageUrl?: string;
   publicId?: string | null;
+  /** Ảnh cho điện thoại (ô BESTSELLER); null: dùng ảnh chính. */
+  mobileImageUrl?: string | null;
   linkUrl?: string | null;
   position?: BannerPosition;
   sortOrder?: number;
@@ -237,6 +239,14 @@ export const normalizeBannerInput = (
     if (!imageUrl || !isSafePath(imageUrl)) {
       errors.push('imageUrl: cần đường dẫn ảnh bắt đầu bằng http://, https:// hoặc /');
     } else value.imageUrl = imageUrl;
+  }
+
+  if (sent('mobileImageUrl') || required) {
+    const raw = payload['mobileImageUrl'];
+    if (raw === undefined || raw === null || raw === '') value.mobileImageUrl = null;
+    else if (!isText(raw) || !isSafePath(String(raw).trim())) {
+      errors.push('mobileImageUrl: đường dẫn ảnh điện thoại phải bắt đầu bằng http://, https:// hoặc /');
+    } else value.mobileImageUrl = String(raw).trim();
   }
 
   if (sent('publicId') || required) {

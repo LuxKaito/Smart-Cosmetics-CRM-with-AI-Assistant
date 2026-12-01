@@ -62,13 +62,14 @@ async function bootstrap() {
 }
 
 /**
- * Lệnh chạy một lần: `node main.js <lệnh>` (target Nx replay-customers, resync-products, replay-dead).
+ * Lệnh chạy một lần: `node main.js <lệnh>` (target Nx replay-customers, resync-products, resync-orders, replay-dead).
  * Chỉ dựng ngữ cảnh ứng dụng: không mở cổng HTTP, không tham gia nhóm consumer `ai-bridge` hay `ai-bridge-retry`,
  * nên chạy được song song với dịch vụ đang chạy mà không làm nhóm của nó chia lại phân vùng.
  */
 const TASKS: Record<string, (app: INestApplicationContext) => Promise<unknown>> = {
   'replay-customers': (app) => app.get(StoreReplayService).replayCustomers(),
   'resync-products': (app) => app.get(StoreReplayService).resyncProducts(),
+  'resync-orders': (app) => app.get(StoreReplayService).resyncOrders(),
   'replay-dead': async (app) => {
     await ensureTopics(AppModule.CONFIGURATION.KAFKA_CONFIG.BROKERS, `ai-bridge-task-${hostname()}`, bridgeTopics());
     return app.get(DeadLetterReplayService).replay();

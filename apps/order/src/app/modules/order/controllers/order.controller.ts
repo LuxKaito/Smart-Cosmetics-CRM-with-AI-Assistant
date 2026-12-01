@@ -4,7 +4,11 @@ import { TCP_REQUEST_MESSAGE } from '@common/constants/enum/tcp-request-message.
 import { RequestParams } from '@common/decorators/request-param.decorator';
 import { TcpLoggingInterceptor } from '@common/interceptors/tcp-logging.interceptor';
 import { Response } from '@common/interfaces/tcp/common/response.interface';
-import { GetOrdersByCustomerTcpRequest } from '@common/interfaces/tcp/contracts/order.contract';
+import {
+  GetOrdersByCustomerTcpRequest,
+  OrderSyncPageTcpRequest,
+  OrderSyncPageTcpResponse,
+} from '@common/interfaces/tcp/contracts/order.contract';
 import {
   GetOrdersByCustomerTcpResponse,
   HasPurchasedProductTcpRequest,
@@ -17,12 +21,16 @@ import {
   OrderListTcpResponse,
   OrderMyListTcpRequest,
 } from '@common/interfaces/tcp/order';
+import { OrderEventReplayService } from '../services/order-event-replay.service';
 import { OrderService } from '../services/order.service';
 
 @Controller()
 @UseInterceptors(TcpLoggingInterceptor)
 export class OrderController {
-  constructor(private readonly orderService: OrderService) {}
+  constructor(
+    private readonly orderService: OrderService,
+    private readonly orderEventReplayService: OrderEventReplayService,
+  ) {}
 
   @MessagePattern(TCP_REQUEST_MESSAGE.ORDER.CREATE)
   async create(
@@ -56,6 +64,12 @@ export class OrderController {
     @Payload('processId') processId?: string,
   ): Promise<Response<OrderDetailTcpResponse>> {
     return Response.success(await this.orderService.cancelByCustomer(request, processId));
+  }
+
+  /** ai-bridge đọc toàn bộ đơn (dạng sự kiện đơn hàng) để ghi lại bản sao bên chatbot (lệnh resync-orders). */
+  @MessagePattern(TCP_REQUEST_MESSAGE.ORDER.GET_SYNC_PAGE)
+  async getSyncPage(@RequestParams() request: OrderSyncPageTcpRequest): Promise<Response<OrderSyncPageTcpResponse>> {
+    return Response.success(await this.orderEventReplayService.getSyncPage(request ?? {}));
   }
 
   @MessagePattern(TCP_REQUEST_MESSAGE.ORDER.HAS_PURCHASED_PRODUCT)

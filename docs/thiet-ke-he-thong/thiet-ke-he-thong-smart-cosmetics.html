@@ -2172,7 +2172,8 @@ sequenceDiagram
       <li>
         Chạy bù hằng đêm theo giờ Việt Nam: đơn đổi trong 25 giờ (02:15, order), khách đổi trong 25 giờ (02:30,
         user-access), đối chiếu toàn bộ khách (02:45, ai-bridge). Lệnh tay: <code>ai-bridge:replay-customers</code>,
-        <code>ai-bridge:resync-products</code>.
+        <code>ai-bridge:resync-products</code>, <code>ai-bridge:resync-orders</code> (ghi đè bản sao đơn của chatbot
+        theo order_db sau khi sửa lịch sử đơn hàng loạt).
       </li>
       <li>
         Đơn ghi sang chatbot mang thêm trạng thái thanh toán (<code>orders.payment_status</code>) và cờ cần hoàn tiền

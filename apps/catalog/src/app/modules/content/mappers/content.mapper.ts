@@ -35,6 +35,7 @@ export const toBannerResponse = (banner: Banner, now: Date = new Date()): Banner
   title: banner.title,
   imageUrl: banner.imageUrl,
   publicId: banner.publicId,
+  mobileImageUrl: banner.mobileImageUrl ?? null,
   linkUrl: banner.linkUrl ?? '',
   position: banner.position,
   sortOrder: banner.sortOrder,

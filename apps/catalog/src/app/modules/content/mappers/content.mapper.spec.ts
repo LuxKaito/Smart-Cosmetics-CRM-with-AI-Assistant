@@ -99,6 +99,7 @@ describe('toBannerResponse', () => {
       title: 'Black Friday',
       imageUrl: '/banner/black-friday.png',
       publicId: null,
+      mobileImageUrl: null,
       linkUrl: '',
       position: 'HERO',
       sortOrder: 2,

@@ -27,6 +27,15 @@ export interface OrderUpsertResult {
   aggregatesUpdated: boolean;
 }
 
+export interface OrderReplaceResult {
+  /** mismatch: mã đơn đã thuộc về khách khác bên chatbot (không ghi gì). */
+  outcome: UpsertOutcome | 'mismatch';
+  /** Dòng hàng bị bỏ vì sản phẩm chưa có bên chatbot. */
+  missingProducts: string[];
+  /** Tổng chi, số đơn, ngày mua gần nhất hoặc hạng của khách thật sự đổi. */
+  aggregatesUpdated: boolean;
+}
+
 /** Ngày hôm nay theo giờ Việt Nam, dùng cho cột joined_at của khách mới. */
 const TODAY_VN = `(now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date`;
 
@@ -41,8 +50,9 @@ const constraintOf = (error: unknown): string | undefined =>
 
 /**
  * Ghi vào PostgreSQL của smart-cosmetics-chatbot bằng vai trò app_rw. Chỉ INSERT và UPDATE theo khoá (KH, SP, DH), không bao giờ
- * đổi cấu trúc bảng và không xoá dòng nào. Mọi lệnh đều lặp lại được: chạy lại với cùng dữ liệu thì không ghi gì
- * (điều kiện IS DISTINCT FROM), nên trigger updated_at của chatbot cũng không bị kích hoạt vô ích.
+ * đổi cấu trúc bảng. Không xoá dòng nào, trừ replaceOrder (lệnh resync-orders) xoá dòng hàng của một đơn mà đơn bên cửa
+ * hàng không còn. Mọi lệnh đều lặp lại được: chạy lại với cùng dữ liệu thì không ghi gì (điều kiện IS DISTINCT FROM),
+ * nên trigger updated_at của chatbot cũng không bị kích hoạt vô ích.
  */
 @Injectable()
 export class ChatbotRepository implements OnModuleDestroy {
@@ -450,17 +460,146 @@ export class ChatbotRepository implements OnModuleDestroy {
     return { outcome, missingProducts, itemsAdded, aggregatesUpdated };
   }
 
+  /**
+   * GHI ĐÈ một đơn theo dữ liệu của cửa hàng (lệnh resync-orders, sau khi lịch sử đơn bên cửa hàng được sửa hàng loạt), trong
+   * MỘT transaction. Khác upsertOrder: không giữ ngày, tiền, địa chỉ, cách thanh toán cũ và trạng thái được phép đi lùi.
+   * 1. Đơn chưa có: tạo dòng khách tối thiểu nếu thiếu (như upsertOrder), rồi thêm đơn.
+   * 2. Đơn đã có: ghi đè order_date, status, payment_method, shipping_address, item_count, subtotal, voucher_code, discount,
+   *    shipping_fee, total, payment_status, refund_required (chỉ khi khác). GIỮ channel: đơn của cửa hàng không có kênh
+   *    bán, giá trị đang có ("App", "Cửa hàng") là của dữ liệu gốc chatbot. Đơn đã thuộc về khách khác: không ghi (mismatch).
+   * 3. Dòng hàng thành đúng các dòng của đơn: xoá dòng không còn, thêm hoặc sửa dòng còn lại. Sản phẩm chưa có bên chatbot
+   *    thì bỏ dòng đó.
+   * 4. Luôn tính lại tổng chi, số đơn, ngày mua gần nhất, hạng của khách (cùng hàm với upsertOrder; chỉ ghi khi khác).
+   */
+  async replaceOrder(row: ChatbotOrderRow): Promise<OrderReplaceResult> {
+    // Đọc hạng (TCP catalog, có cache) TRƯỚC khi mở transaction, như upsertOrder.
+    const tiers = await this.loyalty.tiers();
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      // FOR UPDATE: consumer Kafka đang chạy có thể ghi cùng đơn này song song.
+      const existing = await client.query<{ customer_id: string }>(
+        'SELECT customer_id FROM orders WHERE order_id = $1 FOR UPDATE',
+        [row.order_id],
+      );
+      const current = existing.rows[0];
+      if (current && current.customer_id !== row.customer_id) {
+        await client.query('ROLLBACK');
+        return { outcome: 'mismatch', missingProducts: [], aggregatesUpdated: false };
+      }
+      if (!current) {
+        await client.query(
+          `INSERT INTO customers (customer_id, full_name, joined_at, membership_tier) VALUES ($1, $2, ${TODAY_VN}, $3) ON CONFLICT (customer_id) DO NOTHING`,
+          [row.customer_id, row.customer_name, defaultTierOf(tiers)],
+        );
+      }
+      const written = await client.query<{ inserted: boolean }>(
+        `INSERT INTO orders AS o (order_id, customer_id, order_date, status, channel, payment_method, shipping_address,
+                                  item_count, subtotal, voucher_code, discount, shipping_fee, total, payment_status, refund_required)
+         VALUES ($1, $2, $3::date, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+         ON CONFLICT (order_id) DO UPDATE
+           SET order_date = EXCLUDED.order_date, status = EXCLUDED.status, payment_method = EXCLUDED.payment_method,
+               shipping_address = EXCLUDED.shipping_address, item_count = EXCLUDED.item_count, subtotal = EXCLUDED.subtotal,
+               voucher_code = EXCLUDED.voucher_code, discount = EXCLUDED.discount, shipping_fee = EXCLUDED.shipping_fee,
+               total = EXCLUDED.total, payment_status = EXCLUDED.payment_status, refund_required = EXCLUDED.refund_required
+         WHERE (o.order_date, o.status, o.payment_method, o.shipping_address, o.item_count, o.subtotal, o.voucher_code,
+                o.discount, o.shipping_fee, o.total, o.payment_status, o.refund_required)
+           IS DISTINCT FROM
+               (EXCLUDED.order_date, EXCLUDED.status, EXCLUDED.payment_method, EXCLUDED.shipping_address, EXCLUDED.item_count,
+                EXCLUDED.subtotal, EXCLUDED.voucher_code, EXCLUDED.discount, EXCLUDED.shipping_fee, EXCLUDED.total,
+                EXCLUDED.payment_status, EXCLUDED.refund_required)
+         RETURNING (xmax = 0) AS inserted`,
+        [
+          row.order_id,
+          row.customer_id,
+          row.order_date,
+          row.status,
+          row.channel,
+          row.payment_method,
+          row.shipping_address,
+          row.item_count,
+          row.subtotal,
+          row.voucher_code,
+          row.discount,
+          row.shipping_fee,
+          row.total,
+          row.payment_status,
+          row.refund_required,
+        ],
+      );
+      const { itemsChanged, missingProducts } = await this.replaceItems(client, row);
+      const aggregatesUpdated = await this.refreshCustomerTotals(client, row.customer_id, tiers);
+      await client.query('COMMIT');
+
+      let outcome: UpsertOutcome = 'unchanged';
+      if ((written.rowCount ?? 0) > 0) outcome = written.rows[0].inserted ? 'inserted' : 'updated';
+      else if (itemsChanged) outcome = 'updated';
+      return { outcome, missingProducts, aggregatesUpdated };
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => undefined);
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
+  /** Mã của mọi đơn đang có bên chatbot (lệnh resync-orders đếm các đơn không còn bên cửa hàng). */
+  async listOrderIds(): Promise<string[]> {
+    const result = await this.pool.query<{ order_id: string }>('SELECT order_id FROM orders ORDER BY order_id');
+    return result.rows.map((order) => order.order_id);
+  }
+
+  /**
+   * Dòng hàng của đơn thành đúng `row.items` (bỏ sản phẩm chưa có bên chatbot): xoá dòng không còn, thêm dòng thiếu,
+   * sửa dòng khác (tên, số lượng, đơn giá, thành tiền).
+   */
+  private async replaceItems(
+    client: PoolClient,
+    row: ChatbotOrderRow,
+  ): Promise<{ itemsChanged: boolean; missingProducts: string[] }> {
+    const knownIds = await this.knownProductIds(client, row.items);
+    const wanted = row.items.filter((item) => knownIds.has(item.product_id));
+    const removed = await client.query(
+      'DELETE FROM order_items WHERE order_id = $1 AND NOT (product_id = ANY($2::text[]))',
+      [row.order_id, wanted.map((item) => item.product_id)],
+    );
+    let itemsChanged = (removed.rowCount ?? 0) > 0;
+    for (const item of wanted) {
+      const written = await client.query(
+        `INSERT INTO order_items AS i (order_id, product_id, product_name, quantity, unit_price, line_total)
+         VALUES ($1, $2, $3, $4, $5, $6)
+         ON CONFLICT (order_id, product_id) DO UPDATE
+           SET product_name = EXCLUDED.product_name, quantity = EXCLUDED.quantity,
+               unit_price = EXCLUDED.unit_price, line_total = EXCLUDED.line_total
+         WHERE (i.product_name, i.quantity, i.unit_price, i.line_total)
+           IS DISTINCT FROM (EXCLUDED.product_name, EXCLUDED.quantity, EXCLUDED.unit_price, EXCLUDED.line_total)`,
+        [row.order_id, item.product_id, item.product_name, item.quantity, item.unit_price, item.line_total],
+      );
+      itemsChanged = itemsChanged || (written.rowCount ?? 0) > 0;
+    }
+    return {
+      itemsChanged,
+      missingProducts: row.items.filter((item) => !knownIds.has(item.product_id)).map((item) => item.product_id),
+    };
+  }
+
+  /** Mã sản phẩm của các dòng hàng đã có bên chatbot (order_items.product_id là khoá ngoại tới products). */
+  private async knownProductIds(client: PoolClient, items: ChatbotOrderRow['items']): Promise<Set<string>> {
+    if (items.length === 0) return new Set();
+    const known = await client.query<{ product_id: string }>(
+      'SELECT product_id FROM products WHERE product_id = ANY($1::text[])',
+      [items.map((item) => item.product_id)],
+    );
+    return new Set(known.rows.map((product) => product.product_id));
+  }
+
   private async addMissingItems(
     client: PoolClient,
     row: ChatbotOrderRow,
   ): Promise<{ itemsAdded: number; missingProducts: string[] }> {
     if (row.items.length === 0) return { itemsAdded: 0, missingProducts: [] };
     const productIds = row.items.map((item) => item.product_id);
-    const known = await client.query<{ product_id: string }>(
-      'SELECT product_id FROM products WHERE product_id = ANY($1::text[])',
-      [productIds],
-    );
-    const knownIds = new Set(known.rows.map((product) => product.product_id));
+    const knownIds = await this.knownProductIds(client, row.items);
 
     let itemsAdded = 0;
     for (const item of row.items) {

@@ -14,18 +14,25 @@ từng thẻ, thẻ trống lấy tự động).
 
 Mỗi vị trí trên trang chủ là một ô khai báo sẵn trong code backend (một nguồn duy nhất), frontend đọc qua API.
 
-| Mã         | Tên hiển thị              | Tối đa cùng lúc           | Tỉ lệ ảnh          | Ô trống thì                                                  |
-| ---------- | ------------------------- | ------------------------- | ------------------ | ------------------------------------------------------------ |
-| HERO       | Băng chuyền chính         | 6                         | đo từ CSS hiện tại | giữ cách hiện nay                                            |
-| PROMO      | Ô ưu đãi cạnh băng chuyền | 2                         | đo từ CSS          | ẩn ô                                                         |
-| HOT        | LuxBerry có gì HOT?       | bằng `MAX_GROUPS` của mục | đo từ CSS thẻ      | lấy tự động (thẻ admin đứng trước, tự động lấp phần còn lại) |
-| BESTSELLER | Top bán chạy              | 1                         | 2:5 (780×1950)     | ảnh LuxBerry mặc định                                        |
-| BRAND      | Thương hiệu nổi bật       | 16                        | đo từ CSS          | ẩn khu                                                       |
-| (bài viết) | Góc làm đẹp               | 8 bài ghim                | ảnh bìa 4:3        | lấy bài mới nhất                                             |
+| Mã         | Tên hiển thị              | Tối đa cùng lúc       | Tỉ lệ ảnh                                             | Ô trống thì                                                  |
+| ---------- | ------------------------- | --------------------- | ----------------------------------------------------- | ------------------------------------------------------------ |
+| HERO       | Băng chuyền chính         | 6                     | đo từ CSS hiện tại                                    | giữ cách hiện nay                                            |
+| PROMO      | Ô ưu đãi cạnh băng chuyền | 2                     | đo từ CSS                                             | ẩn ô                                                         |
+| HOT        | LuxBerry có gì HOT?       | 14 (`HOT_MAX_GROUPS`) | 4:1 (1500×375)                                        | lấy tự động (thẻ admin đứng trước, tự động lấp phần còn lại) |
+| BESTSELLER | Top bán chạy              | 9 (một ảnh mỗi tab)   | 1106:2560 (820×1898), ảnh điện thoại 20:13 (1200×780) | tab không có ảnh thì ẩn cột ảnh                              |
+| BRAND      | Thương hiệu nổi bật       | 16                    | đo từ CSS                                             | ẩn khu                                                       |
+| (bài viết) | Góc làm đẹp               | 8 bài ghim            | ảnh bìa 4:3                                           | lấy bài mới nhất                                             |
 
 Kích thước gợi ý = 2 lần kích thước hiển thị lớn nhất (màn hình retina). Giới hạn tính **tại mọi thời điểm**: số banner
 đang bật có khoảng thời gian hiển thị giao nhau với banner mới không được vượt giới hạn → đặt lịch thay thế trước được
-(ví dụ ô Bán chạy: ảnh A đến 30/11, ảnh B từ 01/12).
+(ví dụ một tab của ô Bán chạy: ảnh A đến 30/11, ảnh B từ 01/12).
+
+Cập nhật 2026-12-02: ảnh HOT và Top bán chạy trước đây ghi cứng trong frontend nay đều là banner quản trị
+(`npx nx run catalog:seed-home-banners` nạp 7 thẻ thương hiệu HOT và 9 ảnh Top bán chạy). Ô BESTSELLER thành "mỗi tab
+một ảnh": tab = slug trong liên kết `/collections/{slug}?sort=-soldCount` (`all` = "Toàn bộ"); hai ảnh đang bật cùng tab
+không được hiện cùng lúc (`BANNER_TAB_TAKEN`, 409; cùng cách tính theo thời gian như giới hạn ô, nên vẫn xếp lịch thay thế
+được). Trang chủ công khai giữ ảnh đầu tiên theo thứ tự ô của mỗi tab (phòng dữ liệu cũ). Banner có thêm
+`mobileImageUrl` (ảnh cho màn ≤ 720px, ô có `mobileImage`).
 
 ## Banner
 
@@ -33,10 +40,11 @@ Kích thước gợi ý = 2 lần kích thước hiển thị lớn nhất (màn
 - `title` bắt buộc (làm mô tả ảnh `alt`).
 - Trạng thái tính ra (không lưu): `DISABLED` (tắt) · `SCHEDULED` (chưa tới giờ) · `EXPIRED` (đã hết) · `LIVE`.
 - Khách: chỉ banner LIVE, theo `sortOrder`, cắt theo giới hạn ô (phòng dữ liệu cũ).
-- HOT: `linkUrl` bắt buộc là `/collections/{slug}` của danh mục có thật; tiêu đề thẻ, danh mục cha lấy từ danh mục; 2 sản
-  phẩm của thẻ là 2 sản phẩm bán chạy nhất của danh mục đó.
+- HOT: `linkUrl` bắt buộc là `/collections/{slug}` của danh mục có thật hoặc `/collections/all?brands=<tên>` của thương
+  hiệu có thật (không phân biệt hoa thường); 2 sản phẩm của thẻ là 2 sản phẩm bán chạy nhất của danh mục / thương hiệu.
+- BESTSELLER: `linkUrl` bắt buộc là `/collections/{slug}?sort=-soldCount`, slug là `all` hoặc danh mục có thật.
 - Lỗi: `BANNER_SLOT_FULL` (409, kèm `limit`), `BANNER_SCHEDULE_INVALID` (400, `endsAt <= startsAt`),
-  `BANNER_LINK_INVALID` (400, HOT sai liên kết).
+  `BANNER_LINK_INVALID` (400, HOT / BESTSELLER sai liên kết), `BANNER_TAB_TAKEN` (409, tab Top bán chạy đã có ảnh).
 - API quản trị mới: `GET /admin/content/slots` (định nghĩa ô + số đang hiện / lên lịch),
   `PUT /admin/content/banners/reorder` `{ position, ids[] }`.
 

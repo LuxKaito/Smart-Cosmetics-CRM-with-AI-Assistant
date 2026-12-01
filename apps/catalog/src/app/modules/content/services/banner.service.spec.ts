@@ -1,5 +1,6 @@
 import { RpcException } from '@nestjs/microservices';
 import { Repository } from 'typeorm';
+import { Brand } from '../../product/entities/brand.entity';
 import { Category } from '../../product/entities/category.entity';
 import { Banner } from '../entities/banner.entity';
 import { BannerService } from './banner.service';
@@ -17,8 +18,9 @@ const banner = (over: Partial<Banner> = {}): Banner =>
     title: 'Ảnh',
     imageUrl: '/banner/a.png',
     publicId: null,
+    mobileImageUrl: null,
     linkUrl: null,
-    position: 'BESTSELLER',
+    position: 'PROMO',
     sortOrder: 0,
     isActive: true,
     startsAt: null,
@@ -34,7 +36,11 @@ const matches = (row: Banner, where: Record<string, unknown> = {}) =>
   Object.entries(where).every(([key, value]) => (row as unknown as Record<string, unknown>)[key] === value);
 
 /** Kho giả trong bộ nhớ: chỉ những hàm BannerService gọi tới. */
-const setup = (stored: Banner[] = [], categorySlugs: string[] = ['cham-soc-da']) => {
+const setup = (
+  stored: Banner[] = [],
+  categorySlugs: string[] = ['cham-soc-da', 'mat-na', 'trang-diem'],
+  brandNames: string[] = ['MD CARE', 'Glorie'],
+) => {
   const rows = [...stored];
   const tx = { update: jest.fn(async () => ({ affected: 1 })) };
   const repo = {
@@ -51,16 +57,24 @@ const setup = (stored: Banner[] = [], categorySlugs: string[] = ['cham-soc-da'])
       return entity;
     }),
     delete: jest.fn(async () => ({ affected: 1 })),
+    query: jest.fn(async () => []),
     manager: { transaction: jest.fn(async (work: (manager: typeof tx) => Promise<unknown>) => work(tx)) },
   };
   const categories = {
     existsBy: jest.fn(async (where: { slug: string }) => categorySlugs.includes(where.slug)),
   };
+  // ILike(tên đã thoát ký tự đặc biệt): so không phân biệt hoa thường như ILIKE của PostgreSQL.
+  const brands = {
+    exists: jest.fn(async ({ where }: { where: { name: { value: string } } }) =>
+      brandNames.some((name) => name.toLowerCase() === where.name.value.replace(/\\(.)/g, '$1').toLowerCase()),
+    ),
+  };
   const service = new BannerService(
     repo as unknown as Repository<Banner>,
     categories as unknown as Repository<Category>,
+    brands as unknown as Repository<Brand>,
   );
-  return { service, repo, categories, tx, rows };
+  return { service, repo, categories, brands, tx, rows };
 };
 
 /** Payload lỗi do rpcError() ném ra: { code, statusCode, details }. */
@@ -74,40 +88,40 @@ const errorOf = async (promise: Promise<unknown>) => {
 };
 
 const payload = (over: Record<string, unknown> = {}) => ({
-  title: 'Top bán chạy tháng 12',
+  title: 'Ưu đãi tháng 12',
   imageUrl: '/banner/b.png',
-  position: 'BESTSELLER',
+  position: 'PROMO',
   ...over,
 });
 
 describe('BannerService: giới hạn ô theo thời gian', () => {
-  it('tạo BESTSELLER khi đã có 1 ảnh đang bật không hẹn giờ thì ô đầy (409, kèm vị trí và giới hạn)', async () => {
-    const { service, repo } = setup([banner()]);
+  it('tạo PROMO khi đã có 2 ảnh đang bật không hẹn giờ thì ô đầy (409, kèm vị trí và giới hạn)', async () => {
+    const { service, repo } = setup([banner(), banner()]);
 
     const error = await errorOf(service.create(payload(), NOW));
 
     expect(error).toMatchObject({
       code: 'BANNER_SLOT_FULL',
       statusCode: 409,
-      details: { position: 'BESTSELLER', limit: 1 },
+      details: { position: 'PROMO', limit: 2 },
     });
     expect(repo.save).not.toHaveBeenCalled();
   });
 
   it('ảnh cũ hết hạn đúng lúc ảnh mới bắt đầu thì xếp lịch thay thế được', async () => {
-    const { service } = setup([banner({ endsAt: d('2026-12-01T00:00:00.000Z') })]);
+    const { service } = setup([banner(), banner({ endsAt: d('2026-12-01T00:00:00.000Z') })]);
 
     const { banner: dto } = await service.create(payload({ startsAt: '2026-12-01T00:00:00.000Z' }), NOW);
 
     expect(dto).toMatchObject({
-      position: 'BESTSELLER',
+      position: 'PROMO',
       startsAt: '2026-12-01T00:00:00.000Z',
       displayStatus: 'SCHEDULED',
     });
   });
 
   it('ảnh đã hết giờ (vẫn bật) không còn chiếm ô: chỉ tính từ bây giờ trở đi', async () => {
-    const { service } = setup([banner({ endsAt: d('2026-11-01T00:00:00.000Z') })]);
+    const { service } = setup([banner(), banner({ endsAt: d('2026-11-01T00:00:00.000Z') })]);
 
     const { banner: dto } = await service.create(payload(), NOW);
 
@@ -115,7 +129,7 @@ describe('BannerService: giới hạn ô theo thời gian', () => {
   });
 
   it('ảnh mới đã hết giờ ngay lúc lưu thì không chiếm ô', async () => {
-    const { service } = setup([banner()]);
+    const { service } = setup([banner(), banner()]);
 
     const { banner: dto } = await service.create(payload({ endsAt: '2026-11-01T00:00:00.000Z' }), NOW);
 
@@ -123,7 +137,7 @@ describe('BannerService: giới hạn ô theo thời gian', () => {
   });
 
   it('ảnh mới đang tắt thì không tính giới hạn', async () => {
-    const { service } = setup([banner()]);
+    const { service } = setup([banner(), banner()]);
 
     const { banner: dto } = await service.create(payload({ isActive: false }), NOW);
 
@@ -131,14 +145,13 @@ describe('BannerService: giới hạn ô theo thời gian', () => {
   });
 
   it('ô nhiều ảnh: hai ảnh nối tiếp nhau chỉ chiếm 1 chỗ tại mỗi thời điểm', async () => {
-    const promo = (over: Partial<Banner>) => banner({ position: 'PROMO', ...over });
     const { service } = setup([
-      promo({}),
-      promo({ endsAt: d('2026-12-10T00:00:00.000Z') }),
-      promo({ startsAt: d('2026-12-10T00:00:00.000Z') }),
+      banner(),
+      banner({ endsAt: d('2026-12-10T00:00:00.000Z') }),
+      banner({ startsAt: d('2026-12-10T00:00:00.000Z') }),
     ]);
 
-    await expect(errorOf(service.create(payload({ position: 'PROMO' }), NOW))).resolves.toMatchObject({
+    await expect(errorOf(service.create(payload(), NOW))).resolves.toMatchObject({
       code: 'BANNER_SLOT_FULL',
       details: { position: 'PROMO', limit: 2 },
     });
@@ -147,7 +160,7 @@ describe('BannerService: giới hạn ô theo thời gian', () => {
   it('bật lại ảnh trong ô đầy thì 409; tắt thì luôn được', async () => {
     const live = banner();
     const off = banner({ isActive: false });
-    const { service } = setup([live, off]);
+    const { service } = setup([live, banner(), off]);
 
     await expect(errorOf(service.update({ id: off.id, payload: { isActive: true } }, NOW))).resolves.toMatchObject({
       code: 'BANNER_SLOT_FULL',
@@ -159,7 +172,7 @@ describe('BannerService: giới hạn ô theo thời gian', () => {
 
   it('sửa chữ của ảnh đang bật (không đổi lịch) không bị chặn kể cả khi ô đang vượt giới hạn do dữ liệu cũ', async () => {
     const first = banner();
-    const { service } = setup([first, banner()]);
+    const { service } = setup([first, banner(), banner()]);
 
     const { banner: dto } = await service.update({ id: first.id, payload: { title: 'Tên mới' } }, NOW);
 
@@ -169,7 +182,7 @@ describe('BannerService: giới hạn ô theo thời gian', () => {
   it('đổi lịch của ảnh đang bật thì kiểm lại giới hạn, không đếm chính nó', async () => {
     const first = banner({ endsAt: d('2026-12-01T00:00:00.000Z') });
     const second = banner({ startsAt: d('2026-12-01T00:00:00.000Z') });
-    const { service } = setup([first, second]);
+    const { service } = setup([first, second, banner()]);
 
     await expect(
       errorOf(service.update({ id: first.id, payload: { endsAt: '2026-12-05T00:00:00.000Z' } }, NOW)),
@@ -239,6 +252,33 @@ describe('BannerService: hẹn giờ và liên kết', () => {
     expect(dto).toMatchObject({ position: 'HOT', linkUrl: '/collections/cham-soc-da', caption: 'Da khoẻ' });
   });
 
+  it.each([
+    ['tên đúng như dữ liệu', '/collections/all?brands=Glorie'],
+    ['khác hoa thường, khoảng trắng viết +', '/collections/all?brands=md+care'],
+    ['khoảng trắng viết %20', '/collections/all?brands=MD%20CARE'],
+  ])('ô HOT: liên kết thương hiệu có thật (%s) thì lưu', async (_label, linkUrl) => {
+    const { service, brands, categories } = setup();
+
+    const { banner: dto } = await service.create(payload({ position: 'HOT', linkUrl }), NOW);
+
+    expect(dto).toMatchObject({ position: 'HOT', linkUrl });
+    expect(brands.exists).toHaveBeenCalledTimes(1);
+    expect(categories.existsBy).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['thương hiệu không có', '/collections/all?brands=Khong%20Co'],
+    ['hai thương hiệu', '/collections/all?brands=Glorie&brands=MD+CARE'],
+    ['thêm tham số khác', '/collections/all?brands=Glorie&sort=-soldCount'],
+    ['ký tự đại diện của LIKE', '/collections/all?brands=Glo%25'],
+  ])('ô HOT: %s thì BANNER_LINK_INVALID', async (_label, linkUrl) => {
+    const { service } = setup();
+
+    await expect(errorOf(service.create(payload({ position: 'HOT', linkUrl }), NOW))).resolves.toMatchObject({
+      code: 'BANNER_LINK_INVALID',
+    });
+  });
+
   it('ô HOT: sửa chữ mà gửi lại cùng liên kết (form gửi đủ trường) thì không kiểm lại danh mục', async () => {
     const stored = banner({ position: 'HOT', linkUrl: '/collections/da-xoa' });
     const { service, categories } = setup([stored]);
@@ -261,17 +301,132 @@ describe('BannerService: hẹn giờ và liên kết', () => {
   });
 });
 
+describe('BannerService: ô Top bán chạy theo tab', () => {
+  const tabLink = (slug: string) => `/collections/${slug}?sort=-soldCount`;
+  const best = (slug: string, over: Partial<Banner> = {}) =>
+    banner({ position: 'BESTSELLER', linkUrl: tabLink(slug), ...over });
+  const bestPayload = (slug: string | undefined, over: Record<string, unknown> = {}) =>
+    payload({ position: 'BESTSELLER', linkUrl: slug === undefined ? undefined : tabLink(slug), ...over });
+
+  it.each([
+    ['không có liên kết', undefined],
+    ['danh mục không tồn tại', tabLink('khong-co')],
+    ['liên kết không theo lượt bán', '/collections/mat-na?sort=price'],
+    ['liên kết ngoài trang danh mục', '/products?sort=-soldCount'],
+  ])('%s thì BANNER_LINK_INVALID', async (_label, linkUrl) => {
+    const { service } = setup();
+
+    await expect(errorOf(service.create(payload({ position: 'BESTSELLER', linkUrl }), NOW))).resolves.toMatchObject({
+      code: 'BANNER_LINK_INVALID',
+      statusCode: 400,
+    });
+  });
+
+  it('tab "Toàn bộ" (all) không cần danh mục; tab danh mục kiểm danh mục đang bật; lưu kèm ảnh điện thoại', async () => {
+    const { service, categories } = setup();
+
+    const { banner: all } = await service.create(bestPayload('all', { mobileImageUrl: '/m/all.webp' }), NOW);
+    expect(categories.existsBy).not.toHaveBeenCalled();
+    const { banner: mask } = await service.create(bestPayload('mat-na'), NOW);
+
+    expect(categories.existsBy).toHaveBeenCalledWith({ slug: 'mat-na', isActive: true });
+    expect(all).toMatchObject({ position: 'BESTSELLER', linkUrl: tabLink('all'), mobileImageUrl: '/m/all.webp' });
+    expect(mask.mobileImageUrl).toBeNull();
+  });
+
+  it('tab đã có ảnh đang hiện thì BANNER_TAB_TAKEN (409); tab khác vẫn còn chỗ', async () => {
+    const { service, repo } = setup([best('mat-na')]);
+
+    await expect(errorOf(service.create(bestPayload('mat-na'), NOW))).resolves.toMatchObject({
+      code: 'BANNER_TAB_TAKEN',
+      statusCode: 409,
+      details: { position: 'BESTSELLER', tab: 'mat-na' },
+    });
+    expect(repo.save).not.toHaveBeenCalled();
+    await expect(service.create(bestPayload('trang-diem'), NOW)).resolves.toBeDefined();
+  });
+
+  it('cùng tab: ảnh thay thế hẹn giờ nối tiếp được; ảnh tắt hoặc đã hết giờ không giữ tab', async () => {
+    const { service } = setup([
+      best('mat-na', { endsAt: d('2026-12-01T00:00:00.000Z') }),
+      best('trang-diem', { isActive: false }),
+      best('all', { endsAt: d('2026-11-01T00:00:00.000Z') }),
+    ]);
+
+    await expect(
+      service.create(bestPayload('mat-na', { startsAt: '2026-12-01T00:00:00.000Z' }), NOW),
+    ).resolves.toBeDefined();
+    await expect(service.create(bestPayload('trang-diem'), NOW)).resolves.toBeDefined();
+    await expect(service.create(bestPayload('all'), NOW)).resolves.toBeDefined();
+  });
+
+  it('sửa: chuyển ảnh đang bật sang tab đã có ảnh thì BANNER_TAB_TAKEN; sửa chữ thì không kiểm tab', async () => {
+    const mask = best('mat-na');
+    const makeup = best('trang-diem');
+    const { service } = setup([mask, makeup]);
+
+    await expect(
+      errorOf(service.update({ id: makeup.id, payload: { linkUrl: tabLink('mat-na') } }, NOW)),
+    ).resolves.toMatchObject({ code: 'BANNER_TAB_TAKEN' });
+    const { banner: dto } = await service.update(
+      { id: makeup.id, payload: { title: 'Trang điểm bán chạy', linkUrl: tabLink('trang-diem') } },
+      NOW,
+    );
+    expect(dto.title).toBe('Trang điểm bán chạy');
+  });
+
+  it('bật lại ảnh của tab đang có ảnh khác thì BANNER_TAB_TAKEN', async () => {
+    const off = best('mat-na', { isActive: false });
+    const { service } = setup([best('mat-na'), off]);
+
+    await expect(errorOf(service.update({ id: off.id, payload: { isActive: true } }, NOW))).resolves.toMatchObject({
+      code: 'BANNER_TAB_TAKEN',
+    });
+  });
+
+  it('khách: mỗi tab một ảnh (ảnh đứng trước trong ô), bỏ ảnh không đọc được tab', async () => {
+    const { service } = setup([
+      best('mat-na', { title: 'Mặt nạ 2', sortOrder: 1 }),
+      best('mat-na', { title: 'Mặt nạ 1', sortOrder: 0 }),
+      best('all', { title: 'Toàn bộ', sortOrder: 2 }),
+      banner({ position: 'BESTSELLER', title: 'Cũ', linkUrl: null, sortOrder: 3 }),
+    ]);
+
+    const { items } = await service.getPublicList({ position: 'BESTSELLER' }, NOW);
+
+    expect(items.map((item) => item.title)).toEqual(['Mặt nạ 1', 'Toàn bộ']);
+  });
+});
+
+describe('BannerService: khởi động', () => {
+  it('thêm cột mobile_image_url nếu chưa có (production tắt synchronize)', async () => {
+    const { service, repo } = setup();
+
+    await service.onModuleInit();
+
+    expect(repo.query).toHaveBeenCalledWith(
+      'ALTER TABLE IF EXISTS banners ADD COLUMN IF NOT EXISTS mobile_image_url varchar(1000)',
+    );
+  });
+
+  it('lỗi khi thêm cột chỉ ghi log, không chặn khởi động', async () => {
+    const { service, repo } = setup();
+    repo.query.mockRejectedValueOnce(new Error('permission denied'));
+
+    await expect(service.onModuleInit()).resolves.toBeUndefined();
+  });
+});
+
 describe('BannerService: danh sách, ô, thứ tự', () => {
   it('khách chỉ thấy ảnh đang hiện, cắt theo giới hạn từng ô', async () => {
-    const promo = (over: Partial<Banner>) => banner({ position: 'PROMO', ...over });
     const { service } = setup([
-      promo({ title: 'P1', sortOrder: 0 }),
-      promo({ title: 'Lên lịch', startsAt: d('2026-12-01T00:00:00.000Z') }),
-      promo({ title: 'Hết hạn', endsAt: d('2026-11-01T00:00:00.000Z') }),
-      promo({ title: 'Tắt', isActive: false }),
-      promo({ title: 'P2', sortOrder: 1 }),
-      promo({ title: 'P3', sortOrder: 2 }),
-      banner({ title: 'B1' }),
+      banner({ title: 'P1', sortOrder: 0 }),
+      banner({ title: 'Lên lịch', startsAt: d('2026-12-01T00:00:00.000Z') }),
+      banner({ title: 'Hết hạn', endsAt: d('2026-11-01T00:00:00.000Z') }),
+      banner({ title: 'Tắt', isActive: false }),
+      banner({ title: 'P2', sortOrder: 1 }),
+      banner({ title: 'P3', sortOrder: 2 }),
+      banner({ title: 'B1', position: 'BESTSELLER', linkUrl: '/collections/all?sort=-soldCount' }),
     ]);
 
     const { items } = await service.getPublicList({}, NOW);
@@ -297,7 +452,7 @@ describe('BannerService: danh sách, ô, thứ tự', () => {
   it('quản trị thấy mọi ảnh kèm trạng thái tính ra', async () => {
     const { service } = setup([banner({ isActive: false }), banner({ startsAt: d('2026-12-01T00:00:00.000Z') })]);
 
-    const { items } = await service.getAdminList({ position: 'BESTSELLER' }, NOW);
+    const { items } = await service.getAdminList({ position: 'PROMO' }, NOW);
 
     expect(items.map((item) => item.displayStatus)).toEqual(['DISABLED', 'SCHEDULED']);
   });
@@ -314,14 +469,19 @@ describe('BannerService: danh sách, ô, thứ tự', () => {
 
     expect(slots.map((slot) => slot.position)).toEqual(['HERO', 'PROMO', 'HOT', 'BESTSELLER', 'BRAND']);
     expect(slots[0]).toMatchObject({ label: 'Băng chuyền chính', limit: 6, liveCount: 1, scheduledCount: 1 });
-    expect(slots[2]).toMatchObject({ limit: 12, requiresCollectionLink: true, fallback: 'AUTO', liveCount: 0 });
+    expect(slots[2]).toMatchObject({ limit: 14, requiresCollectionLink: true, fallback: 'AUTO', liveCount: 0 });
+    expect(slots[3]).toMatchObject({
+      limit: 9,
+      requiresTabLink: true,
+      mobileImage: { recommendedSize: { width: 1200 } },
+    });
   });
 
   it('đổi thứ tự: ghi sortOrder 0..n-1 trong một transaction và trả ô đã xếp', async () => {
     const [a, b, c] = [banner({ title: 'A' }), banner({ title: 'B', isActive: false }), banner({ title: 'C' })];
     const { service, repo, tx } = setup([a, b, c, banner({ position: 'HERO' })]);
 
-    const { items } = await service.reorder({ position: 'BESTSELLER', ids: [c.id, a.id, b.id] }, NOW);
+    const { items } = await service.reorder({ position: 'PROMO', ids: [c.id, a.id, b.id] }, NOW);
 
     expect(repo.manager.transaction).toHaveBeenCalledTimes(1);
     expect(tx.update.mock.calls).toEqual([
@@ -346,7 +506,7 @@ describe('BannerService: danh sách, ô, thứ tự', () => {
     const { service, repo } = setup([a, b, other]);
 
     await expect(
-      errorOf(service.reorder({ position: 'BESTSELLER', ids: build([a.id, b.id], other.id) }, NOW)),
+      errorOf(service.reorder({ position: 'PROMO', ids: build([a.id, b.id], other.id) }, NOW)),
     ).resolves.toMatchObject({ code: 'VALIDATION_ERROR', statusCode: 400 });
     expect(repo.manager.transaction).not.toHaveBeenCalled();
   });

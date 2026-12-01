@@ -17,11 +17,12 @@ import { StoreReplayService } from './services/store-replay.service';
 
 @Module({
   imports: [
-    // Nguồn gốc dữ liệu: user-access (khách), catalog (sản phẩm, hạng thành viên trong cài đặt), authorizer (token dịch vụ
-    // để gọi chatbot).
+    // Nguồn gốc dữ liệu: user-access (khách), catalog (sản phẩm, hạng thành viên trong cài đặt), order (đơn, cho lệnh
+    // resync-orders), authorizer (token dịch vụ để gọi chatbot).
     ClientsModule.registerAsync([
       TcpProvider(TCP_SERVICES.USER_ACCESS_SERVICE),
       TcpProvider(TCP_SERVICES.CATALOG_SERVICE),
+      TcpProvider(TCP_SERVICES.ORDER_SERVICE),
       TcpProvider(TCP_SERVICES.AUTHORIZER_SERVICE),
     ]),
   ],

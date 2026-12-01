@@ -9,6 +9,10 @@
  * Chạy:  npx nx run order:seed
  * hoặc:  node tools/seed/orders.js [thư mục chứa orders.json]
  *
+ * BẮT BUỘC sau khi nạp: `npx nx run order:seed-order-history-normalize -- --apply` (tools/seed/order-history-normalize.js)
+ * đổi phương thức về COD / SePay, "Đã trả hàng" thành huỷ khi giao, dựng lại thanh toán và lịch sử trạng thái theo đúng
+ * chức năng hiện có; dữ liệu nguồn dùng 6 phương thức mà đặt hàng không còn nhận.
+ *
  * Yêu cầu: dịch vụ order đã khởi động ít nhất một lần (để tạo bảng). Chạy lại nhiều lần không sinh trùng: đơn đã có
  * (theo order_code) được bỏ qua nguyên vẹn. Script ghi thẳng vào database, KHÔNG phát sự kiện Kafka (chatbot đã có các
  * đơn này), KHÔNG tạo saga và KHÔNG giữ hàng ở catalog (đơn lịch sử đã xong từ lâu). created_at và updated_at bằng ngày
@@ -354,6 +358,9 @@ const main = async () => {
       await db.query('COMMIT');
       console.log(`Đơn hàng: ${orders.length} trong tệp, ${inserted} thêm mới, ${orders.length - inserted} đã có`);
       console.log(`Mã đơn kế tiếp: DH${String(next).padStart(6, '0')}`);
+      console.log(
+        'Tiếp theo: npx nx run order:seed-order-history-normalize -- --apply (chuẩn hoá theo chức năng hiện có)',
+      );
     } catch (error) {
       await db.query('ROLLBACK');
       throw error;

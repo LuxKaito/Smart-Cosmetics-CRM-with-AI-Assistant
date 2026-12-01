@@ -1,5 +1,6 @@
 import { ConfigService } from '@nestjs/config';
-import { ProductUpsertedEvent } from '@common/interfaces/queue/events.interface';
+import { ORDER_STATUS, PAYMENT_METHOD, PAYMENT_STATUS } from '@common/constants/enum/order.enum';
+import { OrderEvent, ProductUpsertedEvent } from '@common/interfaces/queue/events.interface';
 import { ChatbotRepository } from '../repositories/chatbot.repository';
 import { KgRefreshService } from './kg-refresh.service';
 import { StoreGateway } from './store.gateway';
@@ -7,7 +8,11 @@ import { StoreReplayService } from './store-replay.service';
 
 const config = {
   get: (key: string) =>
-    ({ 'BRIDGE_CONFIG.ONLY_CODES': [], 'BRIDGE_CONFIG.FRONTEND_URL': 'http://localhost:3000' })[key],
+    ({
+      'BRIDGE_CONFIG.ONLY_CODES': [],
+      'BRIDGE_CONFIG.FRONTEND_URL': 'http://localhost:3000',
+      'BRIDGE_CONFIG.ORDER_CHANNEL': 'Website',
+    })[key],
 } as unknown as ConfigService;
 
 const product = (code: string, isActive = true): ProductUpsertedEvent => ({
@@ -27,11 +32,34 @@ const product = (code: string, isActive = true): ProductUpsertedEvent => ({
   imageUrl: null,
 });
 
-const setup = () => {
-  const store = { getCustomerSyncPage: jest.fn(), getProductSyncPage: jest.fn() };
+const order = (orderCode: string, overrides: Partial<OrderEvent> = {}): OrderEvent => ({
+  orderCode,
+  customerCode: 'KH0401',
+  customerName: 'Trần Thị Ánh Nguyệt',
+  customerEmail: null,
+  status: ORDER_STATUS.DELIVERED,
+  paymentMethod: PAYMENT_METHOD.COD,
+  paymentStatus: PAYMENT_STATUS.PAID,
+  refundRequired: false,
+  items: [{ productCode: 'SP000001', name: 'Kem', quantity: 2, unitPrice: 100000, lineTotal: 200000 }],
+  subtotal: 200000,
+  discount: 0,
+  shippingFee: 30000,
+  totalAmount: 230000,
+  voucherCode: null,
+  shippingAddress: '12 Lê Lợi',
+  // 20:00 UTC = 03:00 ngày hôm sau giờ Việt Nam.
+  createdAt: '2026-11-30T20:00:00.000Z',
+  ...overrides,
+});
+
+const setup = (onlyCodes: string[] = []) => {
+  const store = { getCustomerSyncPage: jest.fn(), getProductSyncPage: jest.fn(), getOrderSyncPage: jest.fn() };
   const repository = {
     upsertCustomer: jest.fn(async () => 'unchanged'),
     upsertProduct: jest.fn(async () => 'updated'),
+    replaceOrder: jest.fn(async () => ({ outcome: 'updated', missingProducts: [], aggregatesUpdated: false })),
+    listOrderIds: jest.fn(async () => [] as string[]),
   };
   const kg = {
     pushCodes: jest.fn(async (codes: string[]) => ({
@@ -47,7 +75,11 @@ const setup = () => {
     store as unknown as StoreGateway,
     repository as unknown as ChatbotRepository,
     kg as unknown as KgRefreshService,
-    config,
+    onlyCodes.length > 0
+      ? ({
+          get: (key: string) => (key === 'BRIDGE_CONFIG.ONLY_CODES' ? onlyCodes : config.get(key)),
+        } as unknown as ConfigService)
+      : config,
   );
   return { store, repository, kg, service };
 };
@@ -118,5 +150,77 @@ describe('StoreReplayService.resyncProducts', () => {
     );
     expect(kg.pushCodes).toHaveBeenCalledWith(['SP000001', 'SP000002', 'SP000003']);
     expect(stats).toMatchObject({ total: 3, updated: 2, unchanged: 1, graph: { pushed: 3 } });
+  });
+});
+
+describe('StoreReplayService.resyncOrders', () => {
+  it('đọc hết các trang đơn, đổi bằng toChatbotOrder rồi ghi đè; đếm đơn chỉ có bên chatbot (không xoá)', async () => {
+    const { store, repository, service } = setup();
+    store.getOrderSyncPage
+      .mockResolvedValueOnce({
+        items: [order('DH000001', { status: ORDER_STATUS.CANCELLED, paymentMethod: PAYMENT_METHOD.SEPAY })],
+        nextAfterId: '1',
+      })
+      .mockResolvedValueOnce({ items: [order('DH001430')], nextAfterId: null });
+    repository.replaceOrder
+      .mockResolvedValueOnce({ outcome: 'updated', missingProducts: ['SP000001'], aggregatesUpdated: true })
+      .mockResolvedValueOnce({ outcome: 'inserted', missingProducts: [], aggregatesUpdated: true });
+    repository.listOrderIds.mockResolvedValue(['DH000001', 'DH000002', 'DH001430']);
+
+    const stats = await service.resyncOrders();
+
+    expect(store.getOrderSyncPage).toHaveBeenNthCalledWith(1, { afterId: null, limit: 200 });
+    expect(store.getOrderSyncPage).toHaveBeenNthCalledWith(2, { afterId: '1', limit: 200 });
+    expect(repository.replaceOrder).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({
+        order_id: 'DH000001',
+        order_date: '2026-12-01',
+        status: 'Đã huỷ',
+        payment_method: 'Chuyển khoản',
+        total: 230000,
+        items: [expect.objectContaining({ product_id: 'SP000001', quantity: 2 })],
+      }),
+    );
+    expect(stats).toEqual({
+      total: 2,
+      inserted: 1,
+      updated: 1,
+      unchanged: 0,
+      skipped: 0,
+      failed: 0,
+      // Hai đơn cùng một khách: đếm một khách.
+      customersRecomputed: 1,
+      itemsSkipped: 1,
+      notInStore: 1,
+    });
+  });
+
+  it('đơn lệch khách bên chatbot và đơn ngoài bộ lọc chạy thử được đếm là bỏ qua; lỗi dữ liệu đếm, chatbot sập thì dừng', async () => {
+    const { store, repository, service } = setup(['DH0000', 'KH04']);
+    store.getOrderSyncPage.mockResolvedValue({
+      items: [order('DH000001'), order('DH000002'), order('DH000003'), order('DH001430')],
+      nextAfterId: null,
+    });
+    repository.replaceOrder
+      .mockResolvedValueOnce({ outcome: 'mismatch', missingProducts: [], aggregatesUpdated: false })
+      .mockRejectedValueOnce(Object.assign(new Error('check'), { code: '23514' }))
+      .mockResolvedValueOnce({ outcome: 'unchanged', missingProducts: [], aggregatesUpdated: false });
+    // DH001430 ngoài bộ lọc: không ghi, và cũng không tính là "chỉ có bên chatbot".
+    repository.listOrderIds.mockResolvedValue(['DH000001', 'DH000009', 'DH001999']);
+
+    await expect(service.resyncOrders()).resolves.toMatchObject({
+      total: 4,
+      skipped: 2,
+      failed: 1,
+      unchanged: 1,
+      notInStore: 1,
+    });
+    expect(repository.replaceOrder).toHaveBeenCalledTimes(3);
+
+    repository.replaceOrder.mockRejectedValue(
+      Object.assign(new Error('connect ECONNREFUSED'), { code: 'ECONNREFUSED' }),
+    );
+    await expect(service.resyncOrders()).rejects.toThrow('ECONNREFUSED');
   });
 });

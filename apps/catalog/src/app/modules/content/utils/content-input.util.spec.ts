@@ -197,6 +197,7 @@ describe('normalizeBannerInput', () => {
         title: 'Black Friday',
         imageUrl: '/banner/black-friday.png',
         publicId: null,
+        mobileImageUrl: null,
         linkUrl: '/products?search=MD%20Care',
         position: 'HERO',
         sortOrder: 0,
@@ -218,6 +219,7 @@ describe('normalizeBannerInput', () => {
       title: 'Ưu đãi',
       imageUrl: 'https://cdn/x.png',
       publicId: null,
+      mobileImageUrl: null,
       linkUrl: null,
       position: 'PROMO',
       sortOrder: 0,
@@ -264,6 +266,8 @@ describe('normalizeBannerInput', () => {
     ['dòng chữ nhỏ quá dài', { ...valid, caption: 'a'.repeat(121) }, 'caption'],
     ['thiếu ảnh', { title: 'A', position: 'HERO' }, 'imageUrl'],
     ['ảnh không phải đường dẫn', { ...valid, imageUrl: 'abc' }, 'imageUrl'],
+    ['ảnh điện thoại không phải đường dẫn', { ...valid, mobileImageUrl: 'data:image/png;base64,AA' }, 'mobileImageUrl'],
+    ['ảnh điện thoại quá dài', { ...valid, mobileImageUrl: `/${'a'.repeat(1000)}` }, 'mobileImageUrl'],
     ['vị trí lạ', { ...valid, position: 'SIDEBAR' }, 'position'],
     ['thứ tự âm', { ...valid, sortOrder: -1 }, 'sortOrder'],
     ['liên kết là javascript:', { ...valid, linkUrl: 'javascript:alert(1)' }, 'linkUrl'],
@@ -279,6 +283,10 @@ describe('normalizeBannerInput', () => {
       errors: [],
     });
     expect(normalizeBannerInput({ linkUrl: '' }, { partial: true }).value).toEqual({ linkUrl: null });
+    expect(normalizeBannerInput({ mobileImageUrl: '' }, { partial: true }).value).toEqual({ mobileImageUrl: null });
+    expect(normalizeBannerInput({ mobileImageUrl: ' https://cdn/m.webp ' }, { partial: true }).value).toEqual({
+      mobileImageUrl: 'https://cdn/m.webp',
+    });
     expect(normalizeBannerInput({ title: '' }, { partial: true }).errors).toHaveLength(1);
   });
 });

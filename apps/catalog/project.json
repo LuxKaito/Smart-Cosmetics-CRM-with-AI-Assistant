@@ -112,6 +112,13 @@
         "cwd": "{workspaceRoot}"
       }
     },
+    "seed-home-banners": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "node tools/seed/home-banners.js",
+        "cwd": "{workspaceRoot}"
+      }
+    },
     "seed-content-images": {
       "executor": "nx:run-commands",
       "options": {
