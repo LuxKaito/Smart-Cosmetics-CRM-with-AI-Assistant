@@ -1,5 +1,6 @@
 import { RpcException } from '@nestjs/microservices';
 import { SettingsService } from '../../settings/services/settings.service';
+import { ProductImage } from '../entities/product-image.entity';
 import { ProductVariant } from '../entities/product-variant.entity';
 import { Product } from '../entities/product.entity';
 import { LookupRepository } from '../repositories/lookup.repository';
@@ -654,5 +655,123 @@ describe('AdminProductService.updateStock: tồn kho theo biến thể', () => {
     await service.updateStock({ code: 'SP002126', stock: 9 });
 
     expect(query).toHaveBeenCalledWith(SET_VARIANT_STOCK_SQL, [9, '31', '5']);
+  });
+});
+
+describe('AdminProductService.update: bộ ảnh sản phẩm (images[] thay cả bộ, ảnh đầu là ảnh đại diện)', () => {
+  const A = 'https://cdn.example/a.png';
+  const B = 'https://cdn.example/b.png';
+  const C = 'https://cdn.example/c.png';
+  const D = 'https://cdn.example/d.png';
+
+  /** Sản phẩm SP000012 (id 12), không biến thể, đang có ảnh A (đại diện), B, C. */
+  const setup = () => {
+    const existing = [
+      { id: '101', productId: '12', url: A, publicId: 'media/a', sortOrder: 0, isPrimary: true },
+      { id: '102', productId: '12', url: B, publicId: 'media/b', sortOrder: 1, isPrimary: false },
+      { id: '103', productId: '12', url: C, publicId: null, sortOrder: 2, isPrimary: false },
+    ];
+    const manager = {
+      findOne: jest.fn().mockResolvedValue({ id: '12', code: 'SP000012', name: 'Kem', slug: 'kem' }),
+      find: jest.fn(async (entity: unknown) => (entity === ProductImage ? existing : [])),
+      insert: jest.fn().mockResolvedValue({ identifiers: [{ id: '999' }] }),
+      update: jest.fn().mockResolvedValue(undefined),
+      delete: jest.fn().mockResolvedValue(undefined),
+      query: jest.fn().mockResolvedValue([]),
+    };
+    const queryRunner = {
+      manager,
+      connect: jest.fn(),
+      startTransaction: jest.fn(),
+      commitTransaction: jest.fn(),
+      rollbackTransaction: jest.fn(),
+      release: jest.fn(),
+    };
+    const events = { emitUpserted: jest.fn() };
+    const service = new AdminProductService(
+      { createQueryRunner: () => queryRunner } as never,
+      { findByCode: jest.fn().mockResolvedValue({ code: 'SP000012', images: [], skinTypes: [] }) } as never,
+      {} as LookupRepository,
+      {
+        getIndex: jest.fn().mockResolvedValue({ chainOf: () => [], slugChainOf: () => [] }),
+        invalidate: jest.fn(),
+      } as unknown as CategoryService,
+      {} as ProductCodeService,
+      events as unknown as ProductEventService,
+      {} as SettingsService,
+    );
+    const imageUpdates = () =>
+      manager.update.mock.calls.filter(([entity]) => entity === ProductImage).map(([, id, patch]) => [id, patch]);
+    return { service, manager, events, imageUpdates };
+  };
+
+  it('giữ dòng cũ cùng đường dẫn (không mất public_id), chỉ thêm ảnh mới; phát sự kiện sản phẩm', async () => {
+    const { service, manager, events } = setup();
+
+    await service.update({ code: 'SP000012', payload: { images: [A, B, C, D], image_url: A } });
+
+    expect(manager.delete).not.toHaveBeenCalled();
+    expect(manager.insert).toHaveBeenCalledTimes(1);
+    expect(manager.insert).toHaveBeenCalledWith(ProductImage, {
+      productId: '12',
+      url: D,
+      publicId: null,
+      sortOrder: 3,
+      isPrimary: false,
+    });
+    expect(events.emitUpserted).toHaveBeenCalledWith(['12']);
+  });
+
+  it('đổi thứ tự: ghi lại sort_order, ảnh đầu mới là ảnh đại diện, không thêm / xoá dòng nào', async () => {
+    const { service, manager, imageUpdates } = setup();
+
+    await service.update({ code: 'SP000012', payload: { images: [C, A, B], image_url: C } });
+
+    expect(manager.insert).not.toHaveBeenCalled();
+    expect(manager.delete).not.toHaveBeenCalled();
+    expect(imageUpdates()).toEqual([
+      ['103', { sortOrder: 0, isPrimary: true }],
+      ['101', { sortOrder: 1, isPrimary: false }],
+      ['102', { sortOrder: 2, isPrimary: false }],
+    ]);
+  });
+
+  it('đặt ảnh đại diện (đưa lên đầu): chỉ dòng đổi vị trí mới được ghi', async () => {
+    const { service, imageUpdates } = setup();
+
+    await service.update({ code: 'SP000012', payload: { images: [B, A, C], image_url: B } });
+
+    expect(imageUpdates()).toEqual([
+      ['102', { sortOrder: 0, isPrimary: true }],
+      ['101', { sortOrder: 1, isPrimary: false }],
+    ]);
+  });
+
+  it('xoá ảnh: dòng không còn trong bộ bị xoá, ảnh còn lại dồn vị trí', async () => {
+    const { service, manager, imageUpdates } = setup();
+
+    await service.update({ code: 'SP000012', payload: { images: [A, C], image_url: A } });
+
+    expect(manager.delete).toHaveBeenCalledWith(ProductImage, ['102']);
+    expect(manager.insert).not.toHaveBeenCalled();
+    expect(imageUpdates()).toEqual([['103', { sortOrder: 1, isPrimary: false }]]);
+  });
+
+  it('xoá hết ảnh: images [] (form đã hỏi xác nhận) xoá mọi dòng ảnh', async () => {
+    const { service, manager } = setup();
+
+    await service.update({ code: 'SP000012', payload: { images: [], image_url: '' } });
+
+    expect(manager.delete).toHaveBeenCalledWith(ProductImage, ['101', '102', '103']);
+    expect(manager.insert).not.toHaveBeenCalled();
+  });
+
+  it('không gửi trường ảnh nào thì không đụng bộ ảnh', async () => {
+    const { service, manager } = setup();
+
+    await service.update({ code: 'SP000012', payload: { name: 'Kem' } });
+
+    expect(manager.find).not.toHaveBeenCalledWith(ProductImage, expect.anything());
+    expect(manager.delete).not.toHaveBeenCalled();
   });
 });
