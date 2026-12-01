@@ -3,9 +3,11 @@
 #
 #   bash tools/deploy/demo-data.sh shift-dates [--apply]                 dời 1.429 đơn mẫu tới sát hiện tại
 #   bash tools/deploy/demo-data.sh history --email <địa chỉ> [--apply]   thêm lịch sử đơn 3 tháng cho khách demo
+#   bash tools/deploy/demo-data.sh restock [--apply]                     đặt lại tồn kho phân loại như cửa hàng đang bán
 #
-# Không có --apply thì chỉ in kế hoạch. Script SSH vào máy chủ rồi chạy tools/seed/order-dates-shift.js hoặc
-# tools/demo/demo-order-history.js trong container bff (đã có biến database và thư viện `pg`), giống upsert-policy. Hai
+# Không có --apply thì chỉ in kế hoạch. Script SSH vào máy chủ rồi chạy tools/seed/order-dates-shift.js,
+# tools/demo/demo-order-history.js hoặc tools/seed/stock-restock.js (restock --apply chạy thêm resync-products của
+# ai-bridge để chatbot nhận trạng thái còn hàng mới) trong container bff (đã có biến database và thư viện `pg`), giống upsert-policy. Hai
 # script phải có trên máy chủ: deploy backend trước (tools/deploy/deploy.sh backend).
 # Nên chạy shift-dates trước mỗi buổi demo để biểu đồ "7 ngày qua" của trang Tổng quan có số liệu.
 # Đổi máy chủ: SSH_HOST (mặc định luxberry).
@@ -41,7 +43,7 @@ usage() {
 
 COMMAND="${1:-}"
 case "$COMMAND" in
-  shift-dates)
+  shift-dates | restock)
     shift
     for arg in "$@"; do [ "$arg" = --apply ] || die "Tham số không hợp lệ: $arg"; done
     ;;

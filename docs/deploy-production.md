@@ -288,6 +288,14 @@ bash tools/deploy/demo-data.sh shift-dates            # in số ngày sẽ dời
 bash tools/deploy/demo-data.sh shift-dates --apply
 ```
 
+Tồn kho nguồn có gần một nửa phân loại tồn 0; đặt lại một lần cho giống cửa hàng đang bán (tự resync sang chatbot), và
+đặt ngưỡng "Bán chạy" ở Cài đặt → Khách hàng & kho là 3.000:
+
+```bash
+bash tools/deploy/demo-data.sh restock            # in số phân loại hết / sắp hết / đủ hàng trước và sau
+bash tools/deploy/demo-data.sh restock --apply
+```
+
 ## 7. Dừng / bật VM
 
 Từ máy local (IP tĩnh nên tắt rồi bật không phải sửa `~/.ssh/config` hay cấu hình pgAdmin):

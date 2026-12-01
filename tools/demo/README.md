@@ -25,7 +25,12 @@ từ chối.
   trừ kho, không đẩy sang chatbot. Đơn ghi chú `Dữ liệu demo · lịch sử N`; đã có thì không làm gì.
 - `tools/seed/order-dates-shift.js [--apply]` (`npx nx run order:seed-order-dates-shift`): dời 1.429 đơn mẫu cùng một số
   ngày để đơn mới nhất cách hiện tại hơn 26 giờ (ngoài cửa sổ phát lại sự kiện ban đêm). Chạy lại trước mỗi buổi demo.
-- Máy chủ: `bash tools/deploy/demo-data.sh shift-dates [--apply]` và
+- `tools/seed/stock-restock.js [--apply]` (một lần, `--force` chạy lại): đặt lại tồn kho phân loại đang bán như cửa hàng
+  đang hoạt động (khoảng 4% hết, 8% sắp hết; phân loại đang đủ hàng giữ nguyên), tính lại tổng tồn và giá sản phẩm. Dữ
+  liệu nguồn có gần một nửa phân loại tồn 0. Chạy xong: `resync-products` của ai-bridge.
+- Ngưỡng "Bán chạy" (Cài đặt → Khách hàng & kho) đặt theo số đã bán nhập từ dữ liệu nguồn: 3.000 (khoảng 260 sản phẩm,
+  11%); ngưỡng 10 mặc định làm gần như mọi sản phẩm thành bán chạy.
+- Máy chủ: `bash tools/deploy/demo-data.sh shift-dates [--apply]`, `bash tools/deploy/demo-data.sh restock [--apply]` và
   `bash tools/deploy/demo-data.sh history --email <gmail> [--apply]` (chạy trong container bff qua SSH).
 - Không có `--apply` thì chỉ in kế hoạch.
 
