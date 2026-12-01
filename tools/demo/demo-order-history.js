@@ -14,6 +14,7 @@
  *  - đơn ghi chú "Dữ liệu demo · lịch sử N"; đã có thì không làm gì (chạy lại an toàn);
  *  - mã đơn lấy từ sequence của hệ thống; sản phẩm, giá và ảnh lấy từ các dòng của đơn mẫu (có ảnh, giá 50–400 nghìn);
  *  - đơn COD và chuyển khoản (SePay) xen kẽ, đều đã giao, trừ một đơn khách tự huỷ; lịch sử trạng thái đủ từng bước;
+ *  - đơn SePay đã thu tiền có dòng bank_transfers MATCHED như webhook SePay thật (transferOf của order-history-normalize);
  *  - mọi mốc thời gian cũ hơn 26 giờ, nên tác vụ phát lại sự kiện ban đêm không quét tới;
  *  - ngày tạo tài khoản (user_access_db.users.created_at) lùi về trước đơn đầu tiên nếu đang muộn hơn.
  * Kết nối: ORDER_DB_* và USER_ACCESS_DB_*; thiếu thì đọc .env ở gốc repo.
@@ -21,6 +22,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
+const { transferOf } = require('../seed/order-history-normalize');
 
 const ROOT = path.resolve(__dirname, '..', '..');
 const VN_OFFSET = '+07:00';
@@ -251,9 +253,9 @@ const insertOrder = async (orderDb, order, base) => {
     );
   }
   const sepay = order.paymentMethod === 'SEPAY';
-  await orderDb.query(
+  const payment = await orderDb.query(
     `INSERT INTO payments (order_id, method, amount, paid_amount, status, transfer_content, qr_url, due_at, paid_at, created_at, updated_at)
-     VALUES ($1,$2,$3,$4,$5,$6,NULL,$7,$8,$9,$10)`,
+     VALUES ($1,$2,$3,$4,$5,$6,NULL,$7,$8,$9,$10) RETURNING id`,
     [
       orderId,
       order.paymentMethod,
@@ -267,6 +269,31 @@ const insertOrder = async (orderDb, order, base) => {
       pay.paidAt ?? last.at,
     ],
   );
+  if (sepay && pay.paidAt) {
+    const transfer = transferOf({
+      orderCode: code,
+      amount: order.totalAmount,
+      paidAt: pay.paidAt,
+      ...base.transferAccount,
+    });
+    await orderDb.query(
+      `INSERT INTO bank_transfers (created_at, updated_at, sepay_id, payment_id, gateway, account_number, content, code,
+         transfer_type, transfer_amount, reference_code, transaction_date, status, issue, excess_amount, raw)
+       VALUES ($1, $1, $2, $3, $4, $5, $6, NULL, 'in', $7, $8, $9, 'MATCHED', NULL, 0, $10)`,
+      [
+        pay.paidAt,
+        transfer.sepayId,
+        payment.rows[0].id,
+        transfer.gateway,
+        transfer.accountNumber,
+        transfer.content,
+        transfer.amount,
+        transfer.reference,
+        transfer.transactionDate,
+        JSON.stringify(transfer.raw),
+      ],
+    );
+  }
   for (const step of order.steps) {
     await orderDb.query(
       `INSERT INTO order_status_history (order_id, status, changed_by, reason, created_at, updated_at) VALUES ($1,$2,$3,$4,$5,$5)`,
@@ -355,6 +382,15 @@ const main = async () => {
     await orderDb.query('BEGIN');
     try {
       const codes = [];
+      const real = (
+        await orderDb.query(
+          `SELECT gateway, account_number FROM bank_transfers WHERE sepay_id !~ '^SEED-' ORDER BY id DESC LIMIT 1`,
+        )
+      ).rows[0];
+      base.transferAccount = {
+        gateway: real?.gateway || process.env.SEPAY_GATEWAY || 'MBBank',
+        accountNumber: real?.account_number || process.env.SEPAY_ACCOUNT_NUMBER || '',
+      };
       for (const order of orders) codes.push(await insertOrder(orderDb, order, base));
       await orderDb.query('COMMIT');
       console.log(`Đã thêm ${codes.length} đơn: ${codes[0]} … ${codes[codes.length - 1]}`);

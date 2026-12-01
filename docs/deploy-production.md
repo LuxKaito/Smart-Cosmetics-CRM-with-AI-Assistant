@@ -296,6 +296,14 @@ bash tools/deploy/demo-data.sh restock            # in số phân loại hết /
 bash tools/deploy/demo-data.sh restock --apply
 ```
 
+Đơn mẫu nạp từ dữ liệu chatbot dùng 6 phương thức và trạng thái "Đã trả hàng"; chuẩn hoá một lần theo đúng chức năng hiện
+có (COD / SePay, thanh toán, lịch sử trạng thái, chuyển khoản SePay; xem `tools/demo/README.md`):
+
+```bash
+bash tools/deploy/demo-data.sh normalize            # in số đơn theo phương thức / trạng thái trước và sau
+bash tools/deploy/demo-data.sh normalize --apply
+```
+
 ## 7. Dừng / bật VM
 
 Từ máy local (IP tĩnh nên tắt rồi bật không phải sửa `~/.ssh/config` hay cấu hình pgAdmin):

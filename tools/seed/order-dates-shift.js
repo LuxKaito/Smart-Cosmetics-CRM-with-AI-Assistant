@@ -9,7 +9,8 @@
  *
  * Quy tắc:
  *  - mọi đơn mẫu dời CÙNG một số ngày nguyên (giữ nguyên khoảng cách giữa các đơn và giờ trong ngày), cho mọi cột
- *    thời gian của orders, order_items, payments, order_status_history, voucher_redemptions;
+ *    thời gian của orders, order_items, payments, order_status_history, voucher_redemptions, bank_transfers (nối qua
+ *    payments);
  *  - đơn mới nhất sau khi dời không được nằm trong 26 giờ gần nhất: tác vụ phát lại sự kiện ban đêm của order quét
  *    các đơn có updated_at trong 25 giờ qua, đơn mẫu lọt vào đó sẽ bị phát `order-created` (gửi mail, đẩy sang chatbot);
  *  - chỉ dời về phía trước; đã sát hiện tại thì không làm gì (chạy lại nhiều lần an toàn);
@@ -29,7 +30,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 /** Tác vụ phát lại quét 25 giờ; chừa thêm một giờ. */
 const REPLAY_SAFE_MS = 26 * 60 * 60 * 1000;
 const VN_TIME_ZONE = 'Asia/Ho_Chi_Minh';
-const TABLES = ['orders', 'order_items', 'payments', 'order_status_history', 'voucher_redemptions'];
+const TABLES = ['orders', 'order_items', 'payments', 'order_status_history', 'voucher_redemptions', 'bank_transfers'];
 
 // ---------- hàm thuần ----------
 
@@ -75,7 +76,13 @@ const shiftSeedOrders = async (db, days) => {
     const columns = await timestampColumns(db, table);
     if (columns.length === 0) continue;
     const assignments = columns.map((column) => `"${column}" = "${column}" + make_interval(days => $1)`).join(', ');
-    const where = table === 'orders' ? SEED_FILTER : `order_id IN (SELECT id FROM orders WHERE ${SEED_FILTER})`;
+    const seedOrders = `SELECT id FROM orders WHERE ${SEED_FILTER}`;
+    const where =
+      table === 'orders'
+        ? SEED_FILTER
+        : table === 'bank_transfers'
+          ? `payment_id IN (SELECT id FROM payments WHERE order_id IN (${seedOrders}))`
+          : `order_id IN (${seedOrders})`;
     const result = await db.query(`UPDATE ${table} SET ${assignments} WHERE ${where}`, [days]);
     changed[table] = result.rowCount;
   }

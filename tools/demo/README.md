@@ -19,6 +19,11 @@ từ chối.
 
 ## Lịch sử đơn 3 tháng và số liệu Tổng quan
 
+- `tools/seed/order-history-normalize.js [--apply]` (một lần, sau `order:seed`): đơn mẫu theo đúng chức năng hiện có, chỉ
+  COD (60%) và SePay (40%); "Đã trả hàng" (không có chức năng nào tạo ra) thành huỷ khi đang giao, đơn SePay của nhóm đó
+  ghi "Đã hoàn tiền"; thanh toán, payments, lịch sử trạng thái đủ từng bước, dòng chuyển khoản SePay như webhook thật.
+  Bản sao đơn bên chatbot cập nhật bằng `resync-orders` của ai-bridge.
+
 - `demo-order-history.js --email <địa chỉ> [--apply]` (sau `fill`): thêm 11 đơn lịch sử cho khách demo, 2 đơn tháng cách
   đây 3 tháng, 3 đơn tháng kế, 6 đơn tháng trước (COD và chuyển khoản xen kẽ, một đơn COD khách huỷ, còn lại đã giao, đủ
   lịch sử trạng thái), lùi ngày tạo tài khoản về trước đơn đầu tiên. Ghi thẳng order_db như đơn mẫu: không gửi thư, không
@@ -30,7 +35,8 @@ từ chối.
   liệu nguồn có gần một nửa phân loại tồn 0. Chạy xong: `resync-products` của ai-bridge.
 - Ngưỡng "Bán chạy" (Cài đặt → Khách hàng & kho) đặt theo số đã bán nhập từ dữ liệu nguồn: 3.000 (khoảng 260 sản phẩm,
   11%); ngưỡng 10 mặc định làm gần như mọi sản phẩm thành bán chạy.
-- Máy chủ: `bash tools/deploy/demo-data.sh shift-dates [--apply]`, `bash tools/deploy/demo-data.sh restock [--apply]` và
+- Máy chủ: `bash tools/deploy/demo-data.sh normalize [--apply]`, `bash tools/deploy/demo-data.sh shift-dates [--apply]`,
+  `bash tools/deploy/demo-data.sh restock [--apply]` và
   `bash tools/deploy/demo-data.sh history --email <gmail> [--apply]` (chạy trong container bff qua SSH).
 - Không có `--apply` thì chỉ in kế hoạch.
 

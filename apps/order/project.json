@@ -81,6 +81,13 @@
         "cwd": "{workspaceRoot}"
       }
     },
+    "seed-order-history-normalize": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "node tools/seed/order-history-normalize.js",
+        "cwd": "{workspaceRoot}"
+      }
+    },
     "seed-order-dates-shift": {
       "executor": "nx:run-commands",
       "options": {
