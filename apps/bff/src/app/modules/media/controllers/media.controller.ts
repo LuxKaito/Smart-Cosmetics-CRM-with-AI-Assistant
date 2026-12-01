@@ -41,7 +41,7 @@ export class MediaController {
   @Permissions([PERMISSION.MEDIA_UPLOAD])
   // Giới hạn kích thước và số tệp lấy từ MulterModule.registerAsync trong MediaModule.
   @UseInterceptors(UploadErrorInterceptor, FileInterceptor('file'))
-  @ApiOperation({ summary: 'Tải một ảnh lên (JPG, PNG, WEBP, GIF; tối đa 5 MB). Trả về URL và mã tệp.' })
+  @ApiOperation({ summary: 'Tải một ảnh lên (JPG, PNG, WEBP, GIF; tối đa 10 MB). Trả về URL và mã tệp.' })
   @ApiConsumes('multipart/form-data')
   @ApiBody({
     schema: {
