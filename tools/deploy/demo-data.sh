@@ -32,6 +32,15 @@ if [ "${1:-}" = --on-server ]; then
       dc run --rm --no-deps -T "${DB_HOST_ENV[@]}" -v "$BACKEND_DIR/tools/demo:/app/demo-tools:ro" \
         bff node demo-tools/demo-order-history.js "$@"
       ;;
+    restock)
+      shift
+      dc run --rm --no-deps -T "${DB_HOST_ENV[@]}" -v "$BACKEND_DIR/tools/seed:/app/seed-tools:ro" \
+        bff node seed-tools/stock-restock.js "$@"
+      if [[ " $* " == *" --apply "* ]]; then
+        log 'Đồng bộ sản phẩm sang chatbot (ai-bridge resync-products)'
+        docker exec cosmetics-ai-bridge node main.js resync-products
+      fi
+      ;;
     *) die "Lệnh không hợp lệ: ${1:-}" ;;
   esac
   exit 0
