@@ -3,6 +3,8 @@ rem Chay cac script trong tools\deploy tu PowerShell hoac cmd bang Git Bash.
 rem   tools\deploy\lux server status ^| start ^| stop
 rem   tools\deploy\lux deploy [backend^|frontend^|chatbot] [--no-backup]
 rem   tools\deploy\lux tunnel
+rem   tools\deploy\lux demo-tools start ^| stop ^| status [--local]
+rem   tools\deploy\lux cleanup-prod [--apply ^| --email ^<dia chi^> [--confirm] ^| --resync]
 rem Trong PowerShell, lenh "bash" tro toi WSL (khong co ban Linux nao duoc cai) nen khong chay duoc cac script nay.
 setlocal
 set "GITBASH=%ProgramFiles%\Git\bin\bash.exe"
@@ -12,7 +14,7 @@ if not exist "%GITBASH%" (
   exit /b 1
 )
 if "%~1"=="" (
-  echo Dung: tools\deploy\lux ^<server^|deploy^|tunnel^|update^|up^|backup^> [tham so]
+  echo Dung: tools\deploy\lux ^<server^|deploy^|tunnel^|demo-tools^|cleanup-prod^|update^|up^|backup^> [tham so]
   exit /b 1
 )
 if not exist "%~dp0%~1.sh" (

@@ -1,0 +1,35 @@
+# Khách demo đầy đủ dữ liệu
+
+`seed-demo-customer.mjs` tạo dữ liệu cho một tài khoản khách qua API thật của BFF (không ghi thẳng database), nên Kafka,
+thư, catalog, chatbot đều nhất quán. Mặc định BFF local (`http://localhost:3300`); máy chủ: thêm `--url https://luxberry.id.vn`.
+
+Mật khẩu của khách đọc từ `DEMO_PASSWORD` hoặc tệp `DEMO_PASSWORD_FILE` (một dòng, `chmod 600`, vd.
+`~/.luxberry-deploy/demo-password`); không in, không lưu. Nhân viên / quản trị: `SEED_STAFF_*` / `SEED_ADMIN_*` của `.env`
+(máy chủ dùng cùng tài khoản: Keycloak nạp từ local). Không có lời nhắc nhập từ bàn phím.
+
+| Lệnh                                                   | Việc làm                                                                                                                                                                                                                                                                                                                  |
+| ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `prepare`                                              | Quản trị viên: bảo đảm có 2 voucher đang chạy (tạo / bật lại `DEMOLUX10`, `DEMOGIAM30K`) và một đợt flash sale đang chạy (tạo đợt `--hours 3` gắn một biến thể còn hàng). In rõ những gì đã tạo.                                                                                                                          |
+| `register --email <địa chỉ> [--name "Nguyễn Thị Lan"]` | Tuỳ chọn (màn đăng ký trực tiếp). Dừng nếu email đã có tài khoản; đăng ký rồi nhắc mở hộp thư bấm link xác thực. `--mailpit`: bản local, tự xác thực qua Mailpit.                                                                                                                                                         |
+| `fill --email <địa chỉ> [--no-chat] [--dry-run]`       | Đăng nhập tài khoản đã có, từ chối ADMIN/STAFF và khách mẫu KH0001–KH0400, rồi tạo: 2 địa chỉ, 4 yêu thích, 2 voucher trong ví, đơn 1 COD đã giao + đánh giá 5 sao, đơn 2 chuyển khoản đã thanh toán (webhook SePay có chữ ký) và đã xác nhận, đơn 3 COD chờ xác nhận, đơn 4 khách huỷ, 1 lịch tư vấn, 3 câu hỏi chatbot. |
+
+`fill` chạy lại được: phần đã có thì bỏ qua và in ra (đơn nhận ra nhờ ghi chú `Dữ liệu demo · đơn N`; giỏ hàng đang có sản
+phẩm thì dừng để không mua lẫn). Mã thoát: 2 chưa xác thực email, 3 sai mật khẩu / email đã có tài khoản, 4 tài khoản bị
+từ chối.
+
+## Tài khoản của người dùng (Gmail thật)
+
+1. Người dùng tự đăng ký trên web và bấm link xác thực trong Gmail. Tài khoản tạo bằng "Đăng nhập bằng Google" chưa có mật
+   khẩu: vào Đăng nhập → "Quên mật khẩu" để đặt.
+2. Ghi mật khẩu vào `~/.luxberry-deploy/demo-password` (`chmod 600`).
+3. Máy chủ: lấy khoá ký webhook của máy chủ (`docs/deploy-production.md`, mục "Khách demo"), rồi
+   `prepare --url https://luxberry.id.vn` và `fill --email <gmail> --url https://luxberry.id.vn`.
+4. Dọn sau buổi demo: `bash tools/deploy/cleanup-prod.sh --email <gmail> --confirm` (local:
+   `node tools/dev/cleanup-test-data.mjs --email <địa chỉ> --confirm`, rồi tính lại giá như README).
+
+## Khách mẫu để demo chatbot cá nhân hoá
+
+400 khách mẫu KH0001–KH0400 (email `khNNNN@example.test`) có tài khoản Keycloak, email đã xác thực, mật khẩu chung
+`SEED_CUSTOMER_PASSWORD` của `.env` (đã thử đăng nhập được ở local). Nhiều lịch sử nhất: KH0332 Phạm Kim Quyên
+(`kh0332@example.test`), KH0248 Võ Thu Trâm, KH0276 Bùi Hồng Ly — mỗi khách 15 đơn. Đây là khách mẫu: chỉ xem / hỏi
+chatbot, không dùng làm khách demo của `fill` (script từ chối).

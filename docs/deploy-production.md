@@ -218,6 +218,8 @@ từng repo trên máy chủ.
 | PostgreSQL của chatbot | 5433                          | 15433                             |
 | Neo4j (Browser / Bolt) | 7474 / 7687                   | 17474 / 17687                     |
 | Redis của chatbot      | 6380                          | 16380                             |
+| Kafka UI (khi bật)     | 8080                          | 18080 (`http://localhost:18080`)  |
+| RedisInsight (khi bật) | 5540                          | 15540 (`http://localhost:15540`)  |
 
 Cổng trên máy local là cổng trên máy chủ thêm số 1 ở đầu, nên mở tunnel được cả khi bản local đang chạy. Trong Neo4j
 Browser (`http://localhost:17474`) sửa Connection URL thành `localhost:17687`.
@@ -232,6 +234,48 @@ cd /opt/luxberry/backend
 docker compose -f docker-compose.prod.yaml --env-file .env.production run --rm --no-deps -T -e CATALOG_DB_HOST=cosmetics-postgres \
   -v "$PWD/tools/deploy:/app/deploy-tools:ro" -v "$PWD/tools/seed:/app/seed-tools:ro" \
   bff node deploy-tools/upsert-policy.mjs chinh-sach-bao-mat seed-tools/data/policy-bao-mat.md
+```
+
+### Công cụ demo: Kafka UI, RedisInsight
+
+`docker-compose.tools.prod.yaml` (project `luxberry-demo-tools`): Kafka UI chỉ đọc và RedisInsight khai sẵn hai kết nối
+(Redis backend `cosmetics-redis`, Redis chatbot `cosmetics-chatbot-redis` trên mạng `luxberry-chatbot_default`). Chỉ nghe
+127.0.0.1 của máy chủ, `restart: "no"`, không volume; chỉ bật khi demo. Từ máy local (file compose phải đã có trên máy chủ,
+đi theo `deploy.sh backend`):
+
+```bash
+bash tools/deploy/demo-tools.sh start     # hoặc: tools\deploy\lux demo-tools start
+bash tools/deploy/tunnel.sh               # cửa sổ khác: http://localhost:18080 (Kafka UI), http://localhost:15540 (RedisInsight)
+bash tools/deploy/demo-tools.sh stop      # xong buổi demo (status: xem trạng thái)
+```
+
+### Dọn dữ liệu thử
+
+Từ máy local, `bash tools/deploy/cleanup-prod.sh` (hoặc `tools\deploy\lux cleanup-prod`) tự mở đường hầm SSH riêng (cổng
+local 25434 / 25433 / 28180, chạy được khi `tunnel.sh` đang mở), đọc mật khẩu từ `.env.production` trên máy chủ mà không
+in ra, chạy `tools/dev/cleanup-test-data.mjs` (quy tắc: README, mục "Dọn dữ liệu thử"). Xoá thật xong thì tự tính lại giá
+sản phẩm (`variants-sellable.js --prices-only` trong container bff) và chạy `resync-products` của ai-bridge.
+
+```bash
+bash tools/deploy/cleanup-prod.sh                                 # chạy thử: in mã khách và số dòng sẽ xoá
+bash tools/deploy/cleanup-prod.sh --apply                         # xoá thật mọi tài khoản thử
+bash tools/deploy/cleanup-prod.sh --email ten+khach@gmail.com     # chạy thử cho đúng một tài khoản (khách demo)
+bash tools/deploy/cleanup-prod.sh --email ten+khach@gmail.com --confirm
+bash tools/deploy/cleanup-prod.sh --resync                        # chỉ tính lại giá + resync-products
+```
+
+### Khách demo
+
+Tài khoản khách đầy đủ dữ liệu tạo bằng `tools/demo/seed-demo-customer.mjs --url https://luxberry.id.vn` từ máy local (qua
+API thật, xem `tools/demo/README.md`). Tài khoản do người dùng tự tạo trên web; webhook SePay giả lập phải ký bằng khoá của
+máy chủ:
+
+```bash
+export SEPAY_WEBHOOK_KEY="$(ssh luxberry 'grep ^SEPAY_WEBHOOK_KEY= /opt/luxberry/backend/.env.production | cut -d= -f2-')"
+export DEMO_PASSWORD_FILE=~/.luxberry-deploy/demo-password   # một dòng, chmod 600
+node tools/demo/seed-demo-customer.mjs prepare --url https://luxberry.id.vn
+node tools/demo/seed-demo-customer.mjs fill --email ten+khach@gmail.com --url https://luxberry.id.vn --dry-run
+node tools/demo/seed-demo-customer.mjs fill --email ten+khach@gmail.com --url https://luxberry.id.vn
 ```
 
 ## 7. Dừng / bật VM
