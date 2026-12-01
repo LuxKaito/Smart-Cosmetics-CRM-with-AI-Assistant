@@ -163,8 +163,8 @@ export class ChatbotApiConfiguration {
   KG_FLUSH_SIZE: number;
 
   /**
-   * Thời hạn một lời gọi cập nhật đồ thị (POST /internal/kg/products, mặc định 120000 ms): mỗi lô chatbot tính lại
-   * embedding cho từng sản phẩm, trên máy chủ chỉ có CPU một lô 100 mã mất vài chục giây.
+   * Thời hạn một lời gọi cập nhật đồ thị (POST /internal/kg/products, mặc định 300000 ms): chatbot tính lại
+   * embedding cho sản phẩm có nội dung đổi, trên máy chủ chỉ có CPU khoảng 2 giây mỗi sản phẩm (lô 100 mã đổi hết ≈ 3,5 phút).
    */
   @IsNumber()
   @Min(1000)
@@ -174,6 +174,6 @@ export class ChatbotApiConfiguration {
     this.URL = normalizeBaseUrl(process.env['CHATBOT_URL'] || 'http://localhost:8000');
     this.KG_FLUSH_INTERVAL_MS = Number(process.env['AI_BRIDGE_KG_FLUSH_INTERVAL_MS']) || 30_000;
     this.KG_FLUSH_SIZE = Number(process.env['AI_BRIDGE_KG_FLUSH_SIZE']) || 100;
-    this.HTTP_TIMEOUT_MS = Number(process.env['AI_BRIDGE_CHATBOT_HTTP_TIMEOUT_MS']) || 120_000;
+    this.HTTP_TIMEOUT_MS = Number(process.env['AI_BRIDGE_CHATBOT_HTTP_TIMEOUT_MS']) || 300_000;
   }
 }

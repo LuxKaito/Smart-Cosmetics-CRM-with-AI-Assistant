@@ -61,7 +61,7 @@ export class KgRefreshService implements OnModuleDestroy {
     this.baseUrl = configService.get<string>('CHATBOT_API.URL') as string;
     this.flushSize = configService.get<number>('CHATBOT_API.KG_FLUSH_SIZE') ?? 100;
     this.intervalMs = configService.get<number>('CHATBOT_API.KG_FLUSH_INTERVAL_MS') ?? 30_000;
-    this.httpTimeoutMs = configService.get<number>('CHATBOT_API.HTTP_TIMEOUT_MS') ?? 120_000;
+    this.httpTimeoutMs = configService.get<number>('CHATBOT_API.HTTP_TIMEOUT_MS') ?? 300_000;
   }
 
   /** Bật gửi định kỳ. Chỉ gọi ở chế độ chạy dịch vụ (main.ts), không gọi khi chạy lệnh một lần. */
