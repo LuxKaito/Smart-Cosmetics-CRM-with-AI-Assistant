@@ -3,24 +3,83 @@
 // chatbot (khách, đơn, phân tích da, hội thoại, trí nhớ) và R2 (hoá đơn).
 //
 // Tài khoản thử = email đuôi `@example.test` VÀ (mã khách > KH0400 hoặc không có mã) VÀ không có trong file khách mẫu
-// VÀ chỉ có role CUSTOMER. Không bao giờ đụng: khách mẫu KH0001–KH0400, tài khoản ADMIN/STAFF, tài khoản email thật.
+// VÀ chỉ có role CUSTOMER. Không bao giờ đụng: khách mẫu KH0001–KH0400, tài khoản ADMIN/STAFF; tài khoản email thật chỉ khi
+// được chỉ định đúng email bằng --email … --confirm (khách demo).
 //
-// Dùng:  node tools/dev/cleanup-test-data.mjs            (chạy thử: chỉ in số lượng, không xoá gì)
-//        node tools/dev/cleanup-test-data.mjs --apply    (xoá thật)
+// Dùng:  node tools/dev/cleanup-test-data.mjs                             (chạy thử: in mã khách và số dòng, không xoá gì)
+//        node tools/dev/cleanup-test-data.mjs --apply                     (xoá thật mọi tài khoản thử)
+//        node tools/dev/cleanup-test-data.mjs --email <địa chỉ>           (chạy thử cho ĐÚNG một tài khoản, kể cả email thật,
+//                                                                          vd. khách demo ten+khach@gmail.com)
+//        node tools/dev/cleanup-test-data.mjs --email <địa chỉ> --confirm (xoá thật tài khoản đó)
+// Chế độ --email vẫn từ chối (mã thoát 2) tài khoản có role khác CUSTOMER, mã ≤ KH0400 hoặc có trong file khách mẫu.
 //
 // Hàng của đơn thử được trả lại kho: đang giữ → trả như huỷ đơn; đã giao → cộng lại tồn, trừ số đã bán (hàng thử, không bán thật).
+// Tồn kho biến thể đổi nhưng giá cấp sản phẩm (theo biến thể còn hàng đầu tiên) KHÔNG được tính lại ở đây: xoá thật xong
+// chạy `node tools/seed/variants-sellable.js --prices-only` rồi `npx nx run ai-bridge:resync-products` (script in lại lệnh).
 // Thứ tự xoá: chatbot → booking → catalog → order → R2 → Keycloak → user-access. User-access xoá sau cùng nên chạy lại sau lỗi giữa chừng
 // vẫn tìm được đúng các tài khoản còn sót. Không in giá trị bí mật.
+//
+// Dọn trên máy chủ: tools/deploy/cleanup-prod.sh (mở đường hầm SSH, đặt các biến CLEANUP_* bên dưới, rồi gọi script này).
 import { DeleteObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import pg from 'pg';
 
 const ROOT = resolve(import.meta.dirname, '..', '..');
 const CHATBOT_DIR = resolve(ROOT, process.env.CHATBOT_DIR ?? '../smart-cosmetics-chatbot');
-const APPLY = process.argv.includes('--apply');
 const SEED_CODE_MAX = 'KH0400';
+const USAGE = 'Dùng: cleanup-test-data.mjs [--apply] | --email <địa chỉ> [--confirm]';
+// Đặt trong main() theo tham số dòng lệnh.
+let APPLY = false;
+
+// ---------- hàm thuần ----------
+
+/**
+ * Tham số dòng lệnh → `{ email, apply }`. Không có --email: xoá mọi tài khoản thử khi có --apply. Có --email: chỉ đúng
+ * tài khoản đó, xoá thật khi có --confirm (--apply bị từ chối để khỏi gõ nhầm sang chế độ xoá hàng loạt).
+ */
+export const parseArgs = (argv) => {
+  let apply = false;
+  let confirm = false;
+  let email = null;
+  for (let index = 0; index < argv.length; index += 1) {
+    const arg = argv[index];
+    if (arg === '--apply') apply = true;
+    else if (arg === '--confirm') confirm = true;
+    else if (arg === '--email' || arg.startsWith('--email=')) {
+      const value = arg === '--email' ? argv[(index += 1)] : arg.slice('--email='.length);
+      if (!value || value.startsWith('--')) throw new Error(`Thiếu địa chỉ sau --email. ${USAGE}`);
+      email = value.trim().toLowerCase();
+    } else throw new Error(`Tham số không hợp lệ: ${arg}. ${USAGE}`);
+  }
+  if (email !== null && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error(`Email không hợp lệ: ${email}`);
+  if (email && apply) throw new Error('Xoá một tài khoản theo email dùng --confirm, không dùng --apply.');
+  if (confirm && !email) throw new Error(`--confirm chỉ đi kèm --email <địa chỉ>. ${USAGE}`);
+  return { email, apply: email ? confirm : apply };
+};
+
+/** Số của mã khách (KH0468 → 468), null khi không có mã hay sai dạng. */
+const codeNumber = (code) => {
+  const match = /^KH(\d+)$/.exec(code ?? '');
+  return match ? Number(match[1]) : null;
+};
+
+/**
+ * Lý do KHÔNG được xoá một tài khoản ở chế độ --email (null = được xoá): có role khác CUSTOMER, mã ≤ KH0400, hoặc mã có
+ * trong file khách mẫu.
+ */
+export const refusalReason = ({ roles = [], customerCode = null }, seeded = new Set()) => {
+  const others = roles.filter((role) => role !== 'CUSTOMER');
+  if (others.length) return `tài khoản có role ${others.join(', ')} (chỉ xoá được tài khoản chỉ có role CUSTOMER)`;
+  const number = codeNumber(customerCode);
+  if (number !== null && number <= codeNumber(SEED_CODE_MAX)) {
+    return `${customerCode} là khách mẫu (KH0001–${SEED_CODE_MAX})`;
+  }
+  if (customerCode && seeded.has(customerCode)) return `${customerCode} có trong file khách mẫu`;
+  return null;
+};
 
 const readEnv = (file) => {
   const values = {};
@@ -37,11 +96,10 @@ const readEnv = (file) => {
 };
 const env = { ...readEnv(resolve(ROOT, '.env')), ...process.env };
 const botEnv = readEnv(resolve(CHATBOT_DIR, '.env'));
-// Dọn trên máy chủ (qua đường hầm SSH): CLEANUP_BOT_POSTGRES_URI / CLEANUP_BOT_LANGGRAPH_URI thay URI trong .env của chatbot,
-// CLEANUP_SSH_HOST chạy forget_customer trong container trên máy chủ, CLEANUP_ONLY_EMAIL chỉ dọn đúng một tài khoản thử.
+// Dọn trên máy chủ (qua đường hầm SSH, tools/deploy/cleanup-prod.sh): CLEANUP_BOT_POSTGRES_URI / CLEANUP_BOT_LANGGRAPH_URI
+// thay URI trong .env của chatbot, CLEANUP_SSH_HOST chạy forget_customer trong container trên máy chủ.
 if (process.env.CLEANUP_BOT_POSTGRES_URI) botEnv.POSTGRES_URI = process.env.CLEANUP_BOT_POSTGRES_URI;
 if (process.env.CLEANUP_BOT_LANGGRAPH_URI) botEnv.LANGGRAPH_PG_URI = process.env.CLEANUP_BOT_LANGGRAPH_URI;
-const ONLY_EMAIL = (process.env.CLEANUP_ONLY_EMAIL ?? '').trim().toLowerCase();
 const SSH_HOST = (process.env.CLEANUP_SSH_HOST ?? '').trim();
 
 const shopDb = (prefix) =>
@@ -81,30 +139,69 @@ const seedCodes = () => {
   return new Set(JSON.parse(readFileSync(file, 'utf8')).map((customer) => customer.customer_id));
 };
 
+/** Tài khoản đúng email (không phân biệt hoa thường) kèm danh sách role, hoặc null. */
+const findByEmail = async (users, email) =>
+  (
+    await users.query(
+      `SELECT u.id, u.keycloak_user_id, u.customer_code, u.email,
+              coalesce(array_agg(r.name ORDER BY r.name) FILTER (WHERE r.name IS NOT NULL), '{}') AS roles
+         FROM users u
+         LEFT JOIN user_roles ur ON ur.user_id = u.id
+         LEFT JOIN roles r ON r.id = ur.role_id
+        WHERE lower(u.email) = $1
+        GROUP BY u.id`,
+      [email],
+    )
+  ).rows[0] ?? null;
+
+class Refused extends Error {}
+
 const main = async () => {
-  log(APPLY ? '⚠ CHẠY THẬT: dữ liệu thử sẽ bị xoá.' : 'Chạy thử: không xoá gì (thêm --apply để xoá thật).');
+  const args = parseArgs(process.argv.slice(2));
+  APPLY = args.apply;
+  const dryHint = args.email ? `thêm --confirm để xoá thật ${args.email}` : 'thêm --apply để xoá thật';
+  log(APPLY ? '⚠ CHẠY THẬT: dữ liệu thử sẽ bị xoá.' : `Chạy thử: không xoá gì (${dryHint}).`);
   const seeded = seedCodes();
 
   const users = shopDb('USER_ACCESS');
   await users.connect();
-  // Chỉ tài khoản CHỈ có role CUSTOMER: tài khoản ADMIN/STAFF không bao giờ bị chọn.
-  const candidates = (
-    await users.query(
-      `SELECT u.id, u.keycloak_user_id, u.customer_code, u.email
-         FROM users u
-        WHERE u.email LIKE '%@example.test'
-          AND (u.customer_code IS NULL OR u.customer_code > $1)
-          AND NOT EXISTS (SELECT 1 FROM user_roles ur JOIN roles r ON r.id = ur.role_id
-                           WHERE ur.user_id = u.id AND r.name <> 'CUSTOMER')
-        ORDER BY u.customer_code NULLS LAST`,
-      [SEED_CODE_MAX],
-    )
-  ).rows
-    .filter((user) => !seeded.has(user.customer_code))
-    .filter((user) => !ONLY_EMAIL || user.email.toLowerCase() === ONLY_EMAIL);
-  if (ONLY_EMAIL) log(`Chỉ dọn tài khoản ${ONLY_EMAIL}`);
+  let candidates;
+  if (args.email) {
+    // Một tài khoản chỉ định (khách demo có thể là email thật): bỏ điều kiện @example.test, giữ mọi điều kiện bảo vệ.
+    const user = await findByEmail(users, args.email);
+    if (!user) {
+      await users.end();
+      log(`Không có tài khoản nào với email ${args.email}. Không có gì để dọn.`);
+      return;
+    }
+    const reason = refusalReason({ roles: user.roles, customerCode: user.customer_code }, seeded);
+    if (reason) {
+      await users.end();
+      throw new Refused(`Từ chối dọn ${args.email}: ${reason}.`);
+    }
+    candidates = [user];
+  } else {
+    // Chỉ tài khoản CHỈ có role CUSTOMER: tài khoản ADMIN/STAFF không bao giờ bị chọn.
+    candidates = (
+      await users.query(
+        `SELECT u.id, u.keycloak_user_id, u.customer_code, u.email
+           FROM users u
+          WHERE u.email LIKE '%@example.test'
+            AND (u.customer_code IS NULL OR u.customer_code > $1)
+            AND NOT EXISTS (SELECT 1 FROM user_roles ur JOIN roles r ON r.id = ur.role_id
+                             WHERE ur.user_id = u.id AND r.name <> 'CUSTOMER')
+          ORDER BY u.customer_code NULLS LAST`,
+        [SEED_CODE_MAX],
+      )
+    ).rows.filter((user) => !seeded.has(user.customer_code));
+  }
   const codes = candidates.map((user) => user.customer_code).filter(Boolean);
-  log(`Tài khoản thử: ${candidates.length} (${codes[0] ?? '-'} … ${codes.at(-1) ?? '-'})`);
+  const withoutCode = candidates.length - codes.length;
+  log(
+    `Tài khoản ${args.email ? 'chỉ định' : 'thử'}: ${candidates.length}` +
+      (withoutCode ? ` (${withoutCode} tài khoản chưa có mã khách)` : ''),
+  );
+  if (codes.length) log(`  mã khách: ${codes.join(', ')}`);
   if (!candidates.length) {
     await users.end();
     log('Không có gì để dọn.');
@@ -181,7 +278,7 @@ const main = async () => {
       'print(sum(forget_customer(c) for c in json.loads(sys.argv[1])))',
     ].join('\n');
     // Mã khách chỉ gồm chữ và số (KH0468) nên bọc nháy đơn là đủ cho shell bên máy chủ.
-    const quote = (value) => `'${value.replace(/'/g, `'\''`)}'`;
+    const quote = (value) => `'${value.replace(/'/g, `'\\''`)}'`;
     const result = SSH_HOST
       ? spawnSync(
           'ssh',
@@ -388,14 +485,23 @@ const main = async () => {
   });
   await users.end();
 
+  const again = args.email ? `--email ${args.email} --confirm` : '--apply';
   log(
     APPLY
-      ? '\n✓ Đã dọn xong. Điểm đánh giá và tồn kho bên chatbot cập nhật khi chạy: npx nx run ai-bridge:resync-products'
-      : '\nChạy thử xong (đã ROLLBACK mọi thay đổi). Xoá thật: node tools/dev/cleanup-test-data.mjs --apply',
+      ? '\n✓ Đã dọn xong. Tồn kho biến thể đã đổi: tính lại giá sản phẩm rồi đồng bộ sang chatbot (điểm đánh giá, tồn kho):\n' +
+          '  node tools/seed/variants-sellable.js --prices-only\n' +
+          '  npx nx run ai-bridge:resync-products\n' +
+          '  (máy chủ: tools/deploy/cleanup-prod.sh tự chạy hai bước này)'
+      : `\nChạy thử xong (đã ROLLBACK mọi thay đổi). Xoá thật: thêm ${again}`,
   );
 };
 
-main().catch((error) => {
-  console.error(`✗ ${error.message}`);
-  process.exit(1);
-});
+// Chỉ chạy khi được gọi trực tiếp (file test import các hàm thuần). So không phân biệt hoa thường: Windows viết ký tự ổ đĩa
+// khi hoa khi thường.
+const invoked = process.argv[1] ? pathToFileURL(resolve(process.argv[1])).href.toLowerCase() : '';
+if (invoked === import.meta.url.toLowerCase()) {
+  main().catch((error) => {
+    console.error(`✗ ${error.message}`);
+    process.exit(error instanceof Refused ? 2 : 1);
+  });
+}
