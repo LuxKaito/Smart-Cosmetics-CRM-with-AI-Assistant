@@ -6,7 +6,7 @@ import { classifyError, describeError } from '../utils/retry-policy.util';
 import { KgPushSummary, KgRefreshService } from './kg-refresh.service';
 import { StoreGateway } from './store.gateway';
 
-/** Cỡ trang khi đọc từ user-access, catalog; cũng là cỡ lô gửi cập nhật đồ thị của lệnh resync-products. */
+/** Cỡ trang khi đọc từ user-access, catalog. Lô gửi cập nhật đồ thị theo KG_FLUSH_SIZE (KgRefreshService). */
 export const REPLAY_PAGE_SIZE = 200;
 
 export interface ReplayStats {
@@ -94,7 +94,7 @@ export class StoreReplayService {
     this.logger.log(`Đồng bộ lại sản phẩm: ${JSON.stringify(stats)}`);
 
     // Mọi mã đã ghi (kể cả không đổi) đều gửi qua đường cập nhật đồ thị: link, giá, tồn trong Neo4j có thể còn cũ.
-    const graph = await this.kgRefresh.pushCodes(codes, REPLAY_PAGE_SIZE);
+    const graph = await this.kgRefresh.pushCodes(codes);
     this.logger.log(
       `Cập nhật đồ thị: gửi ${graph.pushed}/${codes.length} mã, ${graph.updated} cập nhật, ${graph.deactivated} ngừng bán, ` +
         `${graph.missing.length} không có` +

@@ -116,7 +116,7 @@ describe('StoreReplayService.resyncProducts', () => {
         product_url: 'http://localhost:3000/products/SP000002',
       }),
     );
-    expect(kg.pushCodes).toHaveBeenCalledWith(['SP000001', 'SP000002', 'SP000003'], 200);
+    expect(kg.pushCodes).toHaveBeenCalledWith(['SP000001', 'SP000002', 'SP000003']);
     expect(stats).toMatchObject({ total: 3, updated: 2, unchanged: 1, graph: { pushed: 3 } });
   });
 });
