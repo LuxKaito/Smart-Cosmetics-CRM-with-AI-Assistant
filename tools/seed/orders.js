@@ -1,6 +1,7 @@
 /**
  * Nạp 1429 đơn hàng lịch sử từ `${SEED_DIR}/orders.json` của smart-cosmetics-chatbot vào order_db, để backend và chatbot có cùng dữ liệu:
- *   - GIỮ NGUYÊN mã đơn DH000001…DH001429, mã khách KH…, mã SP…, số tiền, ngày đặt;
+ *   - GIỮ NGUYÊN mã đơn DH000001…DH001429, mã khách KH…, mã SP…, số tiền, ngày đặt (tools/seed/order-dates-shift.js
+ *     dời ngày các đơn này tới sát hiện tại cho trang Tổng quan; chatbot vẫn giữ ngày gốc);
  *   - trạng thái và phương thức đổi theo bảng của bản hướng dẫn chung (Hoàn thành = DELIVERED, Ví MoMo = MOMO…);
  *   - mỗi đơn có order_items, một bản ghi payments và một dòng order_status_history;
  *   - đẩy sequence order_code_seq lên sau mã lớn nhất (chỉ tiến, không lùi), nên đơn mới nhận mã từ DH001430.
