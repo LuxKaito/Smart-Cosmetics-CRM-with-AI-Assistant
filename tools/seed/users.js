@@ -2,24 +2,26 @@
  * Nạp dữ liệu ban đầu cho user_access_db và Keycloak:
  *   - vai trò, quyền và bảng role_permissions;
  *   - một quản trị viên (SEED_ADMIN_EMAIL / SEED_ADMIN_PASSWORD) và một nhân viên (SEED_STAFF_EMAIL / SEED_STAFF_PASSWORD);
- *   - 400 khách hàng từ `${SEED_DIR}/customers.json` của smart-cosmetics-chatbot, GIỮ NGUYÊN mã KH0001…KH0400 để hai hệ thống dùng
- *     chung mã khách; tài khoản Keycloak của họ có mật khẩu SEED_CUSTOMER_PASSWORD và email đã xác thực;
- *   - đẩy sequence customer_code_seq lên sau mã lớn nhất, nên khách đăng ký mới nhận mã từ KH0401.
+ *   - khách mẫu của bộ dữ liệu (tools/seed/seed-data.js, bảng `shop/customers`: 400 khách ở bộ đầy đủ, vài khách ở bộ
+ *     dữ liệu thử), GIỮ NGUYÊN mã KH… để cửa hàng và chatbot dùng chung mã khách; tài khoản Keycloak của họ có mật khẩu
+ *     SEED_CUSTOMER_PASSWORD và email đã xác thực (bộ dữ liệu không chứa mật khẩu);
+ *   - đẩy sequence customer_code_seq lên sau mã lớn nhất và không dưới KH0400 (dải KH0001–KH0400 dành cho khách mẫu),
+ *     nên khách đăng ký mới nhận mã từ KH0401.
  *
- * Chạy:  npx nx run user-access:seed
- * hoặc:  node tools/seed/users.js [thư mục chứa customers.json]
+ * Chạy:  npx nx run user-access:seed -- --sample | --full      (hoặc node tools/seed/users.js --sample)
  *
  * Yêu cầu: PostgreSQL và Keycloak đang chạy, realm đã được import, dịch vụ user-access đã khởi động ít nhất một lần
- * (để tạo bảng). Chạy lại nhiều lần không sinh dữ liệu trùng. Script ghi thẳng vào database và Keycloak, KHÔNG phát sự
- * kiện Kafka (chatbot đã có sẵn các khách hàng này). Script không in mật khẩu hay dữ liệu cá nhân của khách.
+ * (để tạo bảng). Chạy lại nhiều lần không sinh dữ liệu trùng (khách đã có theo email thì cập nhật mã, họ tên, điện thoại).
+ * created_at và updated_at của khách mới là ngày tham gia (tác vụ phát lại hằng đêm không coi họ là "vừa đổi"). Script
+ * ghi thẳng vào database và Keycloak, KHÔNG phát sự kiện Kafka (chatbot nạp cùng bộ dữ liệu). Script không in mật khẩu
+ * hay dữ liệu cá nhân của khách.
  */
-const fs = require('node:fs');
-const path = require('node:path');
 const { Client } = require('pg');
+const { datasetChoice, describe, ensureDataset, loadEnv, readTable } = require('./seed-data');
 
-const ROOT = path.resolve(__dirname, '..', '..');
-const DEFAULT_SEED_DIR = path.resolve(ROOT, '..', 'smart-cosmetics-chatbot', 'data', 'seed');
 const CUSTOMER_CODE_SEQUENCE = 'customer_code_seq';
+/** Dải mã KH0001–KH0400 dành cho khách mẫu (bộ dữ liệu thử hay đầy đủ): khách đăng ký mới luôn nhận mã sau dải này. */
+const LAST_SEED_CUSTOMER = 400;
 const KEYCLOAK_CONCURRENCY = 8;
 const DB_CHUNK = 100;
 
@@ -83,21 +85,21 @@ const customerCodeNumber = (code) => {
   return match ? Number(match[1]) : null;
 };
 
-/** Ngày tham gia trong file chatbot (YYYY-MM-DD hoặc ISO) → Date; không đọc được thì null để database dùng thời điểm hiện tại. */
+/** Thời điểm (chuỗi PostgreSQL hoặc ISO) -> Date; không đọc được thì null để database dùng thời điểm hiện tại. */
 const toDate = (value) => {
   const text = cleanText(value);
   if (!text) return null;
-  const date = new Date(text);
+  const date = new Date(text.replace(/^(\d{4}-\d{2}-\d{2}) /, '$1T').replace(/([+-]\d{2})$/, '$1:00'));
   return Number.isNaN(date.getTime()) ? null : date;
 };
 
-/** Một dòng của customers.json → dữ liệu ghi vào bảng users. Ném lỗi (chỉ nêu mã KH) khi thiếu trường bắt buộc. */
+/** Một khách của bộ dữ liệu -> dữ liệu ghi vào bảng users. Ném lỗi (chỉ nêu mã KH) khi thiếu trường bắt buộc. */
 const toSeedCustomer = (row) => {
-  const customerCode = cleanText(row && row.customer_id);
+  const customerCode = cleanText(row && row.customer_code);
   if (customerCodeNumber(customerCode) === null) throw new Error(`Mã khách hàng không hợp lệ: ${customerCode}`);
   const email = cleanText(row.email);
   if (!email || !/^\S+@\S+\.\S+$/.test(email)) throw new Error(`Khách ${customerCode} thiếu email hợp lệ`);
-  const name = cleanText(row.full_name);
+  const name = cleanText(row.name);
   if (!name) throw new Error(`Khách ${customerCode} thiếu họ tên`);
   const phone = cleanText(row.phone);
   return {
@@ -105,13 +107,14 @@ const toSeedCustomer = (row) => {
     email: email.toLowerCase(),
     name: name.slice(0, 120),
     phone: phone ? phone.slice(0, 32) : null,
-    createdAt: toDate(row.joined_at),
+    createdAt: toDate(row.created_at),
+    addresses: Array.isArray(row.addresses) ? row.addresses : [],
   };
 };
 
 /** Đổi cả file và kiểm trùng mã, trùng email (hai ràng buộc duy nhất của bảng users). */
 const toSeedCustomers = (rows) => {
-  if (!Array.isArray(rows)) throw new Error('customers.json phải là một mảng');
+  if (!Array.isArray(rows)) throw new Error('Danh sách khách phải là một mảng');
   const customers = rows.map(toSeedCustomer);
   const codes = new Set();
   const emails = new Set();
@@ -149,16 +152,6 @@ const mapWithConcurrency = async (items, limit, worker) => {
 };
 
 // ---------- môi trường ----------
-
-/** Nx tự nạp .env khi chạy target; khi gọi thẳng bằng node thì tự đọc, không ghi đè biến đã có. */
-const loadEnv = () => {
-  const envFile = path.resolve(ROOT, '.env');
-  if (!fs.existsSync(envFile)) return;
-  for (const line of fs.readFileSync(envFile, 'utf8').split(/\r?\n/)) {
-    const match = /^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)\s*$/.exec(line);
-    if (match && process.env[match[1]] === undefined) process.env[match[1]] = match[2].replace(/^["']|["']$/g, '');
-  }
-};
 
 const required = (name) => {
   const value = process.env[name];
@@ -332,13 +325,17 @@ const upsertCustomers = async (db, customers) => {
     });
     await db.query(
       // updated_at lấy theo ngày tham gia chứ không phải lúc nạp: tác vụ phát lại hằng đêm của user-access chỉ phát bản ghi
-      // vừa thay đổi, không được coi 400 khách của bộ dữ liệu là "vừa thay đổi" (chatbot đã có sẵn họ).
+      // vừa thay đổi, không được coi 400 khách của bộ dữ liệu là "vừa thay đổi" (chatbot nạp cùng bộ dữ liệu).
       `INSERT INTO users (keycloak_user_id, customer_code, email, name, phone, is_blocked, email_verified, created_at, updated_at)
        VALUES ${values.join(', ')}
        ON CONFLICT (email) DO UPDATE SET
          keycloak_user_id = EXCLUDED.keycloak_user_id,
          customer_code = EXCLUDED.customer_code,
-         email_verified = true`,
+         name = EXCLUDED.name,
+         phone = EXCLUDED.phone,
+         email_verified = true
+       WHERE (users.keycloak_user_id, users.customer_code, users.name, users.phone, users.email_verified)
+             IS DISTINCT FROM (EXCLUDED.keycloak_user_id, EXCLUDED.customer_code, EXCLUDED.name, EXCLUDED.phone, true)`,
       params,
     );
   }
@@ -349,15 +346,32 @@ const upsertCustomers = async (db, customers) => {
      ON CONFLICT DO NOTHING`,
     [customers.map((c) => c.customerCode)],
   );
+  // Địa chỉ giao hàng của bộ dữ liệu: chỉ thêm cho khách chưa có địa chỉ nào (không đụng địa chỉ khách tự sửa).
+  const addresses = customers.flatMap((c) =>
+    c.addresses.map((address) => ({ ...address, customer_code: c.customerCode })),
+  );
+  if (addresses.length > 0) {
+    await db.query(
+      `INSERT INTO shipping_addresses (user_id, label, full_name, phone, province, district, ward, address_line, is_default,
+         created_at, updated_at)
+       SELECT u.id, a.label, a.full_name, a.phone, a.province, a.district, a.ward, a.address_line, a.is_default,
+              u.created_at, u.created_at
+         FROM jsonb_to_recordset($1::jsonb) AS a(customer_code varchar, label varchar, full_name varchar, phone varchar,
+              province varchar, district varchar, ward varchar, address_line varchar, is_default boolean)
+         JOIN users u ON u.customer_code = a.customer_code
+        WHERE NOT EXISTS (SELECT 1 FROM shipping_addresses s WHERE s.user_id = u.id)`,
+      [JSON.stringify(addresses)],
+    );
+  }
 };
 
-/** Đẩy sequence lên sau mã lớn nhất đang có; trả mã kế tiếp sẽ được cấp. Không bao giờ kéo sequence lùi lại. */
+/** Đẩy sequence lên sau mã lớn nhất đang có (ít nhất sau dải khách mẫu); trả mã kế tiếp sẽ được cấp. Không kéo lùi. */
 const advanceSequence = async (db) => {
   await db.query(`CREATE SEQUENCE IF NOT EXISTS ${CUSTOMER_CODE_SEQUENCE} AS bigint START WITH 1`);
   const { rows } = await db.query(
     `SELECT COALESCE(MAX(substring(customer_code FROM 3)::bigint), 0) AS max_code FROM users WHERE customer_code ~ '^KH[0-9]+$'`,
   );
-  const maxCode = Number(rows[0].max_code);
+  const maxCode = Math.max(Number(rows[0].max_code), LAST_SEED_CUSTOMER);
   const current = await db.query(`SELECT last_value, is_called FROM ${CUSTOMER_CODE_SEQUENCE}`);
   const lastIssued = current.rows[0].is_called ? Number(current.rows[0].last_value) : 0;
   if (maxCode > lastIssued) await db.query(`SELECT setval('${CUSTOMER_CODE_SEQUENCE}', $1, true)`, [maxCode]);
@@ -377,10 +391,9 @@ const assignNewCodes = async (db, userIds) => {
 
 const main = async () => {
   loadEnv();
-  const seedDir = path.resolve(ROOT, process.argv[2] || process.env.SEED_DIR || DEFAULT_SEED_DIR);
-  const customersFile = path.join(seedDir, 'customers.json');
-  if (!fs.existsSync(customersFile)) throw new Error(`Không tìm thấy ${customersFile}`);
-  const customers = toSeedCustomers(JSON.parse(fs.readFileSync(customersFile, 'utf8')));
+  const dataset = await ensureDataset(datasetChoice(process.argv.slice(2)));
+  const customers = toSeedCustomers(readTable(dataset, 'shop/customers'));
+  console.log(`${describe(dataset)}: ${customers.length} khách mẫu`);
 
   const customerPassword = required('SEED_CUSTOMER_PASSWORD');
   const internalAccounts = [
@@ -416,7 +429,6 @@ const main = async () => {
         'Chưa có bảng users/roles. Hãy chạy dịch vụ user-access một lần (npx nx serve user-access) rồi chạy lại.',
       );
     }
-
     const keycloak = new KeycloakAdmin();
     await keycloak.accessToken();
 

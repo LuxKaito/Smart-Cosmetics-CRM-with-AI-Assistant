@@ -34,30 +34,37 @@ npm run docker:build:apps       # build image cho 10 ứng dụng
 npm run docker:start:apps       # chạy 10 ứng dụng
 ```
 
-Lần đầu (database trống), đợi các dịch vụ chạy xong (TypeORM tự tạo bảng) rồi nạp dữ liệu, cùng nguồn với chatbot (`SEED_DIR`):
+Lần đầu (database trống), đợi các dịch vụ chạy xong (TypeORM tự tạo bảng) rồi nạp dữ liệu. Lệnh nạp phải ghi rõ bộ dữ liệu nào, không tự đoán:
+
+| Bộ dữ liệu                                                                                            | Ở đâu                         | Có trong git | Nạp                   |
+| ----------------------------------------------------------------------------------------------------- | ----------------------------- | ------------ | --------------------- |
+| Bộ dữ liệu thử: 30 sản phẩm, 6 thương hiệu, 12 khách KH0001…KH0012, 24 đơn DH000001…DH000024, tự soạn | `tools/seed/sample-data/`     | Có           | `npm run seed:sample` |
+| Bộ dữ liệu đầy đủ: 2288 sản phẩm, 400 khách KH0001…KH0400, 1429 đơn DH000001…DH001429                 | `data/seed-data/<phiên bản>/` | Không        | `npm run seed:full`   |
+
+`seed:sample` / `seed:full` chạy lần lượt `user-access:seed` (vai trò, quyền, admin, nhân viên, khách kèm tài khoản Keycloak), `catalog:seed` (danh mục, thương hiệu, sản phẩm, biến thể, ảnh, tồn kho) và `order:seed` (đơn, lịch sử trạng thái, chuyển khoản). Chạy riêng từng lệnh: `npx nx run catalog:seed -- --sample` (hoặc `-- --full`). Chatbot nạp cùng bộ bằng `chatbot seed --sample` / `--full`.
+
+Nội dung và ảnh (cần BFF, media đang chạy; tệp crawl để trong `data/crawl/`, máy không có thì bỏ qua phần đó):
 
 ```sh
-npx nx run catalog:seed           # 2288 sản phẩm, mã SP000001…
-npx nx run user-access:seed       # vai trò, quyền, admin, nhân viên, 400 khách KH0001…KH0400 (kèm tài khoản Keycloak)
-npx nx run order:seed             # 1429 đơn lịch sử DH000001…DH001429 (phương thức, trạng thái giữ như dữ liệu chatbot)
-npx nx run order:seed-order-history-normalize -- --apply # một lần: đơn mẫu chỉ còn COD (60%) / SePay (40%), "Đã trả hàng" thành huỷ khi giao, đủ thanh toán, lịch sử trạng thái, chuyển khoản SePay (bỏ --apply để xem trước); xong npx nx run ai-bridge:resync-orders
-npx nx run catalog:seed-sales     # số đã bán (trước khi lên web + đơn) và điểm đánh giá
-npx nx run catalog:seed-content   # bài viết, banner
-npx nx run catalog:seed-content-images # chuyển ảnh banner, ảnh bìa bài viết (tệp ở tools/seed/data/content-images) lên kho ảnh (R2) qua API quản trị
-npx nx run catalog:seed-ui-images # ảnh trang trí giao diện (linh vật; tools/seed/data/ui-images) lên kho ảnh, ghi bảng tra src/lib/media/uiImages.json vào frontend (--dry-run, --force)
-npx nx run catalog:seed-flash-sale # đợt flash sale mẫu FS-DEMO: 12 sản phẩm, từ đầu giờ hiện tại tới +3 ngày (cần catalog đã chạy một lần để có bảng)
-npx nx run catalog:seed-slugs         # slug ngắn cho sản phẩm và danh mục (/products/{tên}, /collections/{danh-mục}); chạy một lần
-npx nx run catalog:seed-featured-categories # 8 ô "Danh mục nổi bật": tải icon lên kho ảnh rồi lưu vào Cài đặt (cần BFF, media đang chạy)
-npx nx run catalog:seed-home-banners # ảnh "LuxBerry có gì HOT?" (7 thẻ thương hiệu) và "Top bán chạy" (mỗi tab một ảnh, kèm ảnh điện thoại) thành banner quản trị qua API; ảnh đã có trên kho ảnh, chạy lại bỏ qua thẻ / tab đã có (-- --dry-run, -- --url <BFF>)
-npx nx run catalog:seed-description-html # mô tả đầy đủ dạng HTML (chữ xen ảnh, ảnh giữ link cdn hstatic.net) từ trang nguồn vào cột description_html; cache JSON ở tools/seed/.cache (--dry-run, --only=SP…, --limit=N, --refresh)
-npx nx run order:seed-order-image-backfill # một lần: bù ảnh cho dòng đơn cũ chưa có ảnh (ảnh của biến thể đã mua, không có thì ảnh đại diện); dòng đã có ảnh giữ nguyên; --dry-run in số dòng sẽ đổi. Trên máy chủ: xem đầu file tools/seed/order-image-backfill.js
-npx nx run catalog:seed-rebrand   # một lần cho database đã nạp trước đây: đổi "Lam Thảo Cosmetics" thành "LuxBerry Beauty" và bỏ hotline, địa chỉ chi nhánh, lời mời fanpage của cửa hàng nguồn trong chữ của sản phẩm (--dry-run); catalog:seed đã tự làm khi nạp. Mã đã đổi gộp vào tools/seed/.cache/rebranded-codes.txt, đồng bộ sang chatbot: docker exec -e AI_BRIDGE_ONLY_CODES="$(cat tools/seed/.cache/rebranded-codes.txt)" cosmetics-ai-bridge node main.js resync-products
-npx nx run catalog:seed-variants-backfill # một lần sau khi catalog, order bản bán theo biến thể đã khởi động: dòng flash sale, bản ghi giữ hàng, dòng giỏ cũ gắn biến thể mặc định; sản phẩm lệch tồn kho đưa tổng biến thể về đúng tồn kho sản phẩm (--dry-run)
-npx nx run catalog:seed-variants-sellable # một lần, TRƯỚC khi khởi động lại catalog: cột is_sellable + đánh dấu "không bán" (hàng tặng, tester, mã chưa giá, giá < 1.000đ; chỉ chạy một lần), gộp biến thể trùng tên, tạo chỉ mục UQ_product_variants_product_title, giá sản phẩm = biến thể bán được đầu tiên (--dry-run; --prices-only chỉ tính lại giá, chạy lại bao nhiêu lần cũng được); xong thì npx nx run ai-bridge:resync-products
-npx nx run catalog:seed-variant-labels # nhãn phân loại của sản phẩm (products.variant_label: "Dung tích", "Màu sắc", "Mùi hương"…) suy từ JSON nguồn trong tools/seed/.cache và tên biến thể; chỉ điền sản phẩm còn trống, chạy lại không đổi gì (--dry-run in số theo nhãn kèm ví dụ, --force tính lại cả nhãn quản trị đã chọn)
+npx nx run catalog:seed-content   # bài chính sách (tools/seed/assets/policy-*.md); bài viết, banner mẫu nếu có data/crawl/
+npx nx run catalog:seed-content-images # ảnh banner, ảnh bìa bài viết lên kho ảnh (R2) qua API quản trị
+npx nx run catalog:seed-ui-images # ảnh trang trí giao diện (linh vật; tools/seed/assets/ui-images) lên kho ảnh, ghi bảng tra src/lib/media/uiImages.json vào frontend (--dry-run, --force)
+npx nx run catalog:seed-featured-categories # 8 ô "Danh mục nổi bật": tải icon (data/crawl/category-icons) lên kho ảnh rồi lưu vào Cài đặt
+npx nx run catalog:seed-home-banners # ảnh "LuxBerry có gì HOT?" và "Top bán chạy" thành banner quản trị qua API (-- --dry-run, -- --url <BFF>)
+npx nx run catalog:seed-flash-sale # đợt flash sale mẫu FS-DEMO: 12 sản phẩm, từ đầu giờ hiện tại tới +3 ngày
 ```
 
-Các lệnh nạp chạy lại nhiều lần không sinh trùng và không phát sự kiện Kafka (chatbot đã có sẵn các dòng này).
+Các lệnh nạp chạy lại nhiều lần không sinh trùng ("có thì cập nhật, chưa có thì thêm") và không phát sự kiện Kafka. Chạy lại `catalog:seed` không ghi đè tồn kho, số đã bán, điểm đánh giá do hệ thống duy trì; `order:seed` giữ nguyên đơn đã có (`-- --overwrite` để ghi lại theo bộ dữ liệu). Ngày giờ của đơn mẫu là ngày tuyệt đối trong bộ dữ liệu; trước buổi demo dời tới sát hiện tại bằng `tools/seed/order-dates-shift.js` (mục "Công cụ và dữ liệu demo"). Không chạy lệnh nạp vào database đang có dữ liệu thật; triển khai (`deploy.sh`) không bao giờ tự nạp.
+
+### Bộ dữ liệu
+
+Hai bộ cùng định dạng: `manifest.json` (phiên bản, số dòng, sha256 từng tệp) và các bảng NDJSON (có thể gzip), `shop/` cho backend, `chatbot/` cho chatbot; các bảng nối nhau bằng mã (SP…, KH…, DH…, slug danh mục, tên thương hiệu).
+
+- Xem các bộ có trên máy: `npx nx run catalog:seed-data` (thêm `-- --sample` / `-- --full` để kiểm một bộ).
+- Bộ dữ liệu thử do `tools/seed/sample-data-build.js` sinh (`npx nx run catalog:sample-data`, ghi cả `sample-data/` của repo chatbot nằm cạnh; `-- --check` để so), không sửa tay.
+- Bộ đầy đủ chỉ để trên máy (cả thư mục `data/` bị gitignore vì có nội dung crawl của bên thứ ba). `--full` lấy phiên bản mới nhất, `--version vYYYY.MM.DD` chọn bản cũ hơn, `SEED_DATA_DIR` đổi thư mục. Máy không có thì `--full` báo lỗi, không chuyển sang bộ thử; máy mới thì chép thư mục phiên bản từ máy đang có.
+- Đổi dữ liệu đầy đủ: sửa trên trang quản trị ở máy local, rồi `npx nx run catalog:seed-data-export -- --version vYYYY.MM.DD` (xuất từ catalog_db, order_db, user_access_db và database chatbot thành phiên bản mới, kiểm mã khớp hai bên, không có mốc thời gian nào trong 26 giờ gần đây). Phiên bản cũ vẫn giữ. Lệnh xuất không phải bản sao lưu: dữ liệu thật thì sao lưu database (`pg_dump`).
+- Tệp crawl gốc (bài viết, ảnh banner, icon danh mục) để ở `data/crawl/`, không đưa lên git. Trong git chỉ có tệp tự soạn: `tools/seed/assets/` (`policy-*.md`, `ui-images/`) và bộ dữ liệu thử.
 
 Frontend: trong `Smart-Cosmetics-Frontend` chạy `docker compose up -d --build`, mở http://localhost:3000. Chatbot: trong `smart-cosmetics-chatbot` chạy `docker compose up -d` (API ở `localhost:8000` để thử trên máy; chatbot không có giao diện riêng).
 
@@ -81,7 +88,7 @@ Mỗi container có giới hạn RAM (khối `deploy.resources.limits` trong hai
 npm run docker:start:provider
 npx nx serve bff                 # hoặc: npm run dev (mọi ứng dụng)
 npx nx run-many -t build lint test --all
-node --test tools/seed/*.test.js
+npm run test:tools               # test của tools/seed, tools/demo, tools/deploy, tools/dev
 ```
 
 ## Đồng bộ dữ liệu sang chatbot
@@ -102,7 +109,6 @@ Cửa hàng là nguồn gốc của khách, sản phẩm, đơn; chatbot giữ b
 - **Quy tắc** (giờ nhận lịch, độ dài khung, đặt trước tối thiểu, đặt xa tối đa, số lịch đang chờ của một khách, danh sách dịch vụ) đọc từ Cài đặt. Mã lịch `LH-YYYYMMDD-NNN`; lịch cũ chép từ chatbot giữ mã `LB-…`.
 - **Đường vào** (đều qua BFF): khách đặt ở `/appointments/new` và xem, đổi, huỷ ở `/account/appointments` (REST `/api/v1/appointments/*`); nhân viên xem theo ngày và chốt "Đã đến" / "Không đến" ở `/admin/appointments` (quyền `appointment.manage`); chatbot gọi `/api/v1/internal/booking/*` bằng token khách (guard xác minh token, mã khách chỉ lấy từ token).
 - **Thư**: đặt / đổi / huỷ / nhắc ghi một dòng `notification_outbox` trong CÙNG transaction với lịch hẹn; relay của booking phát Kafka `appointment-notification` mỗi 5 giây (`BOOKING_OUTBOX_INTERVAL_MS`), chờ broker xác nhận rồi mới đánh `published`; `mail` gửi thư và chống gửi trùng theo khoá `appointment-notification:booking:<outboxId>`. Nhắc lịch: cron 15 phút (giờ Việt Nam) cho lịch bắt đầu trong 24 giờ tới và đặt / đổi giờ trước giờ hẹn hơn 24 giờ. Khách không có email thì không có thư.
-- **Chép lịch cũ của chatbot** (một lần, trước migration 0014 của chatbot bỏ bảng `appointments`): `node tools/dev/migrate-appointments.mjs` (chạy thử, ROLLBACK) rồi thêm `--apply`. Mã đã có trong booking_db thì bỏ qua, chạy lại không sinh trùng; script không gửi thư.
 
 ## Cài đặt cửa hàng
 
@@ -137,14 +143,14 @@ Trang `/forgot-password` → BFF `POST /api/v1/auth/forgot-password {email}` →
 `npm run data:cleanup-test` (chạy thử, in mã khách và số dòng) rồi `npm run data:cleanup-test -- --apply`: xoá tài khoản thử (`@example.test`, mã > KH0400, chỉ role CUSTOMER) và mọi dấu vết của chúng ở cửa hàng, chatbot, R2; trả lại tồn kho của đơn thử. Không đụng khách mẫu KH0001–KH0400, tài khoản ADMIN/STAFF.
 
 - Đúng một tài khoản (kể cả email thật, vd. khách demo): `npm run data:cleanup-test -- --email <địa chỉ>` (chạy thử) rồi thêm `--confirm` để xoá; vẫn từ chối (mã thoát 2) ADMIN/STAFF và khách mẫu.
-- Xoá thật xong thì tính lại giá sản phẩm (trả hàng về kho có thể đổi biến thể làm nguồn giá) và đồng bộ sang chatbot: `node tools/seed/variants-sellable.js --prices-only` rồi `npx nx run ai-bridge:resync-products`.
+- Xoá thật xong thì tính lại giá sản phẩm (trả hàng về kho có thể đổi biến thể làm nguồn giá) và đồng bộ sang chatbot: `node tools/seed/variant-prices.js` rồi `npx nx run ai-bridge:resync-products`.
 - Trên máy chủ: `bash tools/deploy/cleanup-prod.sh` với cùng tham số (tự mở đường hầm SSH và tự chạy hai bước trên), xem `docs/deploy-production.md`.
 
 ## Công cụ và dữ liệu demo
 
 - Kafka UI (chỉ đọc) + RedisInsight (khai sẵn Redis backend và chatbot): `bash tools/deploy/demo-tools.sh start --local` → http://localhost:8080, http://localhost:5540; xong thì `stop --local`. Bản trên máy chủ: bỏ `--local`, xem qua `tools/deploy/tunnel.sh`.
 - Khách demo đầy đủ dữ liệu (địa chỉ, yêu thích, voucher, 4 đơn ở các trạng thái, đánh giá, lịch tư vấn, chatbot) tạo qua API thật: `node tools/demo/seed-demo-customer.mjs prepare | register | fill`, xem `tools/demo/README.md`.
-- Số liệu demo (chạy thử trước, `--apply` mới ghi): `tools/seed/order-dates-shift.js` (dời đơn mẫu tới sát hiện tại, chạy trước mỗi buổi demo), `tools/demo/demo-order-history.js --email <địa chỉ>` (11 đơn lịch sử 3 tháng cho khách demo), `tools/seed/stock-restock.js` (tồn kho như cửa hàng đang bán), `tools/seed/order-history-normalize.js` (đơn mẫu chỉ COD / SePay); ngưỡng "Bán chạy" trong Cài đặt đặt 3.000. Trên máy chủ: `bash tools/deploy/demo-data.sh shift-dates | history --email <địa chỉ> | restock | normalize [--apply]` (hoặc `tools\deploy\lux demo-data …`), rồi `resync-orders` của ai-bridge; xem `docs/deploy-production.md`, mục "Khách demo".
+- Số liệu demo (chạy thử trước, `--apply` mới ghi): `tools/seed/order-dates-shift.js` (dời đơn mẫu tới sát hiện tại, chạy trước mỗi buổi demo), `tools/demo/demo-order-history.js --email <địa chỉ>` (11 đơn lịch sử 3 tháng cho khách demo); ngưỡng "Bán chạy" trong Cài đặt đặt 3.000. Trên máy chủ: `bash tools/deploy/demo-data.sh shift-dates | history --email <địa chỉ> [--apply]` (hoặc `tools\deploy\lux demo-data …`), rồi `resync-orders` của ai-bridge; xem `docs/deploy-production.md`, mục "Khách demo".
 
 ## Thử nhanh
 

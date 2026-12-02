@@ -23,12 +23,12 @@ test('parseArgs: --apply với --email, --confirm thiếu --email, thiếu đị
   assert.throws(() => parseArgs(['--force']), /Tham số không hợp lệ/);
 });
 
-test('refusalReason: từ chối ADMIN/STAFF, khách mẫu KH0001–KH0400, mã có trong file khách mẫu', () => {
+test('refusalReason: từ chối ADMIN/STAFF, khách mẫu KH0001–KH0400, mã có trong bộ dữ liệu mẫu', () => {
   assert.match(refusalReason({ roles: ['ADMIN'], customerCode: null }), /role ADMIN/);
   assert.match(refusalReason({ roles: ['CUSTOMER', 'STAFF'], customerCode: 'KH0500' }), /role STAFF/);
   assert.match(refusalReason({ roles: ['CUSTOMER'], customerCode: 'KH0001' }), /khách mẫu/);
   assert.match(refusalReason({ roles: ['CUSTOMER'], customerCode: 'KH0400' }), /khách mẫu/);
-  assert.match(refusalReason({ roles: ['CUSTOMER'], customerCode: 'KH0450' }, new Set(['KH0450'])), /file khách mẫu/);
+  assert.match(refusalReason({ roles: ['CUSTOMER'], customerCode: 'KH0450' }, new Set(['KH0450'])), /bộ dữ liệu mẫu/);
 });
 
 test('refusalReason: khách đăng ký sau khách mẫu (mã > KH0400, kể cả 5 chữ số) hoặc chưa có mã thì được xoá', () => {

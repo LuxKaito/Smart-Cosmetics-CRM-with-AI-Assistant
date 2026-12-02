@@ -1,8 +1,7 @@
 import { slugify } from '@common/utils/string.util';
 
-// Quy tắc slug của sản phẩm và danh mục (kế hoạch docs/superpowers/plans/2026-11-29-url-san-pham-danh-muc.md).
-// Dữ liệu nạp sẵn và lệnh chuyển slug (tools/seed/slug-rules.js) dùng đúng quy tắc này; sửa một bên thì sửa cả bên kia,
-// hai bộ test (catalog-slug.util.spec.ts và tools/seed/slugs.test.js) có cùng các ca mẫu.
+// Quy tắc slug của sản phẩm và danh mục.
+// Slug của sản phẩm và danh mục mẫu trong bộ dữ liệu (catalog:seed) đã được tính theo đúng quy tắc này.
 
 /** Cột `products.slug` dài 300; chừa chỗ cho hậu tố -2, -3… khi trùng. */
 export const MAX_PRODUCT_SLUG_LENGTH = 280;

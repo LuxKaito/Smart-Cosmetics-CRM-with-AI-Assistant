@@ -1,98 +1,65 @@
 // Chạy: node --test tools/seed
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const {
-  applyCategoryRules,
-  assignCodes,
-  buildCategoryTree,
-  importedStats,
-  variantStockBySource,
-} = require('./catalog-products');
+const { checkVariants, duplicateKey, imageRows, orderCategories } = require('./catalog-products');
 
-const row = (level3, level4) => ({
-  category_level_1: 'Sức Khỏe - Làm Đẹp',
-  category_level_2: 'Trang Điểm',
-  category_level_3: level3,
-  category_level_4: level4,
+test('duplicateKey: bỏ hoa thường, khoảng trắng, dấu câu; giữ dấu tiếng Việt', () => {
+  assert.equal(duplicateKey('EM15(Mã Mới)'), duplicateKey('EM15 (MÃ MỚI)'));
+  assert.equal(duplicateKey('1 Miếng (Random)'), duplicateKey('1 Miếng (random)'));
+  assert.notEqual(duplicateKey('Mã mới'), duplicateKey('Ma moi'));
 });
 
-test('assignCodes: bỏ dòng thiếu tên, bỏ trùng theo tên đã chuẩn hoá, đánh số theo thứ tự', () => {
-  const products = assignCodes([
-    { product_name_vn: '  Son  Kem ' },
-    { product_name_vn: null },
-    { product_name_vn: 'Son Kem' },
-    { product_name_vn: 'Phấn Mắt' },
-  ]);
-
+test('orderCategories: cha trước con (theo cấp), trong cùng cấp theo id; cha không có trong bộ dữ liệu thì báo lỗi', () => {
+  const categories = [
+    { id: 5, slug: 'son-kem', parent: 'son-moi', level: 3 },
+    { id: 2, slug: 'son-moi', parent: 'trang-diem', level: 2 },
+    { id: 1, slug: 'trang-diem', parent: null, level: 1 },
+    { id: 3, slug: 'cham-soc-da', parent: null, level: 1 },
+  ];
   assert.deepEqual(
-    products.map((product) => [product.code, product.product_name_vn]),
+    orderCategories(categories).map((category) => category.slug),
+    ['trang-diem', 'cham-soc-da', 'son-moi', 'son-kem'],
+  );
+  assert.throws(() => orderCategories([{ id: 1, slug: 'x', parent: 'khong-co', level: 2 }]), /không có danh mục cha/);
+});
+
+test('checkVariants: từ chối biến thể trùng tên trong cùng sản phẩm hoặc trỏ tới sản phẩm lạ', () => {
+  const codes = new Set(['SP000001', 'SP000002']);
+  checkVariants(
     [
-      ['SP000001', 'Son Kem'],
-      ['SP000002', 'Phấn Mắt'],
+      { id: 1, product: 'SP000001', title: '50ml' },
+      { id: 2, product: 'SP000002', title: '50ml' },
     ],
+    codes,
   );
-});
-
-test('buildCategoryTree: hai danh mục chỉ khác dấu vẫn là hai danh mục, slug khác nhau', () => {
-  const { categories, leafKeys } = buildCategoryTree([
-    row('Trang Điểm Mặt', 'Phấn Phủ'),
-    row('Trang Điểm Mắt', 'Phấn Mắt'),
-  ]);
-
-  const level3 = categories.filter((category) => category.level === 3);
-  assert.deepEqual(
-    level3.map((category) => category.name),
-    ['Trang Điểm Mặt', 'Trang Điểm Mắt'],
+  assert.throws(
+    () =>
+      checkVariants(
+        [
+          { id: 1, product: 'SP000001', title: 'EM15 (Mã Mới)' },
+          { id: 2, product: 'SP000001', title: 'em15(mã mới)' },
+        ],
+        codes,
+      ),
+    /trùng tên/,
   );
-  assert.equal(new Set(categories.map((category) => category.slug)).size, categories.length);
-
-  const leaf = (index) => categories.find((category) => category.key === leafKeys[index]);
-  assert.equal(leaf(0).name, 'Phấn Phủ');
-  assert.equal(leaf(1).name, 'Phấn Mắt');
-  assert.equal(categories.find((category) => category.key === leaf(1).parentKey).name, 'Trang Điểm Mắt');
+  assert.throws(() => checkVariants([{ id: 3, product: 'SP999999', title: 'x' }], codes), /không có sản phẩm/);
 });
 
-test('buildCategoryTree: cùng tên ở hai nhánh là hai danh mục; sản phẩm thiếu cấp dưới gắn vào cấp sâu nhất có tên', () => {
-  const { categories, leafKeys } = buildCategoryTree([
-    row('Trang Điểm Mặt', 'Chưa phân loại'),
-    row('Trang Điểm Môi', 'Chưa phân loại'),
-    row('Trang Điểm Môi', null),
+test('imageRows: một dòng mỗi ảnh, bỏ link trùng trong cùng sản phẩm, giữ thứ tự và ảnh chính', () => {
+  const rows = imageRows([
+    {
+      code: 'SP000001',
+      images: [
+        { url: 'https://x/1.png', public_id: null, sort_order: 0, is_primary: true },
+        { url: 'https://x/1.png', public_id: null, sort_order: 1, is_primary: false },
+        { url: 'https://x/2.png', sort_order: 2, is_primary: false },
+      ],
+    },
+    { code: 'SP000002', images: [] },
   ]);
-
-  assert.equal(categories.filter((category) => category.name === 'Chưa phân loại').length, 2);
-  assert.notEqual(leafKeys[0], leafKeys[1]);
-  assert.equal(categories.find((category) => category.key === leafKeys[2]).name, 'Trang Điểm Môi');
-});
-
-test('importedStats: số đã bán, điểm và số lượt đánh giá có từ trước; điểm sai hoặc không có lượt thì bỏ', () => {
-  assert.deepEqual(importedStats({ sold_count: '324,219', rating: 4.8, review_count: 29164 }), [324219, 4.8, 29164]);
-  assert.deepEqual(importedStats({ sold_count: null, rating: 4.5, review_count: 0 }), [0, 0, 0]);
-  assert.deepEqual(importedStats({ sold_count: 12, rating: 7, review_count: 3 }), [12, 0, 0]);
-  assert.deepEqual(importedStats({ sold_count: -5, rating: null, review_count: null }), [0, 0, 0]);
-});
-
-test('applyCategoryRules: mặt nạ đất sét / bùn trong "Mặt Nạ Rửa" chuyển sang "Mặt Nạ Đất Sét", mặt nạ rửa khác giữ nguyên', () => {
-  const rows = applyCategoryRules([
-    { product_name_vn: 'Mặt Nạ Đất Sét Trà Xanh Colorkey', category_level_4: 'Mặt Nạ Rửa' },
-    { product_name_vn: 'Mặt Nạ Bùn Kiềm Dầu Luvum Pore Reset Mud Mask', category_level_4: 'Mặt Nạ Rửa' },
-    { product_name_vn: 'Mặt Nạ Rửa Skinfood Mask Wash Off', category_level_4: 'Mặt Nạ Rửa' },
-    { product_name_vn: 'Sữa Rửa Mặt Đất Sét Kiehls', category_level_4: 'Sữa Rửa Mặt' },
+  assert.deepEqual(rows, [
+    { code: 'SP000001', url: 'https://x/1.png', public_id: null, sort_order: 0, is_primary: true },
+    { code: 'SP000001', url: 'https://x/2.png', public_id: null, sort_order: 2, is_primary: false },
   ]);
-  assert.deepEqual(
-    rows.map((row) => row.category_level_4),
-    ['Mặt Nạ Đất Sét', 'Mặt Nạ Đất Sét', 'Mặt Nạ Rửa', 'Sữa Rửa Mặt'],
-  );
-});
-
-test('variantStockBySource: tồn kho sản phẩm = tổng tồn kho các biến thể (số âm tính là 0); sản phẩm không có biến thể thì không có', () => {
-  const totals = variantStockBySource([
-    { source_product_id: 11, variant_title: '15ml', inventory_quantity: 4 },
-    { source_product_id: '11', variant_title: '50ml', inventory_quantity: '68' },
-    { source_product_id: 12, variant_title: 'Tester', inventory_quantity: -3 },
-    { source_product_id: 13, variant_title: '  ', inventory_quantity: 9 },
-  ]);
-  assert.equal(totals.get('11'), 72);
-  assert.equal(totals.get('12'), 0);
-  // Biến thể không có tên không được nạp nên không tính.
-  assert.equal(totals.has('13'), false);
 });

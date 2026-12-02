@@ -2,7 +2,7 @@
 // Keycloak, user-access, order, catalog (giữ hàng, đánh giá), booking (lịch hẹn, outbox thư lịch hẹn),
 // chatbot (khách, đơn, phân tích da, hội thoại, trí nhớ) và R2 (hoá đơn).
 //
-// Tài khoản thử = email đuôi `@example.test` VÀ (mã khách > KH0400 hoặc không có mã) VÀ không có trong file khách mẫu
+// Tài khoản thử = email đuôi `@example.test` VÀ (mã khách > KH0400 hoặc không có mã) VÀ không có trong bộ dữ liệu mẫu
 // VÀ chỉ có role CUSTOMER. Không bao giờ đụng: khách mẫu KH0001–KH0400, tài khoản ADMIN/STAFF; tài khoản email thật chỉ khi
 // được chỉ định đúng email bằng --email … --confirm (khách demo).
 //
@@ -11,11 +11,11 @@
 //        node tools/dev/cleanup-test-data.mjs --email <địa chỉ>           (chạy thử cho ĐÚNG một tài khoản, kể cả email thật,
 //                                                                          vd. khách demo ten+khach@gmail.com)
 //        node tools/dev/cleanup-test-data.mjs --email <địa chỉ> --confirm (xoá thật tài khoản đó)
-// Chế độ --email vẫn từ chối (mã thoát 2) tài khoản có role khác CUSTOMER, mã ≤ KH0400 hoặc có trong file khách mẫu.
+// Chế độ --email vẫn từ chối (mã thoát 2) tài khoản có role khác CUSTOMER, mã ≤ KH0400 hoặc có trong bộ dữ liệu mẫu.
 //
 // Hàng của đơn thử được trả lại kho: đang giữ → trả như huỷ đơn; đã giao → cộng lại tồn, trừ số đã bán (hàng thử, không bán thật).
 // Tồn kho biến thể đổi nhưng giá cấp sản phẩm (theo biến thể còn hàng đầu tiên) KHÔNG được tính lại ở đây: xoá thật xong
-// chạy `node tools/seed/variants-sellable.js --prices-only` rồi `npx nx run ai-bridge:resync-products` (script in lại lệnh).
+// chạy `node tools/seed/variant-prices.js` rồi `npx nx run ai-bridge:resync-products` (script in lại lệnh).
 // Thứ tự xoá: chatbot → booking → catalog → order → R2 → Keycloak → user-access. User-access xoá sau cùng nên chạy lại sau lỗi giữa chừng
 // vẫn tìm được đúng các tài khoản còn sót. Không in giá trị bí mật.
 //
@@ -25,6 +25,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { createRequire } from 'node:module';
 import pg from 'pg';
 
 const ROOT = resolve(import.meta.dirname, '..', '..');
@@ -68,7 +69,7 @@ const codeNumber = (code) => {
 
 /**
  * Lý do KHÔNG được xoá một tài khoản ở chế độ --email (null = được xoá): có role khác CUSTOMER, mã ≤ KH0400, hoặc mã có
- * trong file khách mẫu.
+ * trong bộ dữ liệu mẫu.
  */
 export const refusalReason = ({ roles = [], customerCode = null }, seeded = new Set()) => {
   const others = roles.filter((role) => role !== 'CUSTOMER');
@@ -77,7 +78,7 @@ export const refusalReason = ({ roles = [], customerCode = null }, seeded = new 
   if (number !== null && number <= codeNumber(SEED_CODE_MAX)) {
     return `${customerCode} là khách mẫu (KH0001–${SEED_CODE_MAX})`;
   }
-  if (customerCode && seeded.has(customerCode)) return `${customerCode} có trong file khách mẫu`;
+  if (customerCode && seeded.has(customerCode)) return `${customerCode} có trong bộ dữ liệu mẫu`;
   return null;
 };
 
@@ -132,11 +133,14 @@ const count = async (client, sql, params) => (await client.query(sql, params)).r
 const tableExists = async (client, table) =>
   (await client.query(`SELECT to_regclass($1) IS NOT NULL AS ok`, [`public.${table}`])).rows[0].ok;
 
-const seedCodes = () => {
-  const dir = env.SEED_DIR ? resolve(ROOT, env.SEED_DIR) : resolve(CHATBOT_DIR, 'data/seed');
-  const file = resolve(dir, 'customers.json');
-  if (!existsSync(file)) throw new Error(`Không thấy file khách mẫu ${file} (đặt SEED_DIR trong .env).`);
-  return new Set(JSON.parse(readFileSync(file, 'utf8')).map((customer) => customer.customer_id));
+/** Mã khách mẫu của bộ dữ liệu thử và bộ đầy đủ mới nhất trên máy (nếu có) (tools/seed/seed-data.js). */
+const seedCodes = async () => {
+  const { ensureDataset, fullVersions, readTable } = createRequire(import.meta.url)('../seed/seed-data.js');
+  const choices = [{ kind: 'sample' }, ...(fullVersions().length ? [{ kind: 'full' }] : [])];
+  const codes = new Set();
+  for (const choice of choices)
+    for (const customer of readTable(await ensureDataset(choice), 'shop/customers')) codes.add(customer.customer_code);
+  return codes;
 };
 
 /** Tài khoản đúng email (không phân biệt hoa thường) kèm danh sách role, hoặc null. */
@@ -161,7 +165,7 @@ const main = async () => {
   APPLY = args.apply;
   const dryHint = args.email ? `thêm --confirm để xoá thật ${args.email}` : 'thêm --apply để xoá thật';
   log(APPLY ? '⚠ CHẠY THẬT: dữ liệu thử sẽ bị xoá.' : `Chạy thử: không xoá gì (${dryHint}).`);
-  const seeded = seedCodes();
+  const seeded = await seedCodes();
 
   const users = shopDb('USER_ACCESS');
   await users.connect();
@@ -489,7 +493,7 @@ const main = async () => {
   log(
     APPLY
       ? '\n✓ Đã dọn xong. Tồn kho biến thể đã đổi: tính lại giá sản phẩm rồi đồng bộ sang chatbot (điểm đánh giá, tồn kho):\n' +
-          '  node tools/seed/variants-sellable.js --prices-only\n' +
+          '  node tools/seed/variant-prices.js\n' +
           '  npx nx run ai-bridge:resync-products\n' +
           '  (máy chủ: tools/deploy/cleanup-prod.sh tự chạy hai bước này)'
       : `\nChạy thử xong (đã ROLLBACK mọi thay đổi). Xoá thật: thêm ${again}`,

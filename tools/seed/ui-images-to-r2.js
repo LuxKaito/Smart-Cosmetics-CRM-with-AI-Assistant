@@ -1,6 +1,6 @@
 /**
  * Ảnh trang trí giao diện của frontend (linh vật...) không còn nằm trong `public/` của frontend:
- * script này tải chúng từ tools/seed/data/ui-images lên kho ảnh (R2, qua POST /media/upload) rồi ghi bảng tra
+ * script này tải chúng từ tools/seed/assets/ui-images lên kho ảnh (R2, qua POST /media/upload) rồi ghi bảng tra
  * `src/lib/media/uiImages.json` vào frontend. Bảng tra ánh xạ đường dẫn cũ trong public (`/mascots/flash-sale-cat.png`)
  * sang mã tệp trên kho ảnh (`content/ui-flash-sale-cat-<chuỗi>.png`, tính từ route /files của BFF), không ghi địa chỉ
  * máy chủ: frontend tự ghép với NEXT_PUBLIC_API_URL (`uiImage()` trong src/lib/media/uiImage.ts).
@@ -21,7 +21,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const ROOT = path.resolve(__dirname, '..', '..');
-const SOURCE_DIR = path.join(__dirname, 'data', 'ui-images');
+const SOURCE_DIR = path.join(__dirname, 'assets', 'ui-images');
 /** Bảng tra trong repo frontend. */
 const MANIFEST_FILE = path.join('src', 'lib', 'media', 'uiImages.json');
 const MIME = {

@@ -1,0 +1,60 @@
+{
+  "version": "sample-2026.12.02",
+  "createdAt": "2026-12-02T00:00:00.000Z",
+  "sample": true,
+  "part": "shop",
+  "counts": {
+    "skin_types": 5,
+    "brands": 6,
+    "categories": 35,
+    "products": 30,
+    "product_variants": 44,
+    "customers": 12,
+    "orders": 24
+  },
+  "schemaNote": "Bộ dữ liệu THỬ, tự soạn (tools/seed/sample-data-build.js), cùng định dạng với bộ dữ liệu đầy đủ (tools/seed/seed-data-export.js): mỗi dòng NDJSON một bản ghi, tham chiếu nhau bằng khoá nghiệp vụ. {{STAFF_ID}} / {{STAFF_EMAIL}} = nhân viên (role STAFF) đầu tiên của database đích. Ảnh sản phẩm là SVG (data URI).",
+  "files": [
+    {
+      "path": "shop/skin_types.ndjson",
+      "bytes": 196,
+      "sha256": "ba379a1d4fe06f5ccab92ec563c6d665e203965ecb794a9c0dbb9b1c78af0a06",
+      "rows": 5
+    },
+    {
+      "path": "shop/brands.ndjson",
+      "bytes": 550,
+      "sha256": "cf99f4bd5360567d1aa72366e9c07597248ab4d807ce65be4f19fcfabc13a344",
+      "rows": 6
+    },
+    {
+      "path": "shop/categories.ndjson",
+      "bytes": 4560,
+      "sha256": "538da8b9adc70026c7d8e1a3fc865ed0fb4e55b35072ccc9ec278465b0b9bf06",
+      "rows": 35
+    },
+    {
+      "path": "shop/products.ndjson",
+      "bytes": 78194,
+      "sha256": "b6fcc35d3a75a5038a8ef9e2e251ce00ac051f3bfd32f3bc14a7f3cbc13a66f7",
+      "rows": 30
+    },
+    {
+      "path": "shop/product_variants.ndjson",
+      "bytes": 7239,
+      "sha256": "53d52d9bf6ae7953beb48e73f25be3187fd8345f4bafb017a13b215a34528afc",
+      "rows": 44
+    },
+    {
+      "path": "shop/customers.ndjson",
+      "bytes": 4936,
+      "sha256": "ef76156f849b1e5609cf77ce46b4d7a34e285cd60a41e9d7e647dcfc68171754",
+      "rows": 12
+    },
+    {
+      "path": "shop/orders.ndjson",
+      "bytes": 108673,
+      "sha256": "0c7a595890ec05added0f19a7343d135d7c2082a18ee98e834ce5246199e9b3e",
+      "rows": 24
+    }
+  ]
+}

@@ -10,15 +10,17 @@ const {
   toSeedCustomers,
 } = require('./users');
 
+// Một khách của bộ dữ liệu (shop/customers.ndjson.gz); dữ liệu giả.
 const row = (overrides = {}) => ({
-  customer_id: 'KH0001',
-  full_name: '  Trần   Thị Lan ',
-  gender: 'Nữ',
-  phone: '0901234567',
+  customer_code: 'KH0001',
   email: 'Lan.Tran@Example.com',
-  address: 'Số 1 Trần Thái Tông',
-  city: 'Hà Nội',
-  joined_at: '2024-03-15',
+  name: '  Trần   Thị Lan ',
+  phone: '0901234567',
+  avatar_url: null,
+  is_blocked: false,
+  email_verified: true,
+  created_at: '2024-03-15 00:00:00+00',
+  addresses: [],
   ...overrides,
 });
 
@@ -36,38 +38,39 @@ test('toSeedCustomer giữ nguyên mã KH, chuẩn hoá email và họ tên', ()
   assert.equal(customer.email, 'lan.tran@example.com');
   assert.equal(customer.name, 'Trần Thị Lan');
   assert.equal(customer.phone, '0901234567');
-  assert.equal(customer.createdAt.toISOString().slice(0, 10), '2024-03-15');
+  assert.equal(customer.createdAt.toISOString(), '2024-03-15T00:00:00.000Z');
+  assert.deepEqual(customer.addresses, []);
 });
 
 test('toSeedCustomer: thiếu điện thoại hay ngày tham gia thì để null', () => {
-  const customer = toSeedCustomer(row({ phone: '  ', joined_at: 'không phải ngày' }));
+  const customer = toSeedCustomer(row({ phone: '  ', created_at: 'không phải ngày' }));
   assert.equal(customer.phone, null);
   assert.equal(customer.createdAt, null);
 });
 
 test('toSeedCustomer cắt họ tên và điện thoại theo độ dài cột', () => {
-  const customer = toSeedCustomer(row({ full_name: 'a'.repeat(200), phone: '0'.repeat(50) }));
+  const customer = toSeedCustomer(row({ name: 'a'.repeat(200), phone: '0'.repeat(50) }));
   assert.equal(customer.name.length, 120);
   assert.equal(customer.phone.length, 32);
 });
 
 test('toSeedCustomer báo lỗi chỉ nêu mã KH, không nêu dữ liệu cá nhân', () => {
-  assert.throws(() => toSeedCustomer(row({ customer_id: 'ABC' })), /Mã khách hàng không hợp lệ/);
+  assert.throws(() => toSeedCustomer(row({ customer_code: 'ABC' })), /Mã khách hàng không hợp lệ/);
   assert.throws(
     () => toSeedCustomer(row({ email: 'khong-phai-email' })),
     (error) => /KH0001/.test(error.message) && !/khong-phai-email/.test(error.message),
   );
-  assert.throws(() => toSeedCustomer(row({ full_name: ' ' })), /KH0001 thiếu họ tên/);
+  assert.throws(() => toSeedCustomer(row({ name: ' ' })), /KH0001 thiếu họ tên/);
 });
 
 test('toSeedCustomers từ chối trùng mã và trùng email', () => {
   assert.throws(() => toSeedCustomers([row(), row({ email: 'khac@example.com' })]), /Trùng mã khách hàng KH0001/);
   assert.throws(
-    () => toSeedCustomers([row(), row({ customer_id: 'KH0002', email: 'LAN.TRAN@example.com' })]),
+    () => toSeedCustomers([row(), row({ customer_code: 'KH0002', email: 'LAN.TRAN@example.com' })]),
     /KH0002 trùng email/,
   );
   assert.throws(() => toSeedCustomers({}), /phải là một mảng/);
-  assert.equal(toSeedCustomers([row(), row({ customer_id: 'KH0002', email: 'b@example.com' })]).length, 2);
+  assert.equal(toSeedCustomers([row(), row({ customer_code: 'KH0002', email: 'b@example.com' })]).length, 2);
 });
 
 test('maxCustomerCodeNumber: sequence phải đứng sau số này', () => {

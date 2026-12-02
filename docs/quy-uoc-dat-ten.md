@@ -95,7 +95,7 @@ docker compose -p vtk-second-brain start     # bật lại project kia
 ## 7. Script
 
 - npm script dạng `<nhóm>:<hành động>[:<đích>]`, ngăn bằng dấu hai chấm: `docker:start:everything`, `docker:db:ensure`, `data:cleanup-test`, `dev:lite`.
-- Script một lần trong `tools/dev/` viết kebab, mặc định chạy thử, ghi thật bằng `--apply`: `cleanup-test-data.mjs` (gọi qua `npm run data:cleanup-test`), `migrate-appointments.mjs` (chép lịch hẹn cũ của chatbot sang booking_db).
+- Script một lần trong `tools/dev/` viết kebab, mặc định chạy thử, ghi thật bằng `--apply`: `cleanup-test-data.mjs` (gọi qua `npm run data:cleanup-test`).
 - Target Nx viết kebab: `seed-content`, `replay-dead`.
 
 ## 8. Tên hiển thị

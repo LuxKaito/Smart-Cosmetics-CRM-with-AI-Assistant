@@ -70,7 +70,7 @@ export const TAKE_VARIANT_STOCK_SQL = `UPDATE product_variants
 
 /**
  * Trừ phần còn bán được của sản phẩm (= tổng các biến thể) và cộng phần đang giữ, cùng transaction với biến thể. Trừ
- * theo số lượng (không tính lại tổng) để một sản phẩm còn lệch số trước khi chạy variants-backfill không bị đẩy tồn lên.
+ * theo số lượng (không tính lại tổng) để một sản phẩm còn lệch số (tồn sản phẩm khác tổng biến thể) không bị đẩy tồn lên.
  */
 export const TAKE_PRODUCT_STOCK_SQL = `UPDATE products
     SET stock_quantity = stock_quantity - $1, reserved_quantity = reserved_quantity + $1, updated_at = now()

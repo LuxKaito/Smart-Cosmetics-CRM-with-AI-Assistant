@@ -19,10 +19,8 @@ từ chối.
 
 ## Lịch sử đơn 3 tháng và số liệu Tổng quan
 
-- `tools/seed/order-history-normalize.js [--apply]` (một lần, sau `order:seed`): đơn mẫu theo đúng chức năng hiện có, chỉ
-  COD (60%) và SePay (40%); "Đã trả hàng" (không có chức năng nào tạo ra) thành huỷ khi đang giao, đơn SePay của nhóm đó
-  ghi "Đã hoàn tiền"; thanh toán, payments, lịch sử trạng thái đủ từng bước, dòng chuyển khoản SePay như webhook thật.
-  Bản sao đơn bên chatbot cập nhật bằng `resync-orders` của ai-bridge.
+Đơn mẫu trong bộ dữ liệu (`order:seed`) đã theo đúng chức năng hiện có: chỉ COD và SePay, lịch sử trạng thái đủ từng
+bước, dòng chuyển khoản SePay như webhook thật; tồn kho phân loại như cửa hàng đang bán.
 
 - `demo-order-history.js --email <địa chỉ> [--apply]` (sau `fill`): thêm 11 đơn lịch sử cho khách demo, 2 đơn tháng cách
   đây 3 tháng, 3 đơn tháng kế, 6 đơn tháng trước (COD và chuyển khoản xen kẽ, một đơn COD khách huỷ, còn lại đã giao, đủ
@@ -30,15 +28,11 @@ từ chối.
   trừ kho, không đẩy sang chatbot. Đơn ghi chú `Dữ liệu demo · lịch sử N`; đã có thì không làm gì.
 - `tools/seed/order-dates-shift.js [--apply]` (`npx nx run order:seed-order-dates-shift`): dời 1.429 đơn mẫu cùng một số
   ngày để đơn mới nhất cách hiện tại hơn 26 giờ (ngoài cửa sổ phát lại sự kiện ban đêm). Chạy lại trước mỗi buổi demo.
-- `tools/seed/stock-restock.js [--apply]` (một lần, `--force` chạy lại): đặt lại tồn kho phân loại đang bán như cửa hàng
-  đang hoạt động (khoảng 4% hết, 8% sắp hết; phân loại đang đủ hàng giữ nguyên), tính lại tổng tồn và giá sản phẩm. Dữ
-  liệu nguồn có gần một nửa phân loại tồn 0. Chạy xong: `resync-products` của ai-bridge.
 - Ngưỡng "Bán chạy" (Cài đặt → Khách hàng & kho) đặt theo số đã bán nhập từ dữ liệu nguồn: 3.000 (khoảng 260 sản phẩm,
   11%); ngưỡng 10 mặc định làm gần như mọi sản phẩm thành bán chạy.
-- Máy chủ: `bash tools/deploy/demo-data.sh normalize [--apply]`, `bash tools/deploy/demo-data.sh shift-dates [--apply]`,
-  `bash tools/deploy/demo-data.sh restock [--apply]` và
+- Máy chủ: `bash tools/deploy/demo-data.sh shift-dates [--apply]` và
   `bash tools/deploy/demo-data.sh history --email <gmail> [--apply]` (chạy trong container bff qua SSH; PowerShell / cmd:
-  `tools\deploy\lux demo-data …`). Sau normalize / shift-dates / history, ghi lại bản sao đơn của chatbot:
+  `tools\deploy\lux demo-data …`). Sau shift-dates / history, ghi lại bản sao đơn của chatbot:
   `ssh luxberry 'docker exec cosmetics-ai-bridge node main.js resync-orders'`.
 - Không có `--apply` thì chỉ in kế hoạch.
 

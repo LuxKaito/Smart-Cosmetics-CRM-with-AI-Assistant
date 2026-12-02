@@ -31,8 +31,8 @@ export class StockReservation extends BaseEntity {
   product: Product;
 
   /**
-   * Biến thể đã giữ. null ở bản ghi cũ (trước khi giữ hàng theo biến thể, cho tới khi chạy variants-backfill): trả hàng
-   * cộng vào biến thể mặc định (biến thể đầu tiên theo id).
+   * Biến thể đã giữ. null ở bản ghi cũ (trước khi giữ hàng theo biến thể): trả hàng cộng vào biến thể mặc định (biến thể
+   * đầu tiên theo id).
    */
   @Column({ type: 'bigint', nullable: true })
   variantId: string | null;

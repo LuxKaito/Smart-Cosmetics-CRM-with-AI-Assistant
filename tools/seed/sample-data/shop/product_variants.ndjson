@@ -1,0 +1,44 @@
+{"id":1,"product":"SP000001","title":"150ml","sku":"LBT0011","sale_price":129000,"original_price":159000,"stock_quantity":60,"image_url":null,"is_sellable":true}
+{"id":2,"product":"SP000001","title":"400ml","sku":"LBT0012","sale_price":239000,"original_price":289000,"stock_quantity":35,"image_url":null,"is_sellable":true}
+{"id":3,"product":"SP000002","title":"200ml","sku":"LBT0021","sale_price":289000,"original_price":350000,"stock_quantity":40,"image_url":null,"is_sellable":true}
+{"id":4,"product":"SP000003","title":"120ml","sku":"LBT0031","sale_price":175000,"original_price":210000,"stock_quantity":55,"image_url":null,"is_sellable":true}
+{"id":5,"product":"SP000004","title":"150ml","sku":"LBT0041","sale_price":159000,"original_price":189000,"stock_quantity":50,"image_url":null,"is_sellable":true}
+{"id":6,"product":"SP000004","title":"300ml","sku":"LBT0042","sale_price":259000,"original_price":299000,"stock_quantity":25,"image_url":null,"is_sellable":true}
+{"id":7,"product":"SP000005","title":"150ml","sku":"LBT0051","sale_price":145000,"original_price":165000,"stock_quantity":45,"image_url":null,"is_sellable":true}
+{"id":8,"product":"SP000006","title":"150ml","sku":"LBT0061","sale_price":299000,"original_price":350000,"stock_quantity":30,"image_url":null,"is_sellable":true}
+{"id":9,"product":"SP000007","title":"50ml","sku":"LBT0071","sale_price":389000,"original_price":450000,"stock_quantity":28,"image_url":null,"is_sellable":true}
+{"id":10,"product":"SP000008","title":"100ml","sku":"LBT0081","sale_price":129000,"original_price":149000,"stock_quantity":70,"image_url":null,"is_sellable":true}
+{"id":11,"product":"SP000008","title":"250ml","sku":"LBT0082","sale_price":219000,"original_price":249000,"stock_quantity":30,"image_url":null,"is_sellable":true}
+{"id":12,"product":"SP000009","title":"50ml","sku":"LBT0091","sale_price":520000,"original_price":650000,"stock_quantity":20,"image_url":null,"is_sellable":true}
+{"id":13,"product":"SP000010","title":"30ml","sku":"LBT0101","sale_price":265000,"original_price":299000,"stock_quantity":25,"image_url":null,"is_sellable":true}
+{"id":14,"product":"SP000011","title":"30ml","sku":"LBT0111","sale_price":349000,"original_price":420000,"stock_quantity":32,"image_url":null,"is_sellable":true}
+{"id":15,"product":"SP000012","title":"30ml","sku":"LBT0121","sale_price":219000,"original_price":259000,"stock_quantity":38,"image_url":null,"is_sellable":true}
+{"id":16,"product":"SP000013","title":"1 miếng","sku":"LBT0131","sale_price":25000,"original_price":30000,"stock_quantity":200,"image_url":null,"is_sellable":true}
+{"id":17,"product":"SP000013","title":"Hộp 5 miếng","sku":"LBT0132","sale_price":110000,"original_price":150000,"stock_quantity":40,"image_url":null,"is_sellable":true}
+{"id":18,"product":"SP000014","title":"80ml","sku":"LBT0141","sale_price":245000,"original_price":289000,"stock_quantity":26,"image_url":null,"is_sellable":true}
+{"id":19,"product":"SP000015","title":"100g","sku":"LBT0151","sale_price":189000,"original_price":219000,"stock_quantity":34,"image_url":null,"is_sellable":true}
+{"id":20,"product":"SP000016","title":"50g","sku":"LBT0161","sale_price":299000,"original_price":359000,"stock_quantity":48,"image_url":null,"is_sellable":true}
+{"id":21,"product":"SP000017","title":"50ml","sku":"LBT0171","sale_price":279000,"original_price":320000,"stock_quantity":36,"image_url":null,"is_sellable":true}
+{"id":22,"product":"SP000018","title":"100ml","sku":"LBT0181","sale_price":199000,"original_price":229000,"stock_quantity":22,"image_url":null,"is_sellable":true}
+{"id":23,"product":"SP000019","title":"120 miếng","sku":"LBT0191","sale_price":39000,"original_price":45000,"stock_quantity":150,"image_url":null,"is_sellable":true}
+{"id":24,"product":"SP000019","title":"200 miếng","sku":"LBT0192","sale_price":59000,"original_price":69000,"stock_quantity":80,"image_url":null,"is_sellable":true}
+{"id":25,"product":"SP000020","title":"1 cây","sku":"LBT0201","sale_price":189000,"original_price":239000,"stock_quantity":15,"image_url":null,"is_sellable":true}
+{"id":26,"product":"SP000021","title":"01 Đỏ Gạch","sku":"LBT0211","sale_price":329000,"original_price":399000,"stock_quantity":20,"image_url":null,"is_sellable":true}
+{"id":27,"product":"SP000021","title":"02 Hồng Đất","sku":"LBT0212","sale_price":329000,"original_price":399000,"stock_quantity":18,"image_url":null,"is_sellable":true}
+{"id":28,"product":"SP000021","title":"03 Cam Cháy","sku":"LBT0213","sale_price":329000,"original_price":399000,"stock_quantity":12,"image_url":null,"is_sellable":true}
+{"id":29,"product":"SP000022","title":"01 Đào","sku":"LBT0221","sale_price":159000,"original_price":189000,"stock_quantity":30,"image_url":null,"is_sellable":true}
+{"id":30,"product":"SP000022","title":"02 Dâu","sku":"LBT0222","sale_price":159000,"original_price":189000,"stock_quantity":24,"image_url":null,"is_sellable":true}
+{"id":31,"product":"SP000022","title":"03 Mận","sku":"LBT0223","sale_price":159000,"original_price":189000,"stock_quantity":0,"image_url":null,"is_sellable":true}
+{"id":32,"product":"SP000023","title":"Không màu","sku":"LBT0231","sale_price":69000,"original_price":79000,"stock_quantity":60,"image_url":null,"is_sellable":true}
+{"id":33,"product":"SP000023","title":"Hồng nhẹ","sku":"LBT0232","sale_price":75000,"original_price":85000,"stock_quantity":40,"image_url":null,"is_sellable":true}
+{"id":34,"product":"SP000024","title":"01 Sáng","sku":"LBT0241","sale_price":359000,"original_price":420000,"stock_quantity":15,"image_url":null,"is_sellable":true}
+{"id":35,"product":"SP000024","title":"02 Tự Nhiên","sku":"LBT0242","sale_price":359000,"original_price":420000,"stock_quantity":22,"image_url":null,"is_sellable":true}
+{"id":36,"product":"SP000024","title":"03 Trung Bình","sku":"LBT0243","sale_price":359000,"original_price":420000,"stock_quantity":10,"image_url":null,"is_sellable":true}
+{"id":37,"product":"SP000025","title":"10g","sku":"LBT0251","sale_price":149000,"original_price":179000,"stock_quantity":40,"image_url":null,"is_sellable":true}
+{"id":38,"product":"SP000026","title":"500ml","sku":"LBT0261","sale_price":145000,"original_price":169000,"stock_quantity":50,"image_url":null,"is_sellable":true}
+{"id":39,"product":"SP000026","title":"1000ml","sku":"LBT0262","sale_price":239000,"original_price":279000,"stock_quantity":20,"image_url":null,"is_sellable":true}
+{"id":40,"product":"SP000027","title":"200g","sku":"LBT0271","sale_price":169000,"original_price":199000,"stock_quantity":33,"image_url":null,"is_sellable":true}
+{"id":41,"product":"SP000028","title":"250ml","sku":"LBT0281","sale_price":289000,"original_price":340000,"stock_quantity":27,"image_url":null,"is_sellable":true}
+{"id":42,"product":"SP000029","title":"300ml","sku":"LBT0291","sale_price":159000,"original_price":189000,"stock_quantity":45,"image_url":null,"is_sellable":true}
+{"id":43,"product":"SP000029","title":"500ml","sku":"LBT0292","sale_price":229000,"original_price":269000,"stock_quantity":25,"image_url":null,"is_sellable":true}
+{"id":44,"product":"SP000030","title":"300ml","sku":"LBT0301","sale_price":219000,"original_price":259000,"stock_quantity":30,"image_url":null,"is_sellable":true}

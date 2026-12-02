@@ -5,8 +5,8 @@ import { Product } from './product.entity';
 /**
  * Một sản phẩm không có hai biến thể trùng tên (bỏ qua hoa thường, khoảng trắng hai đầu). Chỉ mục trên biểu thức
  * `lower(btrim(title))` thì TypeORM synchronize không tạo được (tài liệu TypeORM "Indexes > Disabling synchronization"):
- * khai tên ở đây với `synchronize: false` để synchronize không xoá nó, còn câu tạo nằm trong `tools/seed/variants-sellable.js`
- * (chạy sau khi gộp các biến thể trùng tên).
+ * khai tên ở đây với `synchronize: false` để synchronize không xoá nó, còn câu tạo (`CREATE UNIQUE INDEX IF NOT EXISTS`)
+ * nằm trong lệnh nạp dữ liệu mẫu `tools/seed/catalog-products.js` (npx nx run catalog:seed).
  */
 export const VARIANT_TITLE_INDEX = 'UQ_product_variants_product_title';
 

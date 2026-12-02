@@ -7,7 +7,7 @@ import { Cart } from './cart.entity';
  * thể của cùng sản phẩm là hai dòng. Đổi tên chỉ mục (thay `uq_cart_items_cart_product`) để TypeORM synchronize xoá chỉ mục
  * cũ rồi tạo chỉ mục mới; dòng có sẵn đã duy nhất theo (giỏ, sản phẩm) nên không vi phạm chỉ mục mới. PostgreSQL coi các
  * NULL là khác nhau: dòng cũ chưa mang biến thể (variant_id null) được CartService coi là dòng của biến thể mặc định và
- * được ghi variant_id ở lần sửa kế tiếp; `tools/seed/variants-backfill.js` điền nốt (gộp nếu trùng).
+ * được ghi variant_id ở lần sửa kế tiếp.
  */
 @Entity({ name: 'cart_items' })
 @Index('uq_cart_items_cart_product_variant', ['cartId', 'productCode', 'variantId'], { unique: true })

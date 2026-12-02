@@ -5,7 +5,7 @@
  * hoặc:  node tools/seed/flash-sales.js
  *
  * Cần chạy SAU khi dịch vụ catalog đã khởi động ít nhất một lần với TypeORM synchronize (tạo bảng `flash_sales`,
- * `flash_sale_items`) và sau `catalog:seed`, `catalog:seed-sales` (cần số đã bán, điểm đánh giá).
+ * `flash_sale_items`) và sau `catalog:seed` (cần số đã bán, điểm đánh giá).
  *
  * Quy tắc:
  * - Khung giờ: từ đầu giờ hiện tại tới +3 ngày.

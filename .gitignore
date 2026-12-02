@@ -62,5 +62,6 @@ docs/huong-dan/huong-dan-he-thong.html
 # Tệp media lưu tạm khi chạy trên máy (LuxBerry lưu tệp trên Cloudflare R2)
 var/
 
-# Bộ nhớ đệm JSON mô tả sản phẩm tải từ trang nguồn (tools/seed/description-html.js): không commit
-tools/seed/.cache/
+# Bộ dữ liệu đầy đủ (data/seed-data/) và tệp crawl của bên thứ ba (data/crawl/): chỉ giữ trên máy, KHÔNG commit.
+# Bộ dữ liệu thử tools/seed/sample-data/ thì có trong git.
+/data/

@@ -1,12 +1,13 @@
 /**
- * Ô "Danh mục nổi bật" ở trang chủ: tải icon trong tools/seed/data/category-icons lên kho ảnh (R2, qua POST /media/upload)
- * rồi lưu danh sách vào Cài đặt (PUT /admin/settings) — đúng đường quản trị viên làm trên trang Cài đặt, nên URL icon
- * theo đúng môi trường đang chạy (BFF_PUBLIC_URL) và không ghi cứng trong code.
+ * Ô "Danh mục nổi bật" ở trang chủ: tải icon danh mục lên kho ảnh (R2, qua POST /media/upload) rồi lưu danh sách vào
+ * Cài đặt (PUT /admin/settings) — đúng đường quản trị viên làm trên trang Cài đặt, nên URL icon theo đúng môi trường đang
+ * chạy (BFF_PUBLIC_URL) và không ghi cứng trong code. Icon lấy từ trang nguồn nên KHÔNG nằm trong git: để trên máy ở
+ * data/crawl/category-icons; không có thì dừng, không đổi Cài đặt.
  *
  * Chạy:  npx nx run catalog:seed-featured-categories      (cần BFF, media, catalog đang chạy và tài khoản admin mẫu)
  * hoặc:  node tools/seed/featured-categories.js
  *
- * Danh mục ghi bằng slug (/collections/{slug}); slug là tên danh mục bỏ dấu (xem tools/seed/slugs.js). Chạy lại nhiều lần
+ * Danh mục ghi bằng slug (/collections/{slug}) như trong bộ dữ liệu (catalog:seed). Chạy lại nhiều lần
  * cho cùng danh sách ô trong Cài đặt, nhưng media đặt tên tệp bằng chuỗi ngẫu nhiên nên mỗi lần chạy tải lên một bộ icon
  * mới, bộ cũ vẫn nằm trên kho ảnh (không ai trỏ tới). Không in mật khẩu.
  */
@@ -14,7 +15,6 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const ROOT = path.resolve(__dirname, '..', '..');
-const ICON_DIR = path.join(__dirname, 'data', 'category-icons');
 
 /** Thứ tự hiển thị trên trang chủ: danh mục (slug), tên hiển thị, tệp icon. */
 const FEATURED = [
@@ -56,13 +56,15 @@ const main = async () => {
     .map((item) => item.split(';')[0])
     .join('; ');
 
+  const iconDir = require('./seed-data').crawlPath('category-icons');
+  if (!iconDir) throw new Error('Không có icon danh mục ở data/crawl/category-icons (tệp crawl, chỉ có trên máy).');
   const items = [];
   for (const entry of FEATURED) {
     const form = new FormData();
     form.append('folder', 'content');
     form.append(
       'file',
-      new Blob([fs.readFileSync(path.join(ICON_DIR, entry.icon))], { type: 'image/png' }),
+      new Blob([fs.readFileSync(path.join(iconDir, entry.icon))], { type: 'image/png' }),
       `category-icon-${entry.icon}`,
     );
     const upload = await fetch(`${api}/media/upload`, { method: 'POST', headers: { cookie }, body: form });

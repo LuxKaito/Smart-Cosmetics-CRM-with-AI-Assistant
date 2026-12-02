@@ -8,7 +8,6 @@ import {
   slugMatchesBase,
 } from './catalog-slug.util';
 
-// Cùng các ca mẫu với tools/seed/slugs.test.js (quy tắc của dữ liệu nạp sẵn và lệnh chuyển slug): hai nơi phải khớp.
 describe('quy tắc slug của catalog', () => {
   it('slugify: bỏ dấu (đ → d), chữ thường, ký tự khác a-z0-9 thành một dấu -', () => {
     expect(slugify('Son Tint Bóng Nookoi Blooming Moment Water Tint')).toBe(

@@ -1,8 +1,6 @@
 /**
  * Nhãn phân loại của sản phẩm (`products.variant_label`): chữ đứng trước tên biến thể ở trang sản phẩm, thẻ flash sale,
  * giỏ, đơn, email, hoá đơn ("Dung tích: 15ml", "Màu sắc: Brick Red"). null = khách thấy "Phân loại".
- *
- * `tools/seed/variant-label.js` giữ bản sao của danh sách (test so hai bản): sửa ở đây thì sửa cả ở đó.
  */
 export const VARIANT_LABELS = ['Dung tích', 'Khối lượng', 'Màu sắc', 'Mùi hương', 'Kích thước', 'Phân loại'] as const;
 

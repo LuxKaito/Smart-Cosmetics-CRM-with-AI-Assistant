@@ -14,7 +14,7 @@ const {
   withEntry,
 } = require('./ui-images-to-r2');
 
-const SOURCE_DIR = path.join(__dirname, 'data', 'ui-images');
+const SOURCE_DIR = path.join(__dirname, 'assets', 'ui-images');
 
 test('mọi ảnh trong UI_IMAGES có tệp nguồn, thư mục được BFF cho phép', () => {
   for (const image of UI_IMAGES) {

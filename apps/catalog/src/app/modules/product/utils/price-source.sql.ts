@@ -1,7 +1,7 @@
 /**
  * Quy tắc chọn biến thể làm nguồn giá cấp sản phẩm (`products.sale_price / original_price`), viết một lần cho mọi câu
  * SQL đồng bộ giá. Cùng quy tắc với `priceSourceOf` (product-variant.util.ts) và RESYNC_PRICES_SQL của
- * tools/seed/variants-sellable.js (script chạy riêng, không import được file này: sửa ở đây thì sửa cả ở đó):
+ * tools/seed/variant-prices.js (script chạy riêng, không import được file này: sửa ở đây thì sửa cả ở đó):
  *
  *  1. biến thể BÁN ĐƯỢC (`is_sellable` và giá > 0, như `isSellableVariant`) và CÒN HÀNG (tồn kho > 0, như `available`
  *     của mapper) có id nhỏ nhất;
