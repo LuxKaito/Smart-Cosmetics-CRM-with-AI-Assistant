@@ -37,7 +37,9 @@ từ chối.
   11%); ngưỡng 10 mặc định làm gần như mọi sản phẩm thành bán chạy.
 - Máy chủ: `bash tools/deploy/demo-data.sh normalize [--apply]`, `bash tools/deploy/demo-data.sh shift-dates [--apply]`,
   `bash tools/deploy/demo-data.sh restock [--apply]` và
-  `bash tools/deploy/demo-data.sh history --email <gmail> [--apply]` (chạy trong container bff qua SSH).
+  `bash tools/deploy/demo-data.sh history --email <gmail> [--apply]` (chạy trong container bff qua SSH; PowerShell / cmd:
+  `tools\deploy\lux demo-data …`). Sau normalize / shift-dates / history, ghi lại bản sao đơn của chatbot:
+  `ssh luxberry 'docker exec cosmetics-ai-bridge node main.js resync-orders'`.
 - Không có `--apply` thì chỉ in kế hoạch.
 
 ## Tài khoản của người dùng (Gmail thật)

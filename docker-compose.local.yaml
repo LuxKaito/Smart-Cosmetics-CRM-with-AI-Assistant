@@ -63,7 +63,7 @@ services:
     environment:
       <<: *app-env
       NODE_OPTIONS: --max-old-space-size=288
-    # Giữ trong bộ nhớ ảnh tải lên (tối đa 5 MB) và ảnh gửi sang chatbot (tối đa 24 MB) trong lúc chuyển tiếp.
+    # Giữ trong bộ nhớ ảnh tải lên (tối đa 10 MB, MEDIA_UPLOAD_MAX_BYTES) và ảnh gửi sang chatbot (tối đa 24 MB) trong lúc chuyển tiếp.
     deploy:
       resources:
         limits:
@@ -110,7 +110,7 @@ services:
     environment:
       <<: *app-env
       NODE_OPTIONS: --max-old-space-size=288
-    # Nhận tệp qua TCP (hoá đơn PDF, ảnh tối đa 5 MB), giữ trong bộ nhớ rồi lưu lên Cloudflare R2 (R2_* trong .env);
+    # Nhận tệp qua TCP (hoá đơn PDF, ảnh tối đa 10 MB, MEDIA_MAX_FILE_BYTES), giữ trong bộ nhớ rồi lưu lên Cloudflare R2 (R2_* trong .env);
     # không ghi tệp vào ổ đĩa hay volume.
     deploy:
       resources:

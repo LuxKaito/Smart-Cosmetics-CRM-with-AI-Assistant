@@ -15,10 +15,10 @@
  *    các đơn có updated_at trong 25 giờ qua, đơn mẫu lọt vào đó sẽ bị phát `order-created` (gửi mail, đẩy sang chatbot);
  *  - chỉ dời về phía trước; đã sát hiện tại thì không làm gì (chạy lại nhiều lần an toàn);
  *  - đơn đặt trên hệ thống (từ DH001430) không bị đụng tới.
- * Chatbot giữ bản sao riêng của các đơn mẫu với ngày gốc; script này không sửa dữ liệu của chatbot.
+ * Script này không sửa dữ liệu của chatbot: bản sao đơn bên chatbot giữ ngày cũ tới khi chạy resync-orders của ai-bridge.
  *
  * Kết nối: ORDER_DB_* (HOST/PORT/NAME/USERNAME/PASSWORD); thiếu thì đọc .env ở gốc repo. Trên máy chủ dùng
- * tools/deploy/shift-order-dates.sh (chạy trong container bff, đã có biến và thư viện `pg`).
+ * `bash tools/deploy/demo-data.sh shift-dates [--apply]` (chạy trong container bff, đã có biến và thư viện `pg`).
  */
 const fs = require('node:fs');
 const path = require('node:path');

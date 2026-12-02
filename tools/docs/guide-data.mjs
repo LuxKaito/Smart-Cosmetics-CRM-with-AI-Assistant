@@ -268,12 +268,12 @@ export const MODULES = [
     shots: [['admin-post-form', 'Trình soạn bài viết (Tiptap)'], ['news', 'Trang tin tức'], ['news-detail', 'Bài viết soạn bằng Tiptap trên trang công khai']],
     steps: [
       s('staff', 'Viết bài', ['Tiêu đề, slug tự sinh, ảnh bìa', 'Nội dung: tiêu đề, danh sách, liên kết, ảnh']),
-      s('web', 'Tải ảnh', ['`POST /media/upload`', 'JPG/PNG/WEBP/GIF ≤ 5 MB']),
+      s('web', 'Tải ảnh', ['`POST /media/upload`', 'JPG/PNG/WEBP/GIF ≤ 10 MB']),
       s('bff', 'Lưu bài', ['Quyền `content.create`']),
       s('service', 'catalog làm sạch HTML', ['Chỉ giữ thẻ an toàn', 'Bỏ script, onerror, javascript:']),
       s('customer', 'Đọc bài', ['Trang render ở server, có tiêu đề và mô tả SEO']),
       s('web', 'Lọc lần hai khi hiển thị', ['Cùng danh sách thẻ an toàn'], 'Bài nháp hoặc đã xoá → trang 404', 'ok'),
-      alt(s('staff', 'Banner', ['HERO, PROMO ở đầu trang chủ', 'BRAND ở dải thương hiệu'])),
+      alt(s('staff', 'Banner', ['HERO, PROMO ở đầu trang chủ; HOT (thẻ thương hiệu), BESTSELLER (mỗi tab một ảnh)', 'BRAND ở dải thương hiệu'])),
     ],
     howTech: [
       '**Tiptap** cho admin soạn như Word, lưu thành HTML.',
@@ -384,7 +384,7 @@ export const MODULES = [
       s('service', 'ai-bridge ghi', ['Chèn/cập nhật vào PostgreSQL của chatbot']),
       s('ai', 'Làm mới đồ thị', ['Sản phẩm đổi → cập nhật Neo4j', 'Đơn mang trạng thái thanh toán, cờ hoàn tiền']),
       alt(s('service', 'Lỗi tạm thời', ['Thử lại sau 1, 5, 15, 60 phút'], 'Quá 24 giờ → topic `ai-bridge.dead`', 'warn')),
-      s('staff', 'Chạy bù', ['`nx run ai-bridge:replay-dead`', 'Đối soát khách mỗi đêm 02:45'], 'Mỗi sự kiện lỗi chỉ chạy lại một lần', 'ok'),
+      s('staff', 'Chạy bù', ['`nx run ai-bridge:replay-dead`', 'Đối soát khách mỗi đêm 02:45', '`resync-products`, `resync-orders` ghi lại toàn bộ'], 'Mỗi sự kiện lỗi chỉ chạy lại một lần', 'ok'),
     ],
     howTech: ['**Kafka** giữ sự kiện tới khi xử lý xong: chatbot tắt một lúc cũng không mất dữ liệu, bật lại sẽ đọc tiếp.'],
   },

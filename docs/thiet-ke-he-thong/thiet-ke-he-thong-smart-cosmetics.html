@@ -2013,8 +2013,12 @@ stateDiagram-v2
       <tr>
         <td>Hình ảnh</td>
         <td>
-          Tải ảnh lên Cloudflare R2 qua media, đặt vị trí hiển thị (banner trang chủ, thương hiệu), thứ tự, bật tắt,
-          sửa, xóa. Trang chủ, menu lấy từ API, không còn nội dung viết cứng ở frontend.
+          Tải ảnh lên Cloudflare R2 qua media (tối đa 10 MB), đặt vào ô của trang chủ, thứ tự, bật tắt, sửa, xóa. Ô:
+          băng chuyền chính <code>HERO</code> (6), ô ưu đãi <code>PROMO</code> (2), "LuxBerry có gì HOT?"
+          <code>HOT</code> (14 thẻ, liên kết danh mục hoặc thương hiệu <code>/collections/all?brands=…</code>), "Top bán
+          chạy" <code>BESTSELLER</code> (9, mỗi tab một ảnh kèm ảnh điện thoại <code>mobileImageUrl</code>; tab đã có
+          ảnh đang hiện thì báo <code>BANNER_TAB_TAKEN</code>), thương hiệu nổi bật <code>BRAND</code> (16). Trang chủ,
+          menu lấy từ API, không còn nội dung viết cứng ở frontend.
         </td>
       </tr>
       <tr>
@@ -2046,7 +2050,12 @@ stateDiagram-v2
       </li>
       <li>
         Biểu đồ doanh thu theo ngày, tỉ lệ trạng thái đơn, tỉ lệ phương thức thanh toán, 5 sản phẩm bán chạy, 5 sản phẩm
-        tồn kho thấp. Ngưỡng tồn kho thấp và ngưỡng "bán chạy" lấy từ Cài đặt (mặc định 10).
+        tồn kho thấp. Ngưỡng tồn kho thấp và ngưỡng "bán chạy" lấy từ Cài đặt (mặc định 10; dữ liệu demo đặt ngưỡng "bán
+        chạy" 3.000 theo số đã bán nhập từ dữ liệu nguồn).
+      </li>
+      <li>
+        Trang Tổng quan hiện khu doanh thu và bán hàng trước, rồi vận hành đơn hàng, lịch hẹn; tỉ lệ khách quay lại hiện
+        ở trang Khách hàng (<code>/admin/customers</code>).
       </li>
     </ul>
 
