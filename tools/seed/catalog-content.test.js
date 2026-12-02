@@ -159,7 +159,7 @@ test('toPolicyRow với bài bảo mật: slug chinh-sach-bao-mat, tiêu đề t
 });
 
 test('readPolicy: policy-bao-mat.md thành bài POLICY, mỗi dòng ## một <h2>; thiếu file thì bỏ qua, bài đổi trả dùng dự phòng', () => {
-  const dataDir = path.join(__dirname, 'data');
+  const dataDir = path.join(__dirname, 'assets');
   const privacy = POLICIES.find((policy) => policy.slug === 'chinh-sach-bao-mat');
   const markdown = fs.readFileSync(path.join(dataDir, privacy.file), 'utf8');
   const sections = markdown.split(/\r?\n/).filter((line) => line.startsWith('## ')).length;

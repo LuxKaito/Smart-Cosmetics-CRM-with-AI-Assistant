@@ -532,7 +532,7 @@ export class AdminProductService {
 
     let parent = node ? await manager.findOneByOrFail(Category, { id: node.id }) : null;
     for (const name of missing) {
-      // Cùng quy tắc với dữ liệu nạp sẵn và lệnh chuyển slug (tools/seed/slug-rules.js).
+      // Cùng quy tắc slug với dữ liệu mẫu (catalog-slug.util.ts).
       const slug = await firstFreeSlug(categorySlugBase(name, parent?.slug ?? null), (candidate) =>
         manager.existsBy(Category, { slug: candidate }),
       );

@@ -17,4 +17,4 @@ var
 Dockerfile
 docker-compose*.yaml
 docker
-tools/seed/.cache
+data

@@ -32,8 +32,7 @@ export class FlashSaleItem extends BaseEntity {
   product: Product;
 
   /**
-   * Biến thể được gắn suất. Cột thêm sau nên còn null ở dòng cũ cho tới khi chạy `tools/seed/variants-backfill.js`;
-   * null nghĩa là biến thể mặc định (biến thể đầu tiên theo id). Không đặt khoá ngoại: xoá biến thể đang có suất bị chặn
+   * Biến thể được gắn suất; null nghĩa là biến thể mặc định (biến thể đầu tiên theo id). Không đặt khoá ngoại: xoá biến thể đang có suất bị chặn
    * bằng VARIANT_IN_USE, dòng của đợt đã kết thúc giữ nguyên làm dấu vết.
    */
   @Column({ type: 'bigint', nullable: true })

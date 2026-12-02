@@ -1,13 +1,15 @@
 /**
- * Nạp bài viết, bài chính sách và banner mẫu cho catalog_db (dữ liệu mẫu nằm ở tools/seed/data, lấy từ nội dung tĩnh
- * trước đây của frontend), để trang tin tức, trang review, trang chính sách đổi trả và trang chủ có sẵn nội dung.
+ * Nạp bài viết, bài chính sách và banner mẫu cho catalog_db (lấy từ nội dung tĩnh trước đây của frontend), để trang tin
+ * tức, trang review, trang chính sách đổi trả và trang chủ có sẵn nội dung.
  *
  * Chạy:  npx nx run catalog:seed-content
  * hoặc:  node tools/seed/catalog-content.js [thư mục chứa luxberryBlogs.json và luxberryReviews.json] [--force]
  *
- * Nguồn bài viết: `tools/seed/data/luxberryBlogs.json` (tin tức) và `luxberryReviews.json` (bài review).
- * Bài chính sách (loại POLICY, nội dung HTML), danh sách ở hằng POLICIES; mỗi bài một file Markdown đơn giản trong cùng
- * thư mục (`#` tiêu đề bài, `##` mục, đoạn văn, dòng `- `), frontend đọc ở `GET /content/posts/<slug>`:
+ * Nguồn bài viết: `luxberryBlogs.json` (tin tức) và `luxberryReviews.json` (bài review), nội dung lấy từ trang nguồn
+ * nên KHÔNG nằm trong git: để trên máy ở data/crawl/ (gitignore); tham số thư mục / CONTENT_SEED_DIR chỉ định thư mục
+ * khác. Máy không có thì bỏ qua bài viết, vẫn nạp banner và bài chính sách.
+ * Bài chính sách (loại POLICY, nội dung HTML), danh sách ở hằng POLICIES; mỗi bài một file Markdown đơn giản trong
+ * tools/seed/assets (có trong git; `#` tiêu đề bài, `##` mục, đoạn văn, dòng `- `), frontend đọc ở `GET /content/posts/<slug>`:
  *   - `chinh-sach-doi-tra` ← `policy-doi-tra.md`. Thiếu file thì dùng POLICY_FALLBACK, chép từ `policySections` của trang
  *     `/chinh-sach-doi-tra` cũ ở frontend.
  *   - `chinh-sach-bao-mat` ← `policy-bao-mat.md`. Thiếu file thì bỏ qua bài này (không có nội dung dự phòng).
@@ -24,11 +26,12 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const ROOT = path.resolve(__dirname, '..', '..');
-const DEFAULT_CONTENT_DIR = path.resolve(__dirname, 'data');
+/** Bài chính sách tự soạn (có trong git). */
+const POLICY_DIR = path.resolve(__dirname, 'assets');
 
 /**
- * Ảnh ghi bằng đường dẫn tệp tĩnh bắt đầu bằng "/" (cây thư mục public cũ của frontend); tệp nằm ở
- * tools/seed/data/content-images, seed-content-images tải lên kho ảnh rồi đổi sang link kho ảnh.
+ * Ảnh ghi bằng đường dẫn tệp tĩnh bắt đầu bằng "/" (cây thư mục public cũ của frontend); tệp nằm ở content-images của
+ * bộ dữ liệu (tools/seed/seed-data.js), seed-content-images tải lên kho ảnh rồi đổi sang link kho ảnh.
  */
 const BANNERS = {
   // Băng chuyền chính của trang chủ.
@@ -233,7 +236,9 @@ const bannerRows = () =>
 
 // ---------- ghi database ----------
 
+/** Bài viết trong `file`; null (máy không có tệp crawl) thì không có bài nào. */
 const readArticles = (file, type) => {
+  if (!file) return [];
   if (!fs.existsSync(file)) throw new Error(`Không thấy ${file}`);
   const articles = JSON.parse(fs.readFileSync(file, 'utf8'));
   if (!Array.isArray(articles)) throw new Error(`${file} không phải mảng bài viết`);
@@ -336,18 +341,22 @@ const main = async () => {
 
   const args = process.argv.slice(2);
   const force = args.includes('--force');
-  const contentDir = path.resolve(
-    args.find((arg) => !arg.startsWith('--')) || process.env.CONTENT_SEED_DIR || DEFAULT_CONTENT_DIR,
-  );
+  const explicitDir = args.find((arg) => !arg.startsWith('--')) || process.env.CONTENT_SEED_DIR;
+  // Bài viết lấy từ trang nguồn: thư mục chỉ định, không thì data/crawl/ trên máy; không có thì bỏ qua.
+  const articleFile = (name) =>
+    explicitDir ? path.join(path.resolve(explicitDir), name) : require('./seed-data').crawlPath(name);
+  const blogsFile = articleFile('luxberryBlogs.json');
+  const reviewsFile = articleFile('luxberryReviews.json');
 
-  const posts = [
-    ...readArticles(path.join(contentDir, 'luxberryBlogs.json'), 'NEWS'),
-    ...readArticles(path.join(contentDir, 'luxberryReviews.json'), 'REVIEW'),
-  ];
+  const posts = [...readArticles(blogsFile, 'NEWS'), ...readArticles(reviewsFile, 'REVIEW')];
   const banners = bannerRows();
-  const policies = POLICIES.map((policy) => ({ slug: policy.slug, ...readPolicy(contentDir, policy) }));
+  const policies = POLICIES.map((policy) => ({ slug: policy.slug, ...readPolicy(POLICY_DIR, policy) }));
   const policyRows = policies.map((policy) => policy.row).filter(Boolean);
-  console.log(`Đọc được ${posts.length} bài viết từ ${contentDir}; ${banners.length} banner mẫu.`);
+  console.log(
+    blogsFile || reviewsFile
+      ? `Đọc được ${posts.length} bài viết từ ${path.dirname(blogsFile ?? reviewsFile)}; ${banners.length} banner mẫu.`
+      : `Không có bài viết crawl (data/crawl/): bỏ qua bài viết; ${banners.length} banner mẫu.`,
+  );
   for (const policy of policies) {
     const note = policy.row ? policy.source : `${policy.source}, bỏ qua`;
     console.log(`Bài chính sách ${policy.slug}: ${note}.`);

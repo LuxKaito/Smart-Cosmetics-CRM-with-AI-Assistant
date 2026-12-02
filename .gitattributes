@@ -1,2 +1,4 @@
 * text=auto
 *.sh text eol=lf
+# Bộ dữ liệu thử: giữ nguyên từng byte (manifest.json ghi sha256 của từng tệp).
+tools/seed/sample-data/** -text

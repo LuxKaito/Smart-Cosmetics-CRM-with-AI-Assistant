@@ -77,10 +77,24 @@
         "cwd": "{workspaceRoot}"
       }
     },
-    "seed-slugs": {
+    "seed-data": {
       "executor": "nx:run-commands",
       "options": {
-        "command": "node tools/seed/slugs.js",
+        "command": "node tools/seed/seed-data.js",
+        "cwd": "{workspaceRoot}"
+      }
+    },
+    "seed-data-export": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "node tools/seed/seed-data-export.js",
+        "cwd": "{workspaceRoot}"
+      }
+    },
+    "sample-data": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "node tools/seed/sample-data-build.js",
         "cwd": "{workspaceRoot}"
       }
     },
@@ -88,13 +102,6 @@
       "executor": "nx:run-commands",
       "options": {
         "command": "node tools/seed/catalog-content.js",
-        "cwd": "{workspaceRoot}"
-      }
-    },
-    "seed-sales": {
-      "executor": "nx:run-commands",
-      "options": {
-        "command": "node tools/seed/catalog-sales.js",
         "cwd": "{workspaceRoot}"
       }
     },
@@ -130,41 +137,6 @@
       "executor": "nx:run-commands",
       "options": {
         "command": "node tools/seed/ui-images-to-r2.js",
-        "cwd": "{workspaceRoot}"
-      }
-    },
-    "seed-description-html": {
-      "executor": "nx:run-commands",
-      "options": {
-        "command": "node tools/seed/description-html.js",
-        "cwd": "{workspaceRoot}"
-      }
-    },
-    "seed-rebrand": {
-      "executor": "nx:run-commands",
-      "options": {
-        "command": "node tools/seed/rebrand-products.js",
-        "cwd": "{workspaceRoot}"
-      }
-    },
-    "seed-variants-backfill": {
-      "executor": "nx:run-commands",
-      "options": {
-        "command": "node tools/seed/variants-backfill.js",
-        "cwd": "{workspaceRoot}"
-      }
-    },
-    "seed-variants-sellable": {
-      "executor": "nx:run-commands",
-      "options": {
-        "command": "node tools/seed/variants-sellable.js",
-        "cwd": "{workspaceRoot}"
-      }
-    },
-    "seed-variant-labels": {
-      "executor": "nx:run-commands",
-      "options": {
-        "command": "node tools/seed/variant-labels.js",
         "cwd": "{workspaceRoot}"
       }
     }

@@ -14,7 +14,7 @@
  *  - đơn ghi chú "Dữ liệu demo · lịch sử N"; đã có thì không làm gì (chạy lại an toàn);
  *  - mã đơn lấy từ sequence của hệ thống; sản phẩm, giá và ảnh lấy từ các dòng của đơn mẫu (có ảnh, giá 50–400 nghìn);
  *  - đơn COD và chuyển khoản (SePay) xen kẽ, đều đã giao, trừ một đơn khách tự huỷ; lịch sử trạng thái đủ từng bước;
- *  - đơn SePay đã thu tiền có dòng bank_transfers MATCHED như webhook SePay thật (transferOf của order-history-normalize);
+ *  - đơn SePay đã thu tiền có dòng bank_transfers MATCHED như webhook SePay thật (`transferOf`, cùng dạng với đơn mẫu);
  *  - mọi mốc thời gian cũ hơn 26 giờ, nên tác vụ phát lại sự kiện ban đêm không quét tới;
  *  - ngày tạo tài khoản (user_access_db.users.created_at) lùi về trước đơn đầu tiên nếu đang muộn hơn.
  * Kết nối: ORDER_DB_* và USER_ACCESS_DB_*; thiếu thì đọc .env ở gốc repo.
@@ -22,7 +22,6 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
-const { transferOf } = require('../seed/order-history-normalize');
 
 const ROOT = path.resolve(__dirname, '..', '..');
 const VN_OFFSET = '+07:00';
@@ -50,6 +49,45 @@ const HOURS = [10, 20, 14, 9, 19, 11, 15, 21, 10, 16, 13];
 const CANCELLED_INDEX = 6;
 
 // ---------- hàm thuần ----------
+
+/** Chuỗi số cố định theo khoá (mã tham chiếu ngân hàng giả lập lặp lại được). */
+const digits = (key, length) =>
+  String(parseInt(crypto.createHash('md5').update(key).digest('hex').slice(0, 12), 16))
+    .padStart(length, '0')
+    .slice(-length);
+
+/**
+ * Dòng bank_transfers MATCHED như webhook SePay thật báo tiền về cho đơn `orderCode` (cùng dạng với chuyển khoản của
+ * đơn mẫu trong bộ dữ liệu): nội dung "LB<6 số> thanh toan don hang", mã tham chiếu FT…, JSON gốc như SePay gửi.
+ */
+const transferOf = ({ orderCode, amount, paidAt, gateway, accountNumber }) => {
+  const reference = `FT${digits(`transfer:${orderCode}`, 9)}`;
+  const content = `LB${orderCode.slice(2)} thanh toan don hang`;
+  const vn = new Date(paidAt.getTime() + 7 * HOUR).toISOString().slice(0, 19).replace('T', ' ');
+  return {
+    sepayId: `SEED-${orderCode}`,
+    gateway,
+    accountNumber,
+    content,
+    amount,
+    reference,
+    transactionDate: new Date(Math.floor(paidAt.getTime() / 1000) * 1000),
+    raw: {
+      id: `SEED-${orderCode}`,
+      code: null,
+      content,
+      gateway,
+      subAccount: null,
+      accumulated: 0,
+      description: `BankAPINotify ${content}`,
+      transferType: 'in',
+      accountNumber,
+      referenceCode: reference,
+      transferAmount: amount,
+      transactionDate: vn,
+    },
+  };
+};
 
 const pad = (value) => String(value).padStart(2, '0');
 
@@ -415,4 +453,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { planHistory, paymentOf, timeline, parseArgs, vnYearMonth };
+module.exports = { planHistory, paymentOf, timeline, parseArgs, transferOf, vnYearMonth };

@@ -580,8 +580,8 @@ for (const [from, to] of legacyRoutes) {
   );
 }
 
-// Đường dẫn sản phẩm theo slug và trang danh mục /collections/{slug} (kế hoạch url-san-pham-danh-muc). Cần đã chạy
-// `npx nx run catalog:seed-slugs`.
+// Đường dẫn sản phẩm theo slug và trang danh mục /collections/{slug} (kế hoạch url-san-pham-danh-muc); slug có sẵn trong
+// bộ dữ liệu mẫu (catalog:seed).
 const locationOf = (page) =>
   page.headers?.get('location')
     ? (({ pathname, search }) => pathname + search)(new URL(page.headers.get('location'), FRONTEND))
@@ -1381,8 +1381,8 @@ try {
     'SELECT (SELECT count(*) FROM customers) AS customers, (SELECT count(*) FROM orders) AS orders, (SELECT count(*) FROM products) AS products',
   );
   console.log('     database chatbot:', JSON.stringify(counts.rows[0]));
-  // Phần sau `/products/` phải là slug (chữ thường, số, gạch ngang); mã SP viết hoa không khớp. Cần chạy
-  // `seed-slugs` rồi `resync-products` của ai-bridge sau khi đổi sang link theo slug.
+  // Phần sau `/products/` phải là slug (chữ thường, số, gạch ngang); mã SP viết hoa không khớp (bộ dữ liệu mẫu của
+  // chatbot đã mang link theo slug; database cũ thì chạy `resync-products` của ai-bridge).
   const offSite = await db.query(
     `SELECT count(*)::int AS n FROM products
       WHERE product_url IS NULL

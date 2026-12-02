@@ -1,0 +1,35 @@
+{"id":1,"parent":null,"name":"Sức Khỏe - Làm Đẹp","slug":"suc-khoe-lam-dep","level":1,"sort_order":0,"is_active":true}
+{"id":2,"parent":"suc-khoe-lam-dep","name":"Trang Điểm","slug":"trang-diem","level":2,"sort_order":1,"is_active":true}
+{"id":3,"parent":"suc-khoe-lam-dep","name":"Chăm Sóc Cơ Thể","slug":"cham-soc-co-the","level":2,"sort_order":2,"is_active":true}
+{"id":4,"parent":"suc-khoe-lam-dep","name":"Chăm Sóc Da Mặt","slug":"cham-soc-da-mat","level":2,"sort_order":3,"is_active":true}
+{"id":5,"parent":"suc-khoe-lam-dep","name":"Chăm Sóc Tóc Và Da Đầu","slug":"cham-soc-toc-va-da-dau","level":2,"sort_order":4,"is_active":true}
+{"id":6,"parent":"trang-diem","name":"Trang Điểm Mặt","slug":"trang-diem-mat","level":3,"sort_order":5,"is_active":true}
+{"id":7,"parent":"trang-diem","name":"Trang Điểm Môi","slug":"trang-diem-moi","level":3,"sort_order":6,"is_active":true}
+{"id":8,"parent":"cham-soc-co-the","name":"Sữa Tắm","slug":"sua-tam","level":3,"sort_order":7,"is_active":true}
+{"id":9,"parent":"cham-soc-co-the","name":"Tẩy Tế Bào Chết Body","slug":"tay-te-bao-chet-body","level":3,"sort_order":8,"is_active":true}
+{"id":10,"parent":"cham-soc-co-the","name":"Dưỡng Thể","slug":"duong-the","level":3,"sort_order":9,"is_active":true}
+{"id":11,"parent":"cham-soc-da-mat","name":"Chống Nắng Da Mặt","slug":"chong-nang-da-mat","level":3,"sort_order":10,"is_active":true}
+{"id":12,"parent":"cham-soc-da-mat","name":"Dưỡng Ẩm","slug":"duong-am","level":3,"sort_order":11,"is_active":true}
+{"id":13,"parent":"cham-soc-da-mat","name":"Đặc Trị","slug":"dac-tri","level":3,"sort_order":12,"is_active":true}
+{"id":14,"parent":"cham-soc-da-mat","name":"Làm Sạch Da","slug":"lam-sach-da","level":3,"sort_order":13,"is_active":true}
+{"id":15,"parent":"cham-soc-da-mat","name":"Mặt Nạ","slug":"mat-na","level":3,"sort_order":14,"is_active":true}
+{"id":16,"parent":"cham-soc-da-mat","name":"Dụng Cụ / Phụ Kiện Chăm Sóc Da","slug":"dung-cu-phu-kien-cham-soc-da","level":3,"sort_order":15,"is_active":true}
+{"id":17,"parent":"cham-soc-toc-va-da-dau","name":"Dầu Gội Và Dầu Xả","slug":"dau-goi-va-dau-xa","level":3,"sort_order":16,"is_active":true}
+{"id":18,"parent":"trang-diem-mat","name":"Kem Nền","slug":"kem-nen","level":4,"sort_order":17,"is_active":true}
+{"id":19,"parent":"trang-diem-mat","name":"Phấn Phủ","slug":"phan-phu","level":4,"sort_order":18,"is_active":true}
+{"id":20,"parent":"trang-diem-moi","name":"Son Kem / Tint","slug":"son-kem-tint","level":4,"sort_order":19,"is_active":true}
+{"id":21,"parent":"trang-diem-moi","name":"Son Dưỡng Môi","slug":"son-duong-moi","level":4,"sort_order":20,"is_active":true}
+{"id":22,"parent":"trang-diem-moi","name":"Son Thỏi","slug":"son-thoi","level":4,"sort_order":21,"is_active":true}
+{"id":23,"parent":"duong-am","name":"Kem / Gel / Dầu Dưỡng","slug":"kem-gel-dau-duong","level":4,"sort_order":22,"is_active":true}
+{"id":24,"parent":"dac-tri","name":"Serum / Tinh Chất","slug":"serum-tinh-chat","level":4,"sort_order":23,"is_active":true}
+{"id":25,"parent":"lam-sach-da","name":"Toner / Nước Cân Bằng Da","slug":"toner-nuoc-can-bang-da","level":4,"sort_order":24,"is_active":true}
+{"id":26,"parent":"lam-sach-da","name":"Tẩy Tế Bào Chết Da Mặt","slug":"tay-te-bao-chet-da-mat","level":4,"sort_order":25,"is_active":true}
+{"id":27,"parent":"lam-sach-da","name":"Sữa Rửa Mặt","slug":"sua-rua-mat","level":4,"sort_order":26,"is_active":true}
+{"id":28,"parent":"lam-sach-da","name":"Tẩy Trang Mặt","slug":"tay-trang-mat","level":4,"sort_order":27,"is_active":true}
+{"id":29,"parent":"mat-na","name":"Mặt Nạ Giấy","slug":"mat-na-giay","level":4,"sort_order":28,"is_active":true}
+{"id":30,"parent":"mat-na","name":"Mặt Nạ Ngủ","slug":"mat-na-ngu","level":4,"sort_order":29,"is_active":true}
+{"id":31,"parent":"mat-na","name":"Mặt Nạ Đất Sét","slug":"mat-na-dat-set","level":4,"sort_order":30,"is_active":true}
+{"id":32,"parent":"dung-cu-phu-kien-cham-soc-da","name":"Bông Tẩy Trang","slug":"bong-tay-trang","level":4,"sort_order":31,"is_active":true}
+{"id":33,"parent":"dung-cu-phu-kien-cham-soc-da","name":"Dụng Cụ Chăm Sóc Khác","slug":"dung-cu-cham-soc-khac","level":4,"sort_order":32,"is_active":true}
+{"id":34,"parent":"dau-goi-va-dau-xa","name":"Dầu Gội","slug":"dau-goi","level":4,"sort_order":33,"is_active":true}
+{"id":35,"parent":"dau-goi-va-dau-xa","name":"Dầu Xả","slug":"dau-xa","level":4,"sort_order":34,"is_active":true}

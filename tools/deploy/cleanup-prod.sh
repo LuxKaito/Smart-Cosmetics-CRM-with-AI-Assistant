@@ -13,7 +13,7 @@
 #     các cổng local 25434 / 25433 / 28180 (khác tunnel.sh nên chạy được khi `lux tunnel` đang mở); đóng khi thoát;
 #  2. đọc mật khẩu database, Keycloak, R2 từ .env.production của máy chủ qua SSH vào biến (không in, không ghi tệp);
 #  3. chạy cleanup-test-data.mjs trên máy local qua đường hầm (forget_customer của chatbot chạy qua SSH);
-#  4. sau khi XOÁ THẬT thành công: tính lại giá sản phẩm (variants-sellable.js --prices-only, trong container bff như
+#  4. sau khi XOÁ THẬT thành công: tính lại giá sản phẩm (tools/seed/variant-prices.js, trong container bff như
 #     upsert-policy) rồi `resync-products` của ai-bridge, vì trả hàng về kho có thể đổi biến thể làm nguồn giá.
 # Đổi máy chủ / cổng: SSH_HOST (mặc định luxberry), CLEANUP_PG_PORT, CLEANUP_BOT_PG_PORT, CLEANUP_KC_PORT.
 set -euo pipefail
@@ -28,9 +28,9 @@ KC_PORT="${CLEANUP_KC_PORT:-28180}"
 
 # ---------- trên máy chủ (cleanup-prod.sh tự gọi qua SSH): tính lại giá, đồng bộ sang chatbot ----------
 if [ "${1:-}" = --on-server-resync ]; then
-  log 'Tính lại giá sản phẩm theo biến thể (variants-sellable.js --prices-only)'
+  log 'Tính lại giá sản phẩm theo biến thể (variant-prices.js)'
   dc run --rm --no-deps -T "${DB_HOST_ENV[@]}" -v "$BACKEND_DIR/tools/seed:/app/seed-tools:ro" \
-    bff node seed-tools/variants-sellable.js --prices-only
+    bff node seed-tools/variant-prices.js
   log 'Đồng bộ sản phẩm sang chatbot (ai-bridge resync-products)'
   docker exec cosmetics-ai-bridge node main.js resync-products
   ok 'Đã tính lại giá và đồng bộ sang chatbot'

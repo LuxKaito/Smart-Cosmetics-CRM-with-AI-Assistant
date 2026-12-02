@@ -91,8 +91,8 @@ export class Product extends BaseEntity {
 
   /**
    * Nhãn phân loại hiện trước tên biến thể ("Dung tích: 15ml", "Màu sắc: Brick Red"): một nhãn của VARIANT_LABELS hoặc
-   * hai nhãn ghép " / ". null = khách thấy "Phân loại". Quản trị chọn ở form sản phẩm; dữ liệu có sẵn điền bằng
-   * `tools/seed/variant-labels.js`.
+   * hai nhãn ghép " / ". null = khách thấy "Phân loại". Quản trị chọn ở form sản phẩm; sản phẩm mẫu có sẵn nhãn trong
+   * bộ dữ liệu (catalog:seed).
    */
   @Column({ type: 'varchar', length: VARIANT_LABEL_MAX_LENGTH, nullable: true })
   variantLabel: string | null;
@@ -110,7 +110,7 @@ export class Product extends BaseEntity {
   description: string | null;
 
   /**
-   * Mô tả đầy đủ dạng HTML đã lọc (chữ xen ảnh minh hoạ), nạp bằng `tools/seed/description-html.js`; null khi chưa có.
+   * Mô tả đầy đủ dạng HTML đã lọc (chữ xen ảnh minh hoạ), có sẵn trong bộ dữ liệu mẫu (catalog:seed); null khi chưa có.
    * Chỉ trang chi tiết dùng, nên `select: false`: danh sách, sự kiện sản phẩm, form quản trị không đọc (và sửa sản phẩm
    * không đụng tới) cột này; `ProductRepository` nạp riêng cho API chi tiết.
    */

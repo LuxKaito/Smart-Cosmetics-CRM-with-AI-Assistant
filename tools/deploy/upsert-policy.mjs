@@ -3,7 +3,7 @@
 // chính sách mới lên máy chủ mà không chạy lại cả seed-content.
 //
 //   node tools/deploy/upsert-policy.mjs <slug> <file Markdown> [--dry-run]
-//   node tools/deploy/upsert-policy.mjs chinh-sach-bao-mat tools/seed/data/policy-bao-mat.md --dry-run
+//   node tools/deploy/upsert-policy.mjs chinh-sach-bao-mat tools/seed/assets/policy-bao-mat.md --dry-run
 //
 // - Chuyển Markdown → HTML và câu SQL lấy từ tools/seed/catalog-content.js (toPolicyRow, seedPolicy với force): cùng kết
 //   quả với `node tools/seed/catalog-content.js --force` cho đúng một bài. Markdown chỉ gồm `#` tiêu đề bài, `##` mục,

@@ -7,17 +7,15 @@
  * Chạy:  npx nx run catalog:seed-content-images      (sau seed-content; cần BFF, media đang chạy và tài khoản admin mẫu)
  * hoặc:  node tools/seed/content-images-to-r2.js [--dry-run]
  *
- * Tệp nguồn tìm trước ở tools/seed/data/content-images (cùng đường dẫn, ví dụ data/content-images/banner/banner2.png; frontend
- * đã bỏ các ảnh này khỏi public/), sau đó mới tới public/ của frontend: biến FRONTEND_DIR (mặc định
- * ../Smart-Cosmetics-Frontend), dùng cho ảnh admin còn trỏ về public cũ. Bản ghi đã dùng link http(s)
- * thì bỏ qua, nên chạy lại nhiều lần không tải trùng. Không in mật khẩu.
+ * Tệp nguồn (ảnh lấy từ trang nguồn, KHÔNG nằm trong git) tìm trước ở data/crawl/content-images trên máy, cùng đường
+ * dẫn, ví dụ data/crawl/content-images/banner/banner2.png. Sau đó mới tới public/ của frontend:
+ * biến FRONTEND_DIR (mặc định ../Smart-Cosmetics-Frontend), dùng cho ảnh admin còn trỏ về public cũ. Bản ghi đã dùng link
+ * http(s) thì bỏ qua, nên chạy lại nhiều lần không tải trùng. Không in mật khẩu.
  */
 const fs = require('node:fs');
 const path = require('node:path');
 
 const ROOT = path.resolve(__dirname, '..', '..');
-/** Ảnh nguồn của banner và bài viết mẫu (seed-content), cùng cây thư mục với public/ cũ của frontend. */
-const SEED_IMAGE_DIR = path.join(__dirname, 'data', 'content-images');
 const MIME = {
   '.png': 'image/png',
   '.jpg': 'image/jpeg',
@@ -60,8 +58,9 @@ const main = async () => {
   const dryRun = process.argv.includes('--dry-run');
   const env = readEnv();
   const publicDir = path.resolve(env.FRONTEND_DIR || path.join(ROOT, '..', 'Smart-Cosmetics-Frontend'), 'public');
-  const sourceDirs = [SEED_IMAGE_DIR, publicDir].filter((dir) => fs.existsSync(dir));
-  if (!sourceDirs.length) throw new Error(`Không thấy ${SEED_IMAGE_DIR} hay ${publicDir} (đặt FRONTEND_DIR)`);
+  // Ảnh nguồn của banner và bài viết mẫu (seed-content), cùng cây thư mục với public/ cũ của frontend.
+  const seedImageDir = require('./seed-data').crawlPath('content-images');
+  const sourceDirs = [seedImageDir, publicDir].filter((dir) => dir && fs.existsSync(dir));
   const api = `${(env.BFF_PUBLIC_URL || 'http://localhost:3300').replace(/\/+$/, '')}/${env.GLOBAL_PREFIX || 'api/v1'}`;
   if (!env.SEED_ADMIN_EMAIL || !env.SEED_ADMIN_PASSWORD)
     throw new Error('Thiếu SEED_ADMIN_EMAIL / SEED_ADMIN_PASSWORD trong .env');
@@ -159,4 +158,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { SEED_IMAGE_DIR, findLocalFile, folderOf, localFileOf };
+module.exports = { findLocalFile, folderOf, localFileOf };

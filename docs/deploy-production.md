@@ -177,13 +177,13 @@ cd /opt/luxberry/chatbot
 DCC="docker compose -f docker-compose.prod.yml --env-file .env.production"
 $DCC up -d --wait neo4j postgres redis
 $DCC run --rm --no-deps -T api chatbot migrate
-$DCC run --rm --no-deps -T api chatbot seed
+$DCC run --rm --no-deps -T api chatbot seed --full           # bộ đầy đủ mới nhất trong /opt/luxberry/backend/data/seed-data (chép từ máy local); --sample: bộ thử
 $DCC run --rm --no-deps -T api chatbot build-kg --yes       # tính embedding trên CPU: rất lâu
 bash /opt/luxberry/backend/tools/deploy/up.sh
 ```
 
 Kiểm tra xong đặt lại bốn biến `*_SYNCHRONIZE=false` rồi `bash tools/deploy/up.sh backend`. Dữ liệu mẫu của cửa hàng
-(`nx run catalog:seed`...) cần công cụ dev, không có trong image chạy thật: nên đi đường 5a.
+(`npm run seed:full`...) cần công cụ dev, không có trong image chạy thật: nên đi đường 5a.
 
 ## 6. Dịch vụ bên ngoài cần khai lại
 
@@ -254,7 +254,7 @@ bash tools/deploy/demo-tools.sh stop      # xong buổi demo (status: xem trạn
 Từ máy local, `bash tools/deploy/cleanup-prod.sh` (hoặc `tools\deploy\lux cleanup-prod`) tự mở đường hầm SSH riêng (cổng
 local 25434 / 25433 / 28180, chạy được khi `tunnel.sh` đang mở), đọc mật khẩu từ `.env.production` trên máy chủ mà không
 in ra, chạy `tools/dev/cleanup-test-data.mjs` (quy tắc: README, mục "Dọn dữ liệu thử"). Xoá thật xong thì tự tính lại giá
-sản phẩm (`variants-sellable.js --prices-only` trong container bff) và chạy `resync-products` của ai-bridge.
+sản phẩm (`variant-prices.js` trong container bff) và chạy `resync-products` của ai-bridge.
 
 ```bash
 bash tools/deploy/cleanup-prod.sh                                 # chạy thử: in mã khách và số dòng sẽ xoá
@@ -289,23 +289,10 @@ bash tools/deploy/demo-data.sh shift-dates            # in số ngày sẽ dời
 bash tools/deploy/demo-data.sh shift-dates --apply
 ```
 
-Tồn kho nguồn có gần một nửa phân loại tồn 0; đặt lại một lần cho giống cửa hàng đang bán (tự resync sang chatbot), và
-đặt ngưỡng "Bán chạy" ở Cài đặt → Khách hàng & kho là 3.000:
+Đặt ngưỡng "Bán chạy" ở Cài đặt → Khách hàng & kho là 3.000. Sau `shift-dates` hoặc `history` ghi lại bản sao đơn bên
+chatbot:
 
 ```bash
-bash tools/deploy/demo-data.sh restock            # in số phân loại hết / sắp hết / đủ hàng trước và sau
-bash tools/deploy/demo-data.sh restock --apply
-```
-
-Đơn mẫu lúc nạp (`order:seed`) còn mang 6 phương thức và trạng thái "Đã trả hàng" của dữ liệu chatbot, trong khi đặt hàng
-chỉ nhận COD và SePay. Chuẩn hoá một lần theo đúng chức năng hiện có: 60% COD / 40% SePay, "Đã trả hàng" thành huỷ khi đang
-giao (đơn SePay ghi "Đã hoàn tiền"), lịch sử trạng thái đủ từng bước, dòng chuyển khoản SePay cho đơn SePay đã thu tiền
-(chi tiết: `tools/demo/README.md`). `--apply` ghi dấu `order-history-normalize:v1`, chạy lại không làm gì. Xong thì ghi
-lại bản sao đơn bên chatbot (cũng dùng sau `shift-dates`, `history`):
-
-```bash
-bash tools/deploy/demo-data.sh normalize            # in số đơn theo phương thức / trạng thái trước và sau
-bash tools/deploy/demo-data.sh normalize --apply
 ssh luxberry 'docker exec cosmetics-ai-bridge node main.js resync-orders'   # ghi đè đơn của chatbot theo order_db, giữ kênh
 ```
 

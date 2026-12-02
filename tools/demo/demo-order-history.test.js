@@ -1,7 +1,7 @@
 // Chạy: node --test tools/demo
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { planHistory, paymentOf, parseArgs } = require('./demo-order-history');
+const { planHistory, paymentOf, parseArgs, transferOf } = require('./demo-order-history');
 
 const products = Array.from({ length: 12 }, (_, index) => ({
   productCode: `SP${String(index + 1).padStart(6, '0')}`,
@@ -66,4 +66,19 @@ test('chạy lại cho cùng kế hoạch; thiếu sản phẩm hoặc email th�
   assert.throws(() => planHistory({ now, products: products.slice(0, 3), customerCode: 'KH0470', staff: '3' }));
   assert.throws(() => parseArgs(['--apply']));
   assert.deepEqual(parseArgs(['--email', 'A@B.VN', '--apply']), { apply: true, email: 'a@b.vn' });
+});
+
+test('transferOf: dòng chuyển khoản SePay giống webhook thật, cùng dạng với đơn mẫu', () => {
+  const paidAt = new Date('2026-10-06T05:04:00.250Z');
+  const transfer = transferOf({ orderCode: 'DH001500', amount: 58000, paidAt, gateway: 'MBBank', accountNumber: '' });
+  assert.equal(transfer.sepayId, 'SEED-DH001500');
+  assert.equal(transfer.content, 'LB001500 thanh toan don hang');
+  assert.match(transfer.reference, /^FT\d{9}$/);
+  assert.equal(transfer.transactionDate.toISOString(), '2026-10-06T05:04:00.000Z');
+  assert.equal(transfer.raw.transactionDate, '2026-10-06 12:04:00');
+  assert.equal(transfer.raw.description, 'BankAPINotify LB001500 thanh toan don hang');
+  assert.deepEqual(
+    transferOf({ orderCode: 'DH001500', amount: 1, paidAt, gateway: 'x', accountNumber: '' }).reference,
+    transfer.reference,
+  );
 });
