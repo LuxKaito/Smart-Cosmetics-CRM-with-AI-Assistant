@@ -145,7 +145,7 @@ export class BridgeConfiguration {
   }
 }
 
-/** API của smart-cosmetics-chatbot mà ai-bridge gọi: cập nhật đồ thị tri thức cho các sản phẩm vừa đổi (Task 3.4). */
+/** API của smart-cosmetics-chatbot mà ai-bridge gọi: cập nhật đồ thị tri thức cho các sản phẩm vừa đổi. */
 export class ChatbotApiConfiguration {
   /** `CHATBOT_URL` (dùng chung với BFF); trong Docker là http://chatbot-api:8000. */
   @IsString()

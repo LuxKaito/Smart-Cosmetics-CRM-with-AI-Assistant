@@ -71,7 +71,7 @@ export class CustomerService {
   }
 
   /**
-   * Một trang khách hàng ở dạng sự kiện customer-updated, cho ai-bridge chạy bù sang chatbot (Task 3.2).
+   * Một trang khách hàng ở dạng sự kiện customer-updated, cho ai-bridge chạy bù sang chatbot.
    */
   async getSyncPage(request: CustomerSyncPageTcpRequest): Promise<CustomerSyncPageTcpResponse> {
     const limit =

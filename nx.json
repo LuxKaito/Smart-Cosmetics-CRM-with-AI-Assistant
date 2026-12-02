@@ -38,8 +38,7 @@
       "plugin": "@nx/jest/plugin",
       "options": {
         "targetName": "test"
-      },
-      "exclude": ["apps/cosmetics-e2e/**/*"]
+      }
     }
   ],
   "targetDefaults": {

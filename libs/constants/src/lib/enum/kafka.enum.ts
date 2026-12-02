@@ -12,7 +12,7 @@ export enum KAFKA_TOPIC {
   ORDER_STATUS_CHANGED = 'order-status-changed',
   /**
    * Thư lịch hẹn tư vấn (đặt / đổi / huỷ / nhắc): dịch vụ booking ghi `notification_outbox` cùng transaction với lịch hẹn
-   * và tự phát sự kiện này (trước đây: outbox của chatbot, ai-bridge phát); dịch vụ `mail` gửi thư. Một sự kiện = một thư.
+   * và tự phát sự kiện này; dịch vụ `mail` gửi thư. Một sự kiện = một thư.
    */
   APPOINTMENT_NOTIFICATION = 'appointment-notification',
   /**

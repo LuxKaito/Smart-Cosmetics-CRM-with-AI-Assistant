@@ -39,9 +39,8 @@ export class PdfService implements OnApplicationBootstrap, OnModuleDestroy {
   }
 
   /**
-   * Mở sẵn trình duyệt ngay khi dịch vụ chạy. Trước đây mỗi lần in mở Chromium mới rồi đóng: lần mở mất 25–29 giây khi
-   * máy thiếu RAM (file Chromium bị đẩy khỏi bộ nhớ), vượt thời hạn 20 giây order chờ hoá đơn. Giữ một trình duyệt
-   * chạy sẵn thì mỗi lần in chỉ còn mở tab (khoảng 1–2 giây). Không chặn khởi động; lỗi chỉ ghi log.
+   * Mở sẵn trình duyệt ngay khi dịch vụ chạy: mỗi lần in chỉ mở tab mới, không khởi động Chromium (chậm khi máy thiếu
+   * RAM, có thể vượt thời hạn order chờ hoá đơn). Không chặn khởi động; lỗi chỉ ghi log.
    */
   onApplicationBootstrap(): void {
     const startedAt = Date.now();

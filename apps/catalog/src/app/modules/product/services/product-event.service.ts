@@ -41,7 +41,7 @@ export class ProductEventService {
 
   /**
    * Một trang sản phẩm ở đúng dạng sự kiện product-upserted (cùng bộ dựng với lúc phát), để ai-bridge đồng bộ lại toàn bộ
-   * sang chatbot mà không phát lại Kafka (Task 3.3), hoặc đọc lại vài mã trước khi ghi lại một sự kiện đã lỗi.
+   * sang chatbot mà không phát lại Kafka, hoặc đọc lại vài mã trước khi ghi lại một sự kiện đã lỗi.
    */
   async getSyncPage(request: ProductSyncPageTcpRequest): Promise<ProductSyncPageTcpResponse> {
     const codes = Array.isArray(request?.codes)

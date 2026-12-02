@@ -2,9 +2,8 @@ import { AppointmentDto } from '@common/interfaces/gateway/booking/booking.dto';
 import { ShopInfoDto } from '@common/interfaces/gateway/settings/settings.dto';
 import { VN_OFFSET_MS } from './vn-date.util';
 
-// `GET /ai/appointments` và `/ai/appointments/:id` trước đây chuyển tiếp nguyên phản hồi của chatbot (snake_case, không
-// bọc khuôn `{ success, data }`). Nay dữ liệu lấy từ dịch vụ booking (cùng nguồn với `/appointments/my`) nhưng vẫn trả
-// đúng dạng cũ để trang "Lịch hẹn" hiện có của frontend không vỡ. Trang mới dùng thẳng `/appointments/*`.
+// `GET /ai/appointments` và `/ai/appointments/:id`: dữ liệu từ dịch vụ booking (cùng nguồn với `/appointments/my`), trả
+// dạng snake_case không bọc `{ success, data }` mà trang "Lịch hẹn" của frontend đang đọc. Trang mới dùng `/appointments/*`.
 
 /** Số lịch sắp tới tối đa (như chatbot), số lịch đã qua tối đa khi xem kèm lịch sử. */
 export const LEGACY_UPCOMING_LIMIT = 20;

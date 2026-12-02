@@ -1,4 +1,4 @@
-// Quy tắc thử lại của ai-bridge (Task 3.1): sự kiện ghi sang chatbot lỗi không bao giờ bị bỏ.
+// Quy tắc thử lại của ai-bridge: sự kiện ghi sang chatbot lỗi không bao giờ bị bỏ.
 // - Lỗi tạm thời: thử ngắn trong hàm xử lý, còn lỗi thì sang `ai-bridge.retry` và ghi lại sau 1, 5, 15, 60 phút...
 // - Lỗi dữ liệu (vi phạm ràng buộc, dữ liệu sai kiểu, sự kiện không đọc được): thử lại cũng vô ích, sang thẳng `ai-bridge.dead`.
 // - Quá 24 giờ kể từ lần lỗi đầu: sang `ai-bridge.dead`, ghi log lỗi; phát lại bằng `nx run ai-bridge:replay-dead`.

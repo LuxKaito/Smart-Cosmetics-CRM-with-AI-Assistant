@@ -43,7 +43,7 @@ import { resolveAppointmentRange } from '../utils/vn-date.util';
  * Lịch hẹn tư vấn tại cửa hàng cho nhân viên (dịch vụ booking, quyền `appointment.manage` của STAFF và ADMIN):
  * xem theo khoảng ngày (lưới lịch), đặt hộ khách đã có tài khoản, chốt hoàn thành / không đến (từ giờ hẹn trở đi), đổi
  * giờ hoặc huỷ (bắt buộc lý do). Mọi lịch trả về có thêm `seat`, `customerCode` (StaffAppointmentDto).
- * Giữ đúng URL của bản cũ (trước đây chuyển tiếp sang chatbot) để trang /staff/appointments không phải đổi đường dẫn.
+ * Đường dẫn khớp trang /staff/appointments của frontend.
  */
 @ApiTags('Staff Appointment')
 @Controller('staff/appointments')
