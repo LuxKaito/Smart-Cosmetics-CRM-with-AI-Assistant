@@ -193,7 +193,7 @@
         Nội dung: nguyên tắc kiến trúc, công nghệ, kiến trúc dịch vụ, tổ chức repository và thư mục, quy trình nghiệp
         vụ, thiết kế cơ sở dữ liệu (ERD), tích hợp Chatbot và Phân tích da, thanh toán SePay, kế hoạch triển khai theo
         từng bài của khóa học.<br /><br />
-        Phiên bản 2.2 · Ngày 29/11/2026 · Nhánh mã nguồn <code>develop/v2</code> (nhánh <code>main</code> trùng nội
+        Phiên bản 2.3 · Ngày 02/12/2026 · Nhánh mã nguồn <code>develop/v2</code> (nhánh <code>main</code> trùng nội
         dung)<br />
         Thương hiệu cửa hàng trong dữ liệu mẫu: LuxBerry Beauty
       </div>
@@ -1362,7 +1362,7 @@ Smart-Cosmetics-Backend/
 │   ├── observability/          logger, metrics, tracing
 │   └── saga-orchestration/     bộ điều phối saga
 ├── docker/                     postgres/init/*.sql, prometheus.yml, promtail, tempo
-├── tools/                      seed/ (nạp dữ liệu), dev/ (dọn dữ liệu thử, chép lịch hẹn cũ, giả lập SePay),
+├── tools/                      seed/ (nạp dữ liệu), dev/ (dọn dữ liệu thử, sao lưu database, giả lập SePay),
 │                               smoke/ (thử đầu cuối), docs/ (dựng tài liệu hướng dẫn)
 ├── docs/                       tài liệu thiết kế, hướng dẫn sử dụng, quy ước đặt tên
 ├── docker-compose.provider.yaml    hạ tầng: PostgreSQL, Redis, Keycloak, Kafka, quan sát
@@ -2191,17 +2191,19 @@ sequenceDiagram
       <li>
         Lịch hẹn <b>không</b> đồng bộ sang chatbot: dữ liệu nằm ở booking_db, chatbot đọc / ghi qua BFF. ai-bridge không
         còn đọc <code>notification_outbox</code> của chatbot (bảng này và bảng <code>appointments</code> của chatbot đã
-        bị bỏ ở migration 0014, sau khi chép lịch cũ sang booking_db bằng
-        <code>tools/dev/migrate-appointments.mjs</code>). Thư lịch hẹn gửi tới email của tài khoản cửa hàng, không dùng
-        cột <code>customers.notify_email</code> của chatbot.
+        bị bỏ ở migration 0014, sau khi lịch cũ đã được chép một lần sang booking_db). Thư lịch hẹn gửi tới email của
+        tài khoản cửa hàng, không dùng cột <code>customers.notify_email</code> của chatbot.
       </li>
       <li>
-        <b>Không chạy</b> <code>chatbot seed</code> sau khi hệ thống đã có dữ liệu thật: lệnh này xóa bảng sản phẩm và
-        dòng đơn hàng trước khi nạp lại.
+        <b>Không chạy</b> <code>chatbot seed</code> (hay <code>npm run seed:full</code>) sau khi hệ thống đã có dữ liệu
+        thật: lệnh này xóa bảng sản phẩm và dòng đơn hàng trước khi nạp lại.
       </li>
       <li>
-        Dữ liệu sản phẩm ban đầu của catalog nạp từ chính bộ dữ liệu của chatbot
-        (<code>smart-cosmetics-chatbot/data/seed</code>) để hai bên cùng mã SP ngay từ đầu.
+        Dữ liệu mẫu (sản phẩm, khách, đơn) của cửa hàng và chatbot nạp từ cùng một bộ dữ liệu, để hai bên cùng mã SP,
+        KH, DH ngay từ đầu. Lệnh nạp phải ghi rõ bộ nào: <code>--sample</code> là bộ dữ liệu thử tự soạn có trong git
+        (<code>tools/seed/sample-data/</code> của backend, <code>sample-data/</code> của chatbot: 30 sản phẩm, 12 khách,
+        24 đơn); <code>--full</code> là bộ đầy đủ chỉ để trên máy (<code>data/seed-data/&lt;phiên bản&gt;/</code> của
+        backend, gitignore vì có nội dung crawl), xuất từ database bằng <code>catalog:seed-data-export</code>.
       </li>
     </ul>
 
@@ -2345,11 +2347,10 @@ sequenceDiagram
       </tr>
     </table>
     <p class="small">
-      Lịch cũ của chatbot được chép một lần sang booking_db bằng
-      <code>node tools/dev/migrate-appointments.mjs</code> (mặc định chạy thử rồi ROLLBACK; <code>--apply</code> ghi
-      thật; giữ mã <code>LB-</code> / <code>LH-</code>, ghế, trạng thái; mã đã có thì bỏ qua; không gửi thư), chạy trước
-      migration 0014 của chatbot. Cột <code>google_event_id</code>, <code>calendar_status</code> giữ chỗ cho việc nối
-      Google Calendar về sau; hiện mọi lịch là <code>skipped</code>.
+      Lịch cũ của chatbot đã được chép một lần sang booking_db (giữ mã <code>LB-</code> / <code>LH-</code>, ghế, trạng
+      thái; không gửi thư) trước migration 0014 của chatbot; script chép đã gỡ sau khi chạy. Cột
+      <code>google_event_id</code>, <code>calendar_status</code> giữ chỗ cho việc nối Google Calendar về sau; hiện mọi
+      lịch là <code>skipped</code>.
     </p>
 
     <h2>6.15 Cài đặt cửa hàng</h2>
@@ -3687,9 +3688,9 @@ erDiagram
       </li>
       <li>
         Đã làm: bỏ bảng lịch hẹn, outbox, Google Calendar và các lệnh <code>google-auth</code>,
-        <code>notify-retry</code> của chatbot (migration 0014, sau khi chép lịch cũ bằng
-        <code>tools/dev/migrate-appointments.mjs</code>); repo chatbot bỏ thư mục <code>frontend/</code> và lớp
-        <code>backend/</code>. Ảnh da lưu trên R2 (<code>chatbot/skin-photos/</code>).
+        <code>notify-retry</code> của chatbot (migration 0014, sau khi đã chép lịch cũ sang booking_db); repo chatbot bỏ
+        thư mục <code>frontend/</code> và lớp <code>backend/</code>. Ảnh da lưu trên R2
+        (<code>chatbot/skin-photos/</code>).
       </li>
       <li>
         Khi deploy: nếu đặt <code>JWT_ISSUER</code>/<code>JWT_AUDIENCE</code> cho chatbot thì phải đặt cùng giá trị

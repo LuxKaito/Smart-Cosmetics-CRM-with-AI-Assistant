@@ -128,7 +128,8 @@ const makeDemoCustomer = async () => {
   if (login.status !== 200) throw new Error(`Khách mẫu không đăng nhập được (HTTP ${login.status})`);
 
   const list = await session.call('GET', '/products?limit=12&inStock=true&sort=-soldCount');
-  const [p1, p2] = (list.data?.items ?? []).filter((p) => Number(p.stock) >= 3);
+  // Bán theo phân loại: giỏ cần variantId (phân loại mặc định của sản phẩm).
+  const [p1, p2] = (list.data?.items ?? []).filter((p) => Number(p.stock) >= 3 && p.default_variant_id);
   const address = {
     fullName: 'Khách mẫu hướng dẫn',
     phone: '0900000000',
@@ -137,12 +138,12 @@ const makeDemoCustomer = async () => {
     ward: 'Phường Bến Nghé',
     addressLine: '1 Đường mẫu',
   };
-  await session.call('POST', '/cart/items', { productId: p1._id, quantity: 1 });
+  await session.call('POST', '/cart/items', { productId: p1._id, variantId: p1.default_variant_id, quantity: 1 });
   const cod = await session.call('POST', '/orders', { shippingAddress: address, paymentMethod: 'COD', note: 'Đơn mẫu cho tài liệu' });
-  await session.call('POST', '/cart/items', { productId: p2._id, quantity: 1 });
+  await session.call('POST', '/cart/items', { productId: p2._id, variantId: p2.default_variant_id, quantity: 1 });
   const sepay = await session.call('POST', '/orders', { shippingAddress: address, paymentMethod: 'SEPAY' });
   // Để giỏ có hàng khi chụp trang giỏ và trang thanh toán.
-  await session.call('POST', '/cart/items', { productId: p1._id, quantity: 1 });
+  await session.call('POST', '/cart/items', { productId: p1._id, variantId: p1.default_variant_id, quantity: 1 });
   await session.call('POST', `/auth/favorites/${p2._id}`);
   const appointment = await bookDemoAppointment(session);
   if (!appointment) console.log('! Không đặt được lịch hẹn mẫu: ảnh lịch hẹn sẽ trống');
@@ -246,8 +247,9 @@ const openChat = async (page, { full = false } = {}) => {
   await page.getByLabel('Mở LuxBerry Assistant').click();
   await sleep(1200);
   if (full) {
-    await page.getByLabel('Phóng to toàn màn hình').click();
-    await sleep(800);
+    // Khung chat nhỏ có nút "Mở trang trợ lý": sang trang /chatbot (rộng hơn, có luồng xử lý).
+    await Promise.all([page.waitForURL(/\/chatbot/), page.getByLabel('Mở trang trợ lý').click()]);
+    await sleep(1500);
   }
 };
 
@@ -285,9 +287,17 @@ const openTab = (name) => async (page) => {
 /** Trang lịch hẹn của nhân viên mở ngày hôm nay: chuyển sang ngày có lịch mẫu. */
 const pickStaffDate = (date) => async (page) => {
   if (!date) return;
-  await page.getByLabel('Chọn ngày xem lịch hẹn').fill(date);
+  await page.getByLabel('Chọn ngày xem lịch').fill(date);
   await page.evaluate(() => (document.activeElement instanceof HTMLElement ? document.activeElement.blur() : undefined));
   await sleep(1500);
+};
+
+/** Trang Nội dung: sang tab "Bài viết" rồi mở form "Thêm bài viết" (nút ở hàng tab). */
+const openPostForm = async (page) => {
+  await page.getByRole('tab', { name: /Bài viết/ }).first().click();
+  await sleep(800);
+  await page.getByRole('button', { name: /Thêm bài viết/ }).first().click();
+  await sleep(1000);
 };
 
 const openFirst = (label) => async (page) => {
@@ -331,7 +341,7 @@ const SHOTS = [
   ['admin-products', '/admin/products', 'admin'],
   ['admin-product-form', '/admin/products', 'admin', openFirst(/Thêm sản phẩm/)],
   ['admin-content', '/admin/content', 'admin'],
-  ['admin-post-form', '/admin/content', 'admin', openFirst(/Thêm bài viết/)],
+  ['admin-post-form', '/admin/content', 'admin', openPostForm],
   ['admin-vouchers', '/admin/vouchers', 'admin'],
   ['admin-users', '/admin/users', 'admin'],
   ['admin-payments', '/admin/payments', 'admin', openTab('Tất cả')],
