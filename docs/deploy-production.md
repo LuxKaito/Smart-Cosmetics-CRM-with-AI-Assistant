@@ -281,7 +281,8 @@ bash tools/deploy/demo-data.sh history --email ten+khach@gmail.com --apply    # 
 ```
 
 Trước mỗi buổi demo, kéo 1.429 đơn mẫu tới sát hiện tại để biểu đồ "7 ngày qua" của trang Tổng quan có số liệu (đơn mới
-nhất luôn cách hiện tại hơn 26 giờ, ngoài cửa sổ phát lại sự kiện; chatbot giữ ngày gốc của các đơn này):
+nhất luôn cách hiện tại hơn 26 giờ, ngoài cửa sổ phát lại sự kiện; bản sao đơn bên chatbot giữ ngày cũ tới khi chạy
+`resync-orders`, xem dưới):
 
 ```bash
 bash tools/deploy/demo-data.sh shift-dates            # in số ngày sẽ dời, số đơn theo tháng trước / sau
@@ -296,13 +297,22 @@ bash tools/deploy/demo-data.sh restock            # in số phân loại hết /
 bash tools/deploy/demo-data.sh restock --apply
 ```
 
-Đơn mẫu nạp từ dữ liệu chatbot dùng 6 phương thức và trạng thái "Đã trả hàng"; chuẩn hoá một lần theo đúng chức năng hiện
-có (COD / SePay, thanh toán, lịch sử trạng thái, chuyển khoản SePay; xem `tools/demo/README.md`):
+Đơn mẫu lúc nạp (`order:seed`) còn mang 6 phương thức và trạng thái "Đã trả hàng" của dữ liệu chatbot, trong khi đặt hàng
+chỉ nhận COD và SePay. Chuẩn hoá một lần theo đúng chức năng hiện có: 60% COD / 40% SePay, "Đã trả hàng" thành huỷ khi đang
+giao (đơn SePay ghi "Đã hoàn tiền"), lịch sử trạng thái đủ từng bước, dòng chuyển khoản SePay cho đơn SePay đã thu tiền
+(chi tiết: `tools/demo/README.md`). `--apply` ghi dấu `order-history-normalize:v1`, chạy lại không làm gì. Xong thì ghi
+lại bản sao đơn bên chatbot (cũng dùng sau `shift-dates`, `history`):
 
 ```bash
 bash tools/deploy/demo-data.sh normalize            # in số đơn theo phương thức / trạng thái trước và sau
 bash tools/deploy/demo-data.sh normalize --apply
+ssh luxberry 'docker exec cosmetics-ai-bridge node main.js resync-orders'   # ghi đè đơn của chatbot theo order_db, giữ kênh
 ```
+
+`resync-orders` đọc từng trang đơn qua TCP `order.get_sync_page` của order, ghi đè ngày, trạng thái, tiền, cách thanh
+toán, dòng hàng (giữ `channel` của chatbot) rồi tính lại tổng chi và hạng của khách. `resync-products` gửi đồ thị theo
+lô `AI_BRIDGE_KG_FLUSH_SIZE` (100) mã, mỗi lô chờ tối đa `AI_BRIDGE_CHATBOT_HTTP_TIMEOUT_MS` (300000 ms); chatbot chỉ tính
+lại embedding của sản phẩm có nội dung đổi.
 
 ## 7. Dừng / bật VM
 
@@ -323,7 +333,10 @@ thêm `"shutdown-timeout": 60` vào `/etc/docker/daemon.json`. **Không bao gi�
 
 ## 8. Cập nhật mã
 
-Từ máy local, sau khi commit (thay đổi chưa commit làm script dừng):
+Từ máy local, sau khi commit (thay đổi chưa commit làm script dừng; muốn đưa lên bản đã commit trong khi repo còn sửa dở thì
+chạy từ một bản clone sạch ở đúng commit, với frontend / chatbot đặt `FRONTEND_DIR` / `CHATBOT_DIR` trỏ tới bản clone
+đó; bản clone chatbot phải có tệp model thật: `git lfs pull`). Trước khi push lên GitHub luôn `git fetch` và so với `origin/develop/v2`, `origin/main`; PR đã gộp thì merge
+`origin/main` vào nhánh trước.
 
 ```bash
 bash tools/deploy/deploy.sh                 # cả ba repo
@@ -373,5 +386,8 @@ bash /opt/luxberry/backend/tools/deploy/up.sh
 - Đặt một đơn chuyển khoản, giả lập / chuyển thật để SePay gọi webhook; nhận thư xác nhận qua Gmail.
 - `https://luxberry.id.vn/api/v1/app` trả JSON của BFF; `https://luxberry.id.vn/api/address?q=quan 1` trả gợi ý địa chỉ của Next;
   `https://auth.luxberry.id.vn/realms/smart-cosmetics/.well-known/openid-configuration` có `issuer` bắt đầu bằng `https://auth.luxberry.id.vn`.
-- Chatbot trả lời, link sản phẩm trỏ về `https://luxberry.id.vn/products/...`.
+- Chatbot trả lời, link sản phẩm trỏ về `https://luxberry.id.vn/products/...`; hỏi "đơn hàng mới nhất của tôi" bằng tài
+  khoản khách demo thì ra đúng đơn mới nhất (`get_my_orders` xếp đơn mới trước).
+- `/admin/content` → Giao diện trang chủ: ô "LuxBerry có gì HOT?" 7/14, ô "Top bán chạy" 9/9 (đã chạy `home-banners.js`).
+- Tổng quan `/admin`: donut phương thức thanh toán chỉ có COD và SePay (đơn mẫu đã chuẩn hoá); không còn đơn "Đã trả hàng".
 - `docker ps` mọi container `Up` / `healthy`; log: `docker logs -f --tail=100 cosmetics-bff`.

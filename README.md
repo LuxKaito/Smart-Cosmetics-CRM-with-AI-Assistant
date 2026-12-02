@@ -39,7 +39,8 @@ Lần đầu (database trống), đợi các dịch vụ chạy xong (TypeORM t�
 ```sh
 npx nx run catalog:seed           # 2288 sản phẩm, mã SP000001…
 npx nx run user-access:seed       # vai trò, quyền, admin, nhân viên, 400 khách KH0001…KH0400 (kèm tài khoản Keycloak)
-npx nx run order:seed             # 1429 đơn lịch sử DH000001…DH001429
+npx nx run order:seed             # 1429 đơn lịch sử DH000001…DH001429 (phương thức, trạng thái giữ như dữ liệu chatbot)
+npx nx run order:seed-order-history-normalize -- --apply # một lần: đơn mẫu chỉ còn COD (60%) / SePay (40%), "Đã trả hàng" thành huỷ khi giao, đủ thanh toán, lịch sử trạng thái, chuyển khoản SePay (bỏ --apply để xem trước); xong npx nx run ai-bridge:resync-orders
 npx nx run catalog:seed-sales     # số đã bán (trước khi lên web + đơn) và điểm đánh giá
 npx nx run catalog:seed-content   # bài viết, banner
 npx nx run catalog:seed-content-images # chuyển ảnh banner, ảnh bìa bài viết (tệp ở tools/seed/data/content-images) lên kho ảnh (R2) qua API quản trị
@@ -143,6 +144,7 @@ Trang `/forgot-password` → BFF `POST /api/v1/auth/forgot-password {email}` →
 
 - Kafka UI (chỉ đọc) + RedisInsight (khai sẵn Redis backend và chatbot): `bash tools/deploy/demo-tools.sh start --local` → http://localhost:8080, http://localhost:5540; xong thì `stop --local`. Bản trên máy chủ: bỏ `--local`, xem qua `tools/deploy/tunnel.sh`.
 - Khách demo đầy đủ dữ liệu (địa chỉ, yêu thích, voucher, 4 đơn ở các trạng thái, đánh giá, lịch tư vấn, chatbot) tạo qua API thật: `node tools/demo/seed-demo-customer.mjs prepare | register | fill`, xem `tools/demo/README.md`.
+- Số liệu demo (chạy thử trước, `--apply` mới ghi): `tools/seed/order-dates-shift.js` (dời đơn mẫu tới sát hiện tại, chạy trước mỗi buổi demo), `tools/demo/demo-order-history.js --email <địa chỉ>` (11 đơn lịch sử 3 tháng cho khách demo), `tools/seed/stock-restock.js` (tồn kho như cửa hàng đang bán), `tools/seed/order-history-normalize.js` (đơn mẫu chỉ COD / SePay); ngưỡng "Bán chạy" trong Cài đặt đặt 3.000. Trên máy chủ: `bash tools/deploy/demo-data.sh shift-dates | history --email <địa chỉ> | restock | normalize [--apply]` (hoặc `tools\deploy\lux demo-data …`), rồi `resync-orders` của ai-bridge; xem `docs/deploy-production.md`, mục "Khách demo".
 
 ## Thử nhanh
 
