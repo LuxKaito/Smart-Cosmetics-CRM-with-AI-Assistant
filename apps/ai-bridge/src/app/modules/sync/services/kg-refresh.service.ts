@@ -34,7 +34,7 @@ const UNAVAILABLE_PROBE_MS = 5 * 60_000;
 const TOKEN_MARGIN_MS = 30_000;
 
 /**
- * Báo chatbot cập nhật đồ thị tri thức (Neo4j) cho các sản phẩm vừa ghi vào bảng products (Task 3.4, G5).
+ * Báo chatbot cập nhật đồ thị tri thức (Neo4j) cho các sản phẩm vừa ghi vào bảng products.
  * - Gom mã theo lô: gửi mỗi 30 giây, hoặc ngay khi đủ 100 mã.
  * - Gửi lỗi thì GIỮ mã lại cho lần sau (tập hợp theo mã nên không phình quá số sản phẩm).
  * - Chatbot trả 404/501 (chưa triển khai đường này): ghi cảnh báo MỘT lần, không làm hỏng hay chặn việc đồng bộ.

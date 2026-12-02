@@ -40,11 +40,11 @@ const emptyStats = (): ReplayStats => ({ total: 0, inserted: 0, updated: 0, unch
 
 /**
  * Đồng bộ lại TOÀN BỘ từ nguồn gốc (không qua Kafka, không sửa tay database):
- * - khách hàng (Task 3.2): đối chiếu toàn bộ mỗi đêm 02:45 giờ Việt Nam (CustomerReplayScheduler) và bằng lệnh
+ * - khách hàng: đối chiếu toàn bộ mỗi đêm 02:45 giờ Việt Nam (CustomerReplayScheduler) và bằng lệnh
  *   `npx nx run ai-bridge:replay-customers`. Ghi khách còn thiếu, sửa tên, điện thoại, email bị lệch; dùng đúng
  *   ChatbotRepository.upsertCustomer như khi nhận sự kiện (chỉ ghi khi khác, giá trị null không xoá giá trị đang có).
  *   KHÔNG bao giờ đụng email nhận thông báo: chạy bù không phải tín hiệu khách vừa xác thực email.
- * - sản phẩm (Task 3.3): lệnh `npx nx run ai-bridge:resync-products`, ghi lại mọi sản phẩm (kể cả đã ẩn) với link
+ * - sản phẩm: lệnh `npx nx run ai-bridge:resync-products`, ghi lại mọi sản phẩm (kể cả đã ẩn) với link
  *   cửa hàng, rồi gửi mọi mã qua đường cập nhật đồ thị của chatbot theo lô 200.
  * - đơn hàng: lệnh `npx nx run ai-bridge:resync-orders`, GHI ĐÈ bản sao đơn của chatbot (orders, order_items, tổng chi và
  *   hạng của khách) theo order_db, dùng khi lịch sử đơn bên cửa hàng được sửa hàng loạt. Không đụng đồ thị (Neo4j).

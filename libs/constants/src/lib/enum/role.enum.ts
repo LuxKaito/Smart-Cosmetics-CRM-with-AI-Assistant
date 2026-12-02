@@ -33,7 +33,7 @@ export enum PERMISSION {
   ORDER_CANCEL = 'order.cancel',
   CUSTOMER_GET_ALL = 'customer.get_all',
   CUSTOMER_GET_BY_ID = 'customer.get_by_id',
-  /** Lịch hẹn tư vấn tại cửa hàng (dữ liệu nằm ở chatbot): xem theo ngày, đánh dấu đã đến / không đến. */
+  /** Lịch hẹn tư vấn tại cửa hàng (dịch vụ booking): xem theo ngày, đánh dấu đã đến / không đến. */
   APPOINTMENT_GET_ALL = 'appointment.get_all',
   APPOINTMENT_UPDATE_STATUS = 'appointment.update_status',
   /**

@@ -1,12 +1,9 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
-import { PORT } from '@common/constants/common.constant';
+import { Injectable } from '@nestjs/common';
+
+/** `GET /api/v1/app`: healthcheck của BFF (docker-compose.prod.yaml). */
 @Injectable()
 export class AppService {
   getData(): { message: string } {
-    console.log(`Server is running on port ${PORT}`);
-
-    // throw new BadRequestException('Bad Request Exception from AppService');
-
     return { message: 'Hello API' };
   }
 }

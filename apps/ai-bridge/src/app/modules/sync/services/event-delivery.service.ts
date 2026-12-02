@@ -5,7 +5,7 @@ import { firstRetry, isEventObject, RetryPolicy, toDead } from '../utils/retry-p
 import { ApplyOptions, ChatbotSyncService } from './chatbot-sync.service';
 
 /**
- * Đường đi của một sự kiện từ consumer chính tới chatbot, bảo đảm không mất sự kiện nào (Task 3.1):
+ * Đường đi của một sự kiện từ consumer chính tới chatbot, bảo đảm không mất sự kiện nào:
  * 1. nội dung không đọc được (không phải đối tượng JSON) -> `ai-bridge.dead`;
  * 2. ghi có thử ngắn trong hàm xử lý (ChatbotSyncService, ≤ 15 giây);
  * 3. còn lỗi tạm thời -> `ai-bridge.retry` (lượt 1, ghi lại sau 1 phút); lỗi dữ liệu -> `ai-bridge.dead`.
