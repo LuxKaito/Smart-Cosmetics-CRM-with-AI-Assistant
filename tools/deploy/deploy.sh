@@ -60,7 +60,8 @@ push_lfs_files() {
     oid="${line%% *}"
     file="${line#* [-*] }"
     [ -f "$dir/$file" ] || continue
-    if [ "$(remote "sha256sum '$REMOTE_ROOT/chatbot/$file' 2>/dev/null | cut -d' ' -f1")" != "$oid" ]; then
+    # < /dev/null: ssh không được đọc stdin, nếu không nó nuốt hết danh sách tệp của vòng lặp sau tệp đầu tiên.
+    if [ "$(remote "sha256sum '$REMOTE_ROOT/chatbot/$file' 2>/dev/null | cut -d' ' -f1" < /dev/null)" != "$oid" ]; then
       changed+=("$file")
     fi
   done < <(git -C "$dir" lfs ls-files -l 2> /dev/null || true)
