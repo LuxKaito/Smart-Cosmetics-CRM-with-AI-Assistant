@@ -1,5 +1,5 @@
 import { ConfigService } from '@nestjs/config';
-import { KG_PRODUCTS_PATH, KgRefreshService } from './kg-refresh.service';
+import { KG_CUSTOMERS_PATH, KG_PRODUCTS_PATH, KgRefreshService } from './kg-refresh.service';
 import { StoreGateway } from './store.gateway';
 
 const config = {
@@ -131,5 +131,41 @@ describe('KgRefreshService', () => {
       notPushed: ['SP000005', 'SP000006'],
       unavailable: true,
     });
+  });
+
+  it('mã khách gửi sang đường riêng, thân customer_ids; cùng một lượt flush với mã sản phẩm', async () => {
+    const { service, fetchMock } = setup();
+    fetchMock.mockImplementation(async (url) =>
+      String(url).endsWith(KG_CUSTOMERS_PATH)
+        ? reply(200, { customers: 1, orders: 11, missing: [], missing_products: [] })
+        : reply(200, { updated: 1, deactivated: 0, missing: [] }),
+    );
+    service.enqueueCustomer('KH0470');
+    service.enqueueCustomer('KH0470');
+    service.enqueue('SP000001');
+    await service.flush();
+    const calls = fetchMock.mock.calls.map(([url, init]) => [
+      String(url),
+      JSON.parse((init as RequestInit).body as string),
+    ]);
+    expect(calls).toContainEqual([`http://chatbot-api:8000${KG_CUSTOMERS_PATH}`, { customer_ids: ['KH0470'] }]);
+    expect(calls).toContainEqual([`http://chatbot-api:8000${KG_PRODUCTS_PATH}`, { product_ids: ['SP000001'] }]);
+    expect(service.size).toBe(0);
+    expect(service.customerSize).toBe(0);
+  });
+
+  it('chatbot chưa có đường khách (404): giữ mã khách, không chặn việc gửi mã sản phẩm', async () => {
+    const { service, fetchMock } = setup();
+    jest
+      .spyOn((service as unknown as { logger: { warn: () => void } }).logger, 'warn')
+      .mockImplementation(() => undefined);
+    fetchMock.mockImplementation(async (url) =>
+      String(url).endsWith(KG_CUSTOMERS_PATH) ? reply(404) : reply(200, { updated: 1, deactivated: 0, missing: [] }),
+    );
+    service.enqueueCustomer('KH0470');
+    service.enqueue('SP000001');
+    await service.flush();
+    expect(service.customerSize).toBe(1);
+    expect(service.size).toBe(0);
   });
 });

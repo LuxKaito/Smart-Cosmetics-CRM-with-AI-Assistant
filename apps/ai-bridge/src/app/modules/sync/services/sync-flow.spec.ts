@@ -1,8 +1,10 @@
 import { ConfigService } from '@nestjs/config';
 import { EachBatchPayload, KafkaMessage } from 'kafkajs';
 import { KAFKA_TOPIC } from '@common/constants/enum/kafka.enum';
+import { ORDER_STATUS, PAYMENT_METHOD, PAYMENT_STATUS } from '@common/constants/enum/order.enum';
 import {
   CustomerUpdatedEvent,
+  OrderEvent,
   ProductUpsertedEvent,
   UserRegisteredEvent,
 } from '@common/interfaces/queue/events.interface';
@@ -50,7 +52,7 @@ const setup = (configOverrides: Record<string, unknown> = {}) => {
     publishRetry: jest.fn(async (envelope: RetryEnvelope) => void retries.push(envelope)),
     publishDead: jest.fn(async (envelope: DeadEnvelope) => void deads.push(envelope)),
   };
-  const kg = { enqueue: jest.fn() };
+  const kg = { enqueue: jest.fn(), enqueueCustomer: jest.fn() };
   const store = { getCustomer: jest.fn(async () => null), getProduct: jest.fn(async () => null) };
   const config = configOf(configOverrides);
 
@@ -330,5 +332,57 @@ describe('Sản phẩm', () => {
     repository.upsertProduct.mockResolvedValueOnce('unchanged');
     await sync.apply(KAFKA_TOPIC.PRODUCT_UPSERTED, product);
     expect(kg.enqueue).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('Khách và đơn hàng: xếp mã khách vào hàng chờ cập nhật đồ thị (node Customer, Order, PURCHASED)', () => {
+  const order: OrderEvent = {
+    orderCode: 'DH001430',
+    customerCode: 'KH0401',
+    customerName: 'Nguyễn Thị Lan',
+    customerEmail: 'lan@example.test',
+    status: ORDER_STATUS.DELIVERED,
+    paymentMethod: PAYMENT_METHOD.COD,
+    paymentStatus: PAYMENT_STATUS.PAID,
+    refundRequired: false,
+    items: [{ productCode: 'SP000001', name: 'Sữa rửa mặt', quantity: 1, unitPrice: 199000, lineTotal: 199000 }],
+    subtotal: 199000,
+    discount: 0,
+    shippingFee: 0,
+    totalAmount: 199000,
+    voucherCode: null,
+    shippingAddress: '12 Lê Lợi',
+    createdAt: '2026-12-01T03:00:00.000Z',
+  } as OrderEvent;
+
+  it('khách mới hoặc đổi thông tin thì xếp mã khách; không đổi thì không', async () => {
+    const { repository, kg, sync } = setup();
+    await sync.apply(KAFKA_TOPIC.USER_REGISTERED, registered);
+    expect(kg.enqueueCustomer).toHaveBeenCalledWith('KH0401');
+    repository.upsertCustomer.mockResolvedValueOnce('unchanged');
+    await sync.apply(KAFKA_TOPIC.USER_REGISTERED, registered);
+    expect(kg.enqueueCustomer).toHaveBeenCalledTimes(1);
+  });
+
+  it('đơn ghi được thì xếp mã khách của đơn; đơn của khách khác (mismatch) hay cũ (stale) thì không', async () => {
+    const { repository, kg, sync } = setup();
+    repository.upsertOrder.mockResolvedValueOnce({
+      outcome: 'updated',
+      missingProducts: [],
+      itemsAdded: 0,
+      aggregatesUpdated: true,
+    });
+    await sync.apply(KAFKA_TOPIC.ORDER_STATUS_CHANGED, order);
+    expect(kg.enqueueCustomer).toHaveBeenCalledWith('KH0401');
+    for (const outcome of ['mismatch', 'stale', 'unchanged']) {
+      repository.upsertOrder.mockResolvedValueOnce({
+        outcome,
+        missingProducts: [],
+        itemsAdded: 0,
+        aggregatesUpdated: false,
+      });
+      await sync.apply(KAFKA_TOPIC.ORDER_STATUS_CHANGED, order);
+    }
+    expect(kg.enqueueCustomer).toHaveBeenCalledTimes(1);
   });
 });
