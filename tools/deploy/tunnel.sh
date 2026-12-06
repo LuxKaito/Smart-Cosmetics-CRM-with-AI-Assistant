@@ -15,8 +15,10 @@ SSH_HOST="${SSH_HOST:-luxberry}"
 cat << 'EOF'
 Đường hầm đang mở. Trên máy này:
 
-  Neo4j Browser      http://localhost:17474       user neo4j     · mật khẩu: NEO4J_PASSWORD (chatbot)
-                     (Connection URL: sửa thành localhost:17687)
+  Neo4j              mở Browser LOCAL http://localhost:7474, Connection URL localhost:17687
+                                                  user neo4j     · mật khẩu: NEO4J_PASSWORD (chatbot)
+                     (Browser ở localhost:17474 tự nối về localhost:7687 = Neo4j local, và bản 5.26.34
+                      của nó không mở được ô chỉnh màu / caption)
   Keycloak quản trị  http://localhost:18180       user admin     · mật khẩu: KEYCLOAK_ADMIN_PASSWORD (backend)
   Redis backend      localhost:16379                             · mật khẩu: REDIS_PASSWORD (backend)
   Redis chatbot      localhost:16380                             · mật khẩu: REDIS_PASSWORD (chatbot)
