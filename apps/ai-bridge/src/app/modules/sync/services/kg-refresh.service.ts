@@ -4,6 +4,8 @@ import { StoreGateway } from './store.gateway';
 
 /** Đường nội bộ của chatbot cập nhật node Product (thuộc tính, quan hệ, vector) cho các mã đã đổi, không xoá đồ thị. */
 export const KG_PRODUCTS_PATH = '/api/v1/internal/kg/products';
+/** Đường nội bộ của chatbot cập nhật node Customer, Order, PURCHASED của các khách đã đổi (khách mới, hạng, đơn), không xoá đồ thị. */
+export const KG_CUSTOMERS_PATH = '/api/v1/internal/kg/customers';
 
 /** Kết quả chatbot trả về: số node đã cập nhật, số sản phẩm chuyển sang ngừng bán, mã không có trong bảng products. */
 export interface KgRefreshResponse {
@@ -28,13 +30,24 @@ export interface KgPushSummary {
   unavailable: boolean;
 }
 
+/** Một hàng chờ: mã sản phẩm hoặc mã khách, mỗi loại một đường và một trạng thái "chatbot chưa có đường này" riêng. */
+interface Lane {
+  path: string;
+  bodyKey: 'product_ids' | 'customer_ids';
+  pending: Set<string>;
+  warnedUnavailable: boolean;
+  probeAfter: number;
+}
+
 /** Chatbot chưa có đường cập nhật đồ thị thì chỉ thử lại sau khoảng này, để không gọi vô ích mỗi 30 giây. */
 const UNAVAILABLE_PROBE_MS = 5 * 60_000;
 /** Lấy token mới khi token đang giữ còn dưới khoảng này. */
 const TOKEN_MARGIN_MS = 30_000;
 
 /**
- * Báo chatbot cập nhật đồ thị tri thức (Neo4j) cho các sản phẩm vừa ghi vào bảng products.
+ * Báo chatbot cập nhật đồ thị tri thức (Neo4j) cho các sản phẩm vừa ghi vào bảng products, và cho các khách vừa ghi vào
+ * bảng customers / có đơn vừa ghi vào bảng orders (node Customer, Order, PURCHASED; không có thì trí nhớ của trợ lý và hồ sơ
+ * soi da của khách mới không ghi được vào đồ thị).
  * - Gom mã theo lô: gửi mỗi 30 giây, hoặc ngay khi đủ 100 mã.
  * - Gửi lỗi thì GIỮ mã lại cho lần sau (tập hợp theo mã nên không phình quá số sản phẩm).
  * - Chatbot trả 404/501 (chưa triển khai đường này): ghi cảnh báo MỘT lần, không làm hỏng hay chặn việc đồng bộ.
@@ -47,12 +60,11 @@ export class KgRefreshService implements OnModuleDestroy {
   private readonly flushSize: number;
   private readonly intervalMs: number;
   private readonly httpTimeoutMs: number;
-  private readonly pending = new Set<string>();
+  private readonly products: Lane = this.lane(KG_PRODUCTS_PATH, 'product_ids');
+  private readonly customers: Lane = this.lane(KG_CUSTOMERS_PATH, 'customer_ids');
   private timer: NodeJS.Timeout | null = null;
   private flushing: Promise<void> | null = null;
   private token: { value: string; expiresAt: number } | null = null;
-  private warnedUnavailable = false;
-  private probeAfter = 0;
 
   constructor(
     private readonly store: StoreGateway,
@@ -76,20 +88,38 @@ export class KgRefreshService implements OnModuleDestroy {
     this.timer = null;
   }
 
-  /** Số mã đang chờ gửi. */
+  /** Số mã sản phẩm đang chờ gửi. */
   get size(): number {
-    return this.pending.size;
+    return this.products.pending.size;
+  }
+
+  /** Số mã khách đang chờ gửi. */
+  get customerSize(): number {
+    return this.customers.pending.size;
+  }
+
+  /** Probe-after của hàng sản phẩm (test đặt về 0 để thử lại ngay). */
+  get probeAfter(): number {
+    return this.products.probeAfter;
+  }
+
+  set probeAfter(value: number) {
+    this.products.probeAfter = value;
   }
 
   enqueue(code: string): void {
-    this.pending.add(code);
-    if (this.pending.size >= this.flushSize) void this.flush();
+    this.add(this.products, code);
+  }
+
+  enqueueCustomer(code: string): void {
+    this.add(this.customers, code);
   }
 
   /** Gửi các mã đang chờ theo lô; chỉ một lượt gửi chạy tại một thời điểm. Không bao giờ ném lỗi. */
   flush(): Promise<void> {
     if (!this.flushing) {
-      this.flushing = this.drain()
+      this.flushing = this.drain(this.products)
+        .then(() => this.drain(this.customers))
         .catch((error: Error) => this.logger.warn(`Gửi cập nhật đồ thị thất bại: ${error.message}`))
         .finally(() => {
           this.flushing = null;
@@ -113,7 +143,7 @@ export class KgRefreshService implements OnModuleDestroy {
     };
     for (let index = 0; index < codes.length; index += batchSize) {
       const batch = codes.slice(index, index + batchSize);
-      const result = await this.post(batch);
+      const result = await this.post(batch, this.products);
       if (result.kind !== 'ok') {
         summary.unavailable = result.kind === 'unavailable';
         summary.notPushed = codes.slice(index);
@@ -132,23 +162,32 @@ export class KgRefreshService implements OnModuleDestroy {
     return summary;
   }
 
-  private async drain(): Promise<void> {
-    while (this.pending.size > 0) {
-      if (Date.now() < this.probeAfter) return;
+  private lane(path: string, bodyKey: Lane['bodyKey']): Lane {
+    return { path, bodyKey, pending: new Set<string>(), warnedUnavailable: false, probeAfter: 0 };
+  }
+
+  private add(lane: Lane, code: string): void {
+    lane.pending.add(code);
+    if (lane.pending.size >= this.flushSize) void this.flush();
+  }
+
+  private async drain(lane: Lane): Promise<void> {
+    while (lane.pending.size > 0) {
+      if (Date.now() < lane.probeAfter) return;
       // Lấy lô ra khỏi hàng chờ TRƯỚC khi gửi: mã được xếp lại trong lúc đang gửi (sản phẩm vừa đổi tiếp) vẫn nằm
       // trong hàng chờ cho lần sau; gửi không thành thì trả cả lô về hàng chờ.
-      const batch = [...this.pending].slice(0, this.flushSize);
-      batch.forEach((code) => this.pending.delete(code));
-      const result = await this.post(batch);
-      if (result.kind !== 'ok') batch.forEach((code) => this.pending.add(code));
+      const batch = [...lane.pending].slice(0, this.flushSize);
+      batch.forEach((code) => lane.pending.delete(code));
+      const result = await this.post(batch, lane);
+      if (result.kind !== 'ok') batch.forEach((code) => lane.pending.add(code));
 
       if (result.kind === 'unavailable') {
-        this.probeAfter = Date.now() + UNAVAILABLE_PROBE_MS;
-        if (!this.warnedUnavailable) {
-          this.warnedUnavailable = true;
+        lane.probeAfter = Date.now() + UNAVAILABLE_PROBE_MS;
+        if (!lane.warnedUnavailable) {
+          lane.warnedUnavailable = true;
           this.logger.warn(
-            `Chatbot trả ${result.status} cho ${KG_PRODUCTS_PATH}: đường cập nhật đồ thị chưa triển khai. ` +
-              `Giữ ${this.pending.size} mã, thử lại mỗi ${UNAVAILABLE_PROBE_MS / 60_000} phút (chỉ báo một lần).`,
+            `Chatbot trả ${result.status} cho ${lane.path}: đường cập nhật đồ thị chưa triển khai. ` +
+              `Giữ ${lane.pending.size} mã, thử lại mỗi ${UNAVAILABLE_PROBE_MS / 60_000} phút (chỉ báo một lần).`,
           );
         }
         return;
@@ -158,20 +197,22 @@ export class KgRefreshService implements OnModuleDestroy {
         return;
       }
 
-      if (this.warnedUnavailable) {
-        this.warnedUnavailable = false;
-        this.logger.log(`Chatbot đã có ${KG_PRODUCTS_PATH}, tiếp tục gửi cập nhật đồ thị`);
+      if (lane.warnedUnavailable) {
+        lane.warnedUnavailable = false;
+        this.logger.log(`Chatbot đã có ${lane.path}, tiếp tục gửi cập nhật đồ thị`);
       }
       const { updated, deactivated, missing } = result.response;
       this.logger.log(
-        `Đồ thị: ${batch.length} mã gửi, ${updated} cập nhật, ${deactivated} ngừng bán, ${missing.length} không có`,
+        lane === this.customers
+          ? `Đồ thị: ${batch.length} mã khách gửi, ${updated} khách cập nhật, ${missing.length} không có`
+          : `Đồ thị: ${batch.length} mã gửi, ${updated} cập nhật, ${deactivated} ngừng bán, ${missing.length} không có`,
       );
       if (missing.length > 0) this.logger.warn(`Chatbot không có các mã: ${missing.slice(0, 20).join(', ')}`);
     }
   }
 
   /** Một lời gọi POST tới chatbot. Không ném lỗi: mọi thất bại thành kết quả để bên gọi quyết định giữ mã hay không. */
-  async post(codes: string[]): Promise<KgPostResult> {
+  async post(codes: string[], lane: Lane = this.products): Promise<KgPostResult> {
     let token: string;
     try {
       token = await this.getToken();
@@ -180,21 +221,22 @@ export class KgRefreshService implements OnModuleDestroy {
     }
 
     try {
-      const response = await fetch(`${this.baseUrl}${KG_PRODUCTS_PATH}`, {
+      const response = await fetch(`${this.baseUrl}${lane.path}`, {
         method: 'POST',
         headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
-        body: JSON.stringify({ product_ids: codes }),
+        body: JSON.stringify({ [lane.bodyKey]: codes }),
         signal: AbortSignal.timeout(this.httpTimeoutMs),
       });
       if (response.status === 404 || response.status === 501) return { kind: 'unavailable', status: response.status };
       if (response.status === 401 || response.status === 403) this.token = null;
       if (!response.ok) return { kind: 'failed', reason: `HTTP ${response.status}` };
 
-      const body = (await response.json().catch(() => null)) as Partial<KgRefreshResponse> | null;
+      const body = (await response.json().catch(() => null)) as
+        (Partial<KgRefreshResponse> & { customers?: number }) | null;
       return {
         kind: 'ok',
         response: {
-          updated: Number(body?.updated) || 0,
+          updated: Number(body?.updated ?? body?.customers) || 0,
           deactivated: Number(body?.deactivated) || 0,
           missing: Array.isArray(body?.missing) ? body.missing.map(String) : [],
         },

@@ -111,7 +111,15 @@ export class ChatbotSyncService {
     const label = `${topic} ${event?.customerCode ?? '(không có mã khách)'}`;
     if (!row) return this.skip(label, 'không phải khách hàng hoặc thiếu dữ liệu');
     if (!isAllowedCode(this.onlyCodes, row.customer_id)) return this.filtered(label);
-    return this.run(label, () => this.repository.upsertCustomer(row), options);
+    return this.run(
+      label,
+      async () => {
+        const outcome = await this.repository.upsertCustomer(row);
+        if (outcome !== 'unchanged') this.kgRefresh.enqueueCustomer(row.customer_id);
+        return outcome;
+      },
+      options,
+    );
   }
 
   /** product-upserted. Ghi xong (có đổi) thì xếp mã vào hàng chờ cập nhật đồ thị tri thức của chatbot. */
@@ -152,6 +160,9 @@ export class ChatbotSyncService {
         if (result.outcome === 'mismatch')
           this.logger.warn(`${label}: mã đơn đã thuộc về khách khác bên chatbot, không ghi`);
         if (result.aggregatesUpdated) this.logger.log(`${label}: đã tính lại tổng chi và hạng của ${row.customer_id}`);
+        // Đơn mới / đổi trạng thái: node Order, PURCHASED và hạng của khách trong đồ thị phải theo.
+        if (result.outcome === 'inserted' || result.outcome === 'updated')
+          this.kgRefresh.enqueueCustomer(row.customer_id);
         return result.outcome;
       },
       options,
