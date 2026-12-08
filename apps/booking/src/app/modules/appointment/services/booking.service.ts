@@ -1,6 +1,11 @@
 import { HttpStatus, Injectable, Logger } from '@nestjs/common';
 import { ERROR_CODE } from '@common/constants/enum/error-code.enum';
-import { AppointmentDto, BookingServiceDto, SlotsResponseDto } from '@common/interfaces/gateway/booking/booking.dto';
+import {
+  AppointmentDto,
+  BookingServiceDto,
+  CreatedAppointmentDto,
+  SlotsResponseDto,
+} from '@common/interfaces/gateway/booking/booking.dto';
 import {
   BookingCancelTcpRequest,
   BookingCreateTcpRequest,
@@ -87,7 +92,7 @@ export class BookingService {
    * `booking.create`: luật đầy đủ của khách (đặt trước `leadMinutes`, tối đa `maxDaysAhead` ngày), phần ghi ở
    * AppointmentWriter.book (dùng chung với nhân viên đặt hộ).
    */
-  async create(request: BookingCreateTcpRequest): Promise<AppointmentDto> {
+  async create(request: BookingCreateTcpRequest): Promise<CreatedAppointmentDto> {
     const customerCode = requireCustomer(request);
     const rules = await this.settings.get();
     const service = this.activeService(rules, request.serviceCode);
@@ -114,8 +119,10 @@ export class BookingService {
 
     if (result.changed) {
       this.logger.log(`${result.appointment.code}: ${customerCode} đặt ${service.code} lúc ${request.startsAt}`);
+    } else {
+      this.logger.log(`${result.appointment.code}: ${customerCode} đặt lại đúng lịch đã có sẵn, không tạo lịch mới`);
     }
-    return toAppointmentDto(result.appointment, now, rules);
+    return { ...toAppointmentDto(result.appointment, now, rules), alreadyBooked: !result.changed };
   }
 
   /** `booking.my.list`: giờ hẹn mới nhất trước. Chưa đọc được cài đặt vẫn xem được (không cho đổi / huỷ). */

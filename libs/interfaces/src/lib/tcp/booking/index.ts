@@ -4,6 +4,7 @@ import {
   BookingServiceDto,
   CancelAppointmentDto,
   CreateAppointmentDto,
+  CreatedAppointmentDto,
   MyAppointmentsResponseDto,
   RescheduleAppointmentDto,
   SlotsQueryDto,
@@ -47,6 +48,7 @@ export type BookingSlotsTcpResponse = SlotsResponseDto;
 
 /** `booking.create`. */
 export interface BookingCreateTcpRequest extends BookingCustomerTcpRequest, CreateAppointmentDto {}
+export type BookingCreateTcpResponse = CreatedAppointmentDto;
 export type BookingAppointmentTcpResponse = AppointmentDto;
 
 /** `booking.my.list`. */

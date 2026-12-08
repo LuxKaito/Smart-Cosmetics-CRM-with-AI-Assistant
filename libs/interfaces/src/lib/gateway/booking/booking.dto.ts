@@ -311,6 +311,15 @@ export class AppointmentDto {
   canCancel: boolean;
 }
 
+/**
+ * Kết quả đặt lịch của KHÁCH (web và chatbot). Gọi lặp cùng dịch vụ, cùng giờ thì không tạo lịch mới,
+ * không gửi email nữa mà trả lại lịch đã có với `alreadyBooked: true`.
+ */
+export class CreatedAppointmentDto extends AppointmentDto {
+  @ApiProperty({ description: 'true: khách đã có đúng lịch này từ trước, không tạo lịch mới' })
+  alreadyBooked: boolean;
+}
+
 /** `GET /appointments/my`: giờ hẹn mới nhất trước. */
 export class MyAppointmentsResponseDto {
   @ApiProperty({ type: [AppointmentDto] })
