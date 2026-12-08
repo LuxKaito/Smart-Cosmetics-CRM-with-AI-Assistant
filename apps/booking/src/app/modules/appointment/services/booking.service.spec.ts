@@ -110,14 +110,38 @@ describe('BookingService.create', () => {
     expect(db.outbox[0].payload).toMatchObject({ source: 'web', roomName: 'Phòng tư vấn 1' });
   });
 
-  it('gọi lặp cùng khách, cùng dịch vụ, cùng giờ: trả lịch đã có, không ghi thư lần hai', async () => {
+  it('gọi lặp cùng khách, cùng dịch vụ, cùng giờ: trả lịch đã có kèm alreadyBooked, không ghi thư lần hai', async () => {
     const { db, book } = setup();
     const first = await book('KH0001', at('14:00'));
     const again = await book('KH0001', at('14:00'));
 
+    expect(first.alreadyBooked).toBe(false);
+    expect(again.alreadyBooked).toBe(true);
     expect(again.code).toBe(first.code);
     expect(db.appointments).toHaveLength(1);
     expect(db.outbox).toHaveLength(1);
+  });
+
+  it('đã đủ lịch: đặt lại đúng lịch đang có vẫn trả lịch đó (alreadyBooked), giờ khác thì BOOKING_LIMIT_REACHED', async () => {
+    const { db, book } = setup();
+    const first = await book('KH0001', at('10:00'));
+    await book('KH0001', at('11:00'));
+
+    await expect(book('KH0001', at('10:00'))).resolves.toMatchObject({ code: first.code, alreadyBooked: true });
+    expect(await errorOf(book('KH0001', at('15:00')))).toMatchObject({ code: 'BOOKING_LIMIT_REACHED' });
+    expect(db.appointments).toHaveLength(2);
+    expect(db.outbox).toHaveLength(2);
+  });
+
+  it('lịch cũ đã huỷ: đặt lại cùng giờ tạo lịch mới, alreadyBooked false', async () => {
+    const { db, book, service } = setup();
+    const first = await book('KH0001', at('14:00'));
+    await service.cancel({ ...customer('KH0001'), code: first.code, reason: 'Bận việc' });
+
+    const again = await book('KH0001', at('14:00'));
+    expect(again.code).not.toBe(first.code);
+    expect(again.alreadyBooked).toBe(false);
+    expect(db.appointments).toHaveLength(2);
   });
 
   it('hai phòng tư vấn: khách thứ hai vào ghế 2, khách thứ ba SLOT_UNAVAILABLE 409', async () => {

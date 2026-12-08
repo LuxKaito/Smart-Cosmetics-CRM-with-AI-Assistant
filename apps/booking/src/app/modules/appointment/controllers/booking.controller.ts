@@ -8,6 +8,7 @@ import {
   BookingAppointmentTcpResponse,
   BookingCancelTcpRequest,
   BookingCreateTcpRequest,
+  BookingCreateTcpResponse,
   BookingGetTcpRequest,
   BookingMyListTcpRequest,
   BookingMyListTcpResponse,
@@ -38,7 +39,7 @@ export class BookingController {
   }
 
   @MessagePattern(TCP_REQUEST_MESSAGE.BOOKING.CREATE, Transport.TCP)
-  async create(@RequestParams() request: BookingCreateTcpRequest): Promise<Response<BookingAppointmentTcpResponse>> {
+  async create(@RequestParams() request: BookingCreateTcpRequest): Promise<Response<BookingCreateTcpResponse>> {
     return Response.success(await this.bookingService.create(request));
   }
 

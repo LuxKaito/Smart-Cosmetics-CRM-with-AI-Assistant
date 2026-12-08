@@ -6,6 +6,7 @@ import {
   BookingServiceDto,
   CancelAppointmentDto,
   CreateAppointmentDto,
+  CreatedAppointmentDto,
   MyAppointmentsResponseDto,
   RescheduleAppointmentDto,
   SlotsQueryDto,
@@ -48,7 +49,7 @@ export class InternalBookingController {
     @ProcessId() processId: string,
   ) {
     const data = await this.bookings.create(chatbotCustomerOf(customer), body, processId);
-    return new ResponseDto<AppointmentDto>({ data, statusCode: HttpStatus.CREATED });
+    return new ResponseDto<CreatedAppointmentDto>({ data, statusCode: HttpStatus.CREATED });
   }
 
   @Get('my')

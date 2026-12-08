@@ -5,6 +5,7 @@ import {
   BookingServiceDto,
   CancelAppointmentDto,
   CreateAppointmentDto,
+  CreatedAppointmentDto,
   MyAppointmentsResponseDto,
   RescheduleAppointmentDto,
   SlotsQueryDto,
@@ -14,6 +15,7 @@ import {
   BookingAppointmentTcpResponse,
   BookingCancelTcpRequest,
   BookingCreateTcpRequest,
+  BookingCreateTcpResponse,
   BookingCustomerTcpRequest,
   BookingGetTcpRequest,
   BookingMyListTcpRequest,
@@ -52,8 +54,12 @@ export class CustomerBookingService {
     );
   }
 
-  create(customer: BookingCustomerTcpRequest, body: CreateAppointmentDto, processId?: string): Promise<AppointmentDto> {
-    return this.booking.send<BookingAppointmentTcpResponse, BookingCreateTcpRequest>(
+  create(
+    customer: BookingCustomerTcpRequest,
+    body: CreateAppointmentDto,
+    processId?: string,
+  ): Promise<CreatedAppointmentDto> {
+    return this.booking.send<BookingCreateTcpResponse, BookingCreateTcpRequest>(
       TCP_REQUEST_MESSAGE.BOOKING.CREATE,
       { ...customer, serviceCode: body.serviceCode, startsAt: body.startsAt, note: body.note },
       processId,

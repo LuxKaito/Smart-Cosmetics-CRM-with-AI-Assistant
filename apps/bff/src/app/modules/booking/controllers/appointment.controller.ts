@@ -19,6 +19,7 @@ import {
   BookingServiceDto,
   CancelAppointmentDto,
   CreateAppointmentDto,
+  CreatedAppointmentDto,
   MyAppointmentsResponseDto,
   RescheduleAppointmentDto,
   SlotsQueryDto,
@@ -75,7 +76,10 @@ export class AppointmentController {
 
   @Post()
   @ApiOperation({ summary: 'Đặt lịch tư vấn; giờ bắt đầu phải trùng một khung còn chỗ của /appointments/slots' })
-  @ApiCreatedResponse({ type: AppointmentDto })
+  @ApiCreatedResponse({
+    type: CreatedAppointmentDto,
+    description: 'alreadyBooked=true: khách đã có đúng lịch này, trả lại lịch cũ, không tạo lịch mới',
+  })
   @ApiNotFoundResponse({ description: 'SERVICE_NOT_FOUND' })
   @ApiConflictResponse({ description: 'SLOT_UNAVAILABLE (SLOT_TAKEN, OVERLAP_SELF): khung vừa hết chỗ / trùng giờ' })
   @ApiUnprocessableEntityResponse({
@@ -87,7 +91,7 @@ export class AppointmentController {
     const customerCode = requireCustomerCode(user);
     const customer = webCustomerOf(user, await this.phoneOf(customerCode, processId));
     const data = await this.bookings.create(customer, body, processId);
-    return new ResponseDto<AppointmentDto>({ data, statusCode: HttpStatus.CREATED });
+    return new ResponseDto<CreatedAppointmentDto>({ data, statusCode: HttpStatus.CREATED });
   }
 
   @Get('my')
